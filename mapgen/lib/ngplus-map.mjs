@@ -44,3 +44,38 @@ export function generateNgPlusMap(dataDir, seed, ng) {
   h.run(`for i = 1, #orb_list do ORB_OUT(i, orb_list[i][1], orb_list[i][2]) end`, "orbs");
   return { width: W, height: H, pixels: px, orbs, errors: h.errors };
 }
+
+// ---- the NG+ orbs in world px ----
+// Each orb cell holds an orb-room biome (colour 0xFFFFD1xx; the pyramid-top / floating-island cells are
+// ordinary biomes). The orb entity is loaded by that biome's own Lua: its init() loads the room scene at
+// the chunk origin and the orb's spawn trigger (a px of the scene) calls spawn_orb. The NG+ map is 64
+// wide, so chunk (cx, cy) has its origin at ((cx - 32) * 512, (cy - 14) * 512).
+// Returns [{ index, cell: [cx, cy], x, y, path, biome }] for every orb entity those scripts load.
+import fs from "node:fs";
+import { loadWangScriptsCsv, sceneTriggerCalls } from "./wang-scenes.mjs";
+
+export function ngPlusOrbs(dataDir, seed, ng) {
+  const map = generateNgPlusMap(dataDir, seed, ng);
+  const xml = fs.readFileSync(path.join(dataDir, "biome/_biomes_all.xml"), "utf-8");
+  const byColor = new Map();
+  for (const m of xml.matchAll(/<Biome\b([^>]*)>/g)) {
+    const f = m[1].match(/biome_filename="([^"]*)"/)?.[1], c = m[1].match(/\bcolor="([0-9a-fA-F]{8})"/)?.[1];
+    if (f && c) byColor.set((parseInt(c, 16) >>> 0), f);
+  }
+  const csv = loadWangScriptsCsv(dataDir);
+  const readImage = (rel) => { try { return readPng(path.join(dataDir, rel.replace(/^data\//, ""))); } catch { return null; } };
+  const out = [];
+  map.orbs.forEach(([dx, dy], i) => {
+    const cx = dx + 32, cy = dy + 14;
+    const file = byColor.get(map.pixels[cy * map.width + cx]);
+    const lua = file && fs.readFileSync(path.join(dataDir, file.replace(/^data\//, "")), "utf-8").match(/lua_script="([^"]*)"/)?.[1];
+    if (!lua) return;
+    const host = new EntityHost(dataDir, seed, { ng, script: lua, table: csv });
+    const x = dx * 512, y = dy * 512;
+    const n0 = host.scenes.length;
+    host.call("init", x, y, 512, 512);
+    sceneTriggerCalls(host, host.scenes.slice(n0).filter((s) => s.mat).map((s) => ({ mat: s.mat, callX: s.x, callY: s.y })), readImage);
+    for (const e of host.entities) if (/\/items\/orbs\//.test(e.path)) out.push({ index: i + 1, cell: [cx, cy], x: e.x, y: e.y, path: e.path, biome: file.split("/").pop() });
+  });
+  return out;
+}

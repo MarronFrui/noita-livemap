@@ -3,7 +3,7 @@
 // 4 seeds x NG+1..12 (48/48); the script is the game's, SetRandomSeed = world seed + NG+ count (C202).
 import crypto from "node:crypto";
 import { describe, test, expect } from "vitest";
-import { generateNgPlusMap } from "../../mapgen/lib/ngplus-map.mjs";
+import { generateNgPlusMap, ngPlusOrbs } from "../../mapgen/lib/ngplus-map.mjs";
 import { dataDir, hasNoitaData, CAPTURE_SEED } from "../helpers/data.mjs";
 
 const md5 = (r) => crypto.createHash("md5").update(Buffer.from(r.pixels.buffer)).digest("hex").slice(0, 12);
@@ -43,4 +43,22 @@ describe.skipIf(!hasNoitaData)("NG+ biome map (data)", () => {
     expect(has(generateNgPlusMap(dataDir, CAPTURE_SEED, 2), 0xff3d3e37) || has(generateNgPlusMap(dataDir, CAPTURE_SEED, 2), 0xff3d3e38)).toBe(true);
     expect(has(generateNgPlusMap(dataDir, CAPTURE_SEED, 1), 0xff3d3e37)).toBe(false);
   });
+
+  test("NG+ orbs in world px: orb_00..orb_10 each once, each inside its map cell (cell - 32 / - 14 chunks); the fixed two sit where the base world has them", () => {
+    for (const ng of [1, 3, 4]) {
+      const o = ngPlusOrbs(dataDir, CAPTURE_SEED, ng);
+      expect(o.map((e) => e.path.match(/orb_(\d+)/)[1]).sort()).toEqual(["00", "01", "02", "03", "04", "05", "06", "07", "08", "09", "10"]);
+      for (const e of o) expect([Math.floor(e.x / 512) + 32, Math.floor(e.y / 512) + 14]).toEqual(e.cell);
+      expect(o.find((e) => /orb_00/.test(e.path))).toMatchObject({ x: 780, y: -1085 });
+      expect(o.find((e) => /orb_01/.test(e.path))).toMatchObject({ x: 9983, y: -1210 });
+    }
+  });
+
+  test("NG+ orb positions move with ng (the random rooms) — ng 1 vs ng 3 differ for at least 6 orbs", () => {
+    const a = ngPlusOrbs(dataDir, CAPTURE_SEED, 1), b = ngPlusOrbs(dataDir, CAPTURE_SEED, 3);
+    const key = (e) => e.path + e.x + "," + e.y;
+    const bs = new Set(b.map(key));
+    expect(a.filter((e) => !bs.has(key(e))).length).toBeGreaterThanOrEqual(6);
+  });
 });
+
