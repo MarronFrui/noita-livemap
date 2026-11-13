@@ -29,6 +29,8 @@
       <button id="load">load</button>
       <button id="live">live: off</button>
       <button id="zones" title="chunk classification overlay">zones</button>
+      <button id="spawns" title="spawn overlay: orbs, bosses (+ drops), teleporters, wands, chests (+ contents), perks, shop spells, potions — all from the game's own scripts (first load of a seed takes ~20 s)">spawns</button>
+      <select id="unlocks" title="which spells count as unlocked: all (default) · save = this machine's persistent flags · none = a fresh save" style="display:none"><option value="all">all unlocks</option><option value="save">my save</option><option value="none">fresh save</option></select>
       <button id="capture" title="capture-composite layer: at the captured seed (78633191) show the game's own capture pixels where the generator's runtime-computed lanes are still partial (ISSUES A10). Default OFF (user call 2026-10-21) — the capture is a fixed world that is never the live run's.">capture: off</button>
       <button id="regen" title="delete this seed's generated cache and regenerate from scratch">regen</button>
       <span id="hint">drag = pan · wheel = zoom (z <span id="zlabel"></span>)</span>
@@ -49,6 +51,8 @@
       <b style="color:#ff5bd8">▪</b> Holy Mountain band&nbsp;&nbsp;
       <b style="color:#ffffff66">▯</b> chunk grid
     </div>
+    <div id="spawnpanel" style="position:fixed;top:118px;right:8px;z-index:10;color:#cde;background:rgba(10,14,20,.88);padding:6px 10px;border-radius:6px;font-size:12px;display:none;line-height:1.7"></div>
+    <div id="tip" style="position:fixed;z-index:20;pointer-events:none;color:#eef;background:rgba(8,10,16,.94);border:1px solid #456;padding:5px 8px;border-radius:5px;font-size:12px;line-height:1.45;white-space:pre;display:none;max-width:560px"></div>
     <canvas id="cv"></canvas>
     <script type="module">
       // State machines: the bridge link = /live-link.mjs (src/live-link.mjs);
@@ -56,6 +60,7 @@
       // (src/genmap-viewer.mjs). Both are tested in tests/; this page renders.
       import { createLiveLink, describe as describeLink } from "./live-link.mjs";
       import { createTileCache, createStatusPoller, composeStatus, notice as makeNotice } from "./genmap-viewer.mjs";
+      import { SPAWN_CATS, defaultEnabled, visible, hit, counts, tooltip } from "./genmap-spawns.mjs";
 
       // canvas px = virtual-map px * 512; chunk (0,0) = biome px (0,-48) = world (-17920,-31744)
       // 71x144 chunks = clamped virtual map (48 sky rows + 70x48 band + 48 deep rows + 1 east col)
@@ -141,6 +146,7 @@
         status.textContent = composeStatus({ seed, z, gen, unreachable, tiles: tileCounts, notice, marker, now: Date.now() });
       }
       let zones = null, showZones = false; // per-chunk tags
+      let spawnData = null, showSpawns = false, spawnEnabled = defaultEnabled(), spawnAsk = 0; // the spawn overlay
       let epoch = 0; // server cache epoch (/gen/status) — busts the browser's immutable tile cache after a /gen/clear
       let captureOn = false; // capture-composite display layer (A10) — default OFF (user call 2026-10-21); the tile URL carries an explicit ?c=1/0 either way
       let marker = null, followMarker = false; // marker = last telemetry position (kept when live goes off)
@@ -237,7 +243,9 @@
         gen = STATIC_DEMO ? { ready: true, done: 1, total: 1, errors: [] } : null;
         unreachable = null;
         zones = null;
+        spawnData = null;
         if (showZones) loadZones();
+        if (showSpawns) loadSpawns();
         seedInput.value = String(seed);
         history.replaceState(null, "", `?seed=${seed}${STATIC_DEMO ? "&static=1" : ""}`);
         if (!STATIC_DEMO) poller.follow(seed); // supersedes the previous seed's poll loop
@@ -252,6 +260,39 @@
         fetch(`/gen/zones/${asked}`).then((r) => r.json()).then((s) => { if (asked === seed) { zones = s; draw(); } })
           .catch(() => { if (asked === seed) setNotice("zones overlay failed to load"); });
       }
+
+      const spawnsBtn = document.getElementById("spawns");
+      const unlocksSel = document.getElementById("unlocks");
+      const spawnPanel = document.getElementById("spawnpanel");
+      const tip = document.getElementById("tip");
+      function renderSpawnPanel() {
+        const c = spawnData ? counts(spawnData.spawns) : {};
+        spawnPanel.innerHTML = SPAWN_CATS.map((k) =>
+          `<label style="display:block;cursor:pointer"><input type="checkbox" data-k="${k.k}" ${spawnEnabled.has(k.k) ? "checked" : ""}/> <b style="color:${k.color}">${k.glyph}</b> ${k.label} <span style="opacity:.6">${spawnData ? c[k.k] ?? 0 : "…"}</span></label>`
+        ).join("") + (spawnData?.errors?.length ? `<div style="color:#f88">${spawnData.errors.length} script errors</div>` : "");
+        for (const cb of spawnPanel.querySelectorAll("input")) cb.onchange = () => {
+          if (cb.checked) spawnEnabled.add(cb.dataset.k); else spawnEnabled.delete(cb.dataset.k);
+          draw();
+        };
+      }
+      function loadSpawns() {
+        const asked = ++spawnAsk, forSeed = seed;
+        spawnData = null;
+        renderSpawnPanel();
+        setNotice("loading spawns (the first load of a seed takes ~20 s)…");
+        fetch(`/gen/spawns/${forSeed}?unlocks=${unlocksSel.value}`).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+          .then((d) => { if (asked === spawnAsk && forSeed === seed) { spawnData = d; setNotice(`${d.count} spawns loaded`); renderSpawnPanel(); draw(); } })
+          .catch((e) => { if (asked === spawnAsk) setNotice(`spawn overlay failed: ${e.message}`); });
+      }
+      spawnsBtn.onclick = () => {
+        showSpawns = !showSpawns;
+        spawnPanel.style.display = showSpawns ? "block" : "none";
+        unlocksSel.style.display = showSpawns ? "inline-block" : "none";
+        if (!showSpawns) tip.style.display = "none";
+        if (showSpawns && !spawnData) loadSpawns();
+        draw();
+      };
+      unlocksSel.onchange = () => { if (showSpawns) loadSpawns(); };
 
       function resize() { cv.width = innerWidth; cv.height = innerHeight; ctx.imageSmoothingEnabled = false; draw(); }
       addEventListener("resize", resize);
@@ -311,6 +352,21 @@
                 ctx.strokeRect(sx + 0.5, sy + 0.5, cw - 1, ch - 1);
               }
             }
+          }
+        }
+        if (showSpawns && spawnData) {
+          ctx.font = "bold 13px sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          for (const sp of visible(spawnData.spawns, spawnEnabled)) {
+            const sx = (sp.x + W2C.x - cam.x) * scale + cv.width / 2;
+            const sy = (sp.y + W2C.y - cam.y) * scale + cv.height / 2;
+            if (sx < -10 || sy < -10 || sx > cv.width + 10 || sy > cv.height + 10) continue;
+            const cat = SPAWN_CATS.find((c) => c.k === sp.k);
+            ctx.fillStyle = "rgba(0,0,0,.65)";
+            ctx.beginPath(); ctx.arc(sx, sy, 8, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = cat.color;
+            ctx.fillText(cat.glyph, sx, sy + 1);
           }
         }
         if (marker && marker.seed === seed) {
@@ -417,6 +473,19 @@
       cv.addEventListener("mousedown", (e) => { dragging = true; setFollow(false); zAnchor = null; last = [e.clientX, e.clientY]; cv.classList.add("dragging"); });
       addEventListener("mouseup", () => { dragging = false; cv.classList.remove("dragging"); });
       addEventListener("mousemove", (e) => {
+        if (!dragging && showSpawns && spawnData && e.target === cv) {
+          const scale = 1 / 2 ** zF;
+          const r = cv.getBoundingClientRect();
+          const wx = cam.x + (e.clientX - r.left - cv.width / 2) / scale - W2C.x;
+          const wy = cam.y + (e.clientY - r.top - cv.height / 2) / scale - W2C.y;
+          const h = hit(spawnData.spawns, spawnEnabled, wx, wy, 11 / scale);
+          if (h) {
+            tip.textContent = tooltip(h).join("\n");
+            tip.style.display = "block";
+            tip.style.left = Math.min(e.clientX + 14, innerWidth - 340) + "px";
+            tip.style.top = Math.min(e.clientY + 14, innerHeight - 120) + "px";
+          } else tip.style.display = "none";
+        }
         if (!dragging) return;
         const scale = 1 / 2 ** zF;
         cam.x -= (e.clientX - last[0]) / scale;
@@ -454,7 +523,7 @@
           staticRev = m.rev;
           staticSeed = m.seed;
           staticBakedAt = m.bakedAt;
-          for (const id of ["live", "zones", "capture", "regen", "center"]) {
+          for (const id of ["live", "zones", "spawns", "capture", "regen", "center"]) {
             const el = document.getElementById(id);
             if (el) el.style.display = "none";
           }

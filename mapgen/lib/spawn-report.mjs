@@ -1,0 +1,72 @@
+// The viewer's SPAWN REPORT of one world: the notable spawns (orbs, teleporters, bosses + what they drop,
+// chests + what they hold, wands + their stats, perks, shop spells, potions / pouches + their materials,
+// hearts, shops), flat JSON ready for the overlay (src/genmap-spawns.mjs). Everything is the game's own Lua
+// (lib/spawns.mjs lanes + lib/entity-runtime.mjs); `flags` = the unlocked-spell set (A29: the player's own
+// persistent flags decide it; the default of a report is "all unlocks", like Telescope's).
+import { collectSpawns } from "./spawns.mjs";
+import { chestContents } from "./chests.mjs";
+import { allBossDrops } from "./boss-drops.mjs";
+import { EntityHost } from "./entity-runtime.mjs";
+import { loadActions } from "./actions-table.mjs";
+
+export const REPORT_CATEGORIES = ["orb", "teleporter", "boss", "chest", "wand", "perk", "spell", "potion", "heart", "shop"];
+
+const short = (p) => p.split("/").pop().replace(/\.xml$/, "");
+const WAND_RE = /\/items\/wand|\/wands\//;
+const fmtWand = (w) => ({
+  shuffle: w.shuffle, perCast: w.spellsPerCast, delay: w.castDelay, recharge: w.rechargeTime,
+  mana: Math.round(w.manaMax), charge: Math.round(w.manaChargeSpeed), capacity: w.capacity, spells: w.spells, alwaysCast: w.alwaysCast,
+});
+const summarize = (d) => (d.wand ? { wand: fmtWand(d.wand) } : d.materials ? { materials: d.materials.map((m) => m.material) } : {});
+
+// every unlock flag of the spell table (= "all unlocks")
+export const allUnlockFlags = (dataDir) => new Set(loadActions(dataDir).map((a) => a.requiresFlag).filter(Boolean));
+
+// world = ensureWorld() result (awaited). Returns { seed, flags: n, count, spawns: [{ k, x, y, id, label, ...detail }] }.
+export function buildSpawnReport(world, { flags = allUnlockFlags(world.dataDir) } = {}) {
+  const w = Object.assign(Object.create(Object.getPrototypeOf(world)), world, { flags, templeSpawns: undefined });
+  const all = collectSpawns(w);
+  const host = new EntityHost(w.dataDir, w.seed, { flags });
+  const out = [];
+  const push = (k, e, extra = {}) => out.push({ k, x: Math.round(e.x), y: Math.round(e.y), id: short(e.path), source: e.source, ...extra });
+
+  const chests = new Map(chestContents(w, all, { flags }).map((c) => [c.chest, c.contents]));
+  const drops = new Map(allBossDrops(w, all, { flags }).map((b) => [`${Math.round(b.x)},${Math.round(b.y)},${b.boss}`, b]));
+
+  for (const e of all) {
+    switch (e.category) {
+      case "orb": if (/\/items\/orbs\//.test(e.path)) push("orb", e); break;
+      case "teleporter": push("teleporter", e); break;
+      case "boss": {
+        if (/\/boss_|boss_dragon|boss_pit|fish_giga/.test(e.path) && !/music|reference_point|statue|victoryroom|ending|spawn_check|trigger|spawner/.test(e.path)) push("boss", e, { drops: null });
+        break;
+      }
+      case "chest": push("chest", e, { contents: chests.get(e)?.map((c) => ({ id: short(c.path), ...summarize(c) })) ?? null }); break;
+      case "wand": {
+        if (!WAND_RE.test(e.path)) break;
+        const d = e.wand ?? host.describeWand(host.loadEntity(e.path, e.x, e.y).id);
+        push("wand", e, d ? { wand: fmtWand(d) } : {});
+        break;
+      }
+      case "perk": if (e.path.startsWith("perk:")) push("perk", e, { id: e.path.slice(5) }); break;
+      case "spell": if (e.path.startsWith("spell:")) push("spell", e, { id: e.path.slice(6) }); break;
+      case "potion": if (e.materials) push("potion", e, { materials: e.materials.map((m) => m.material) }); break;
+      case "heart": push("heart", e); break;
+      case "shop": push("shop", e); break;
+      default:
+    }
+  }
+  // bosses: attach their death drops (the drop's own death position = the spawn position)
+  for (const b of out) {
+    if (b.k !== "boss") continue;
+    const hit = [...drops.values()].find((d) => Math.abs(d.x - b.x) < 2 && Math.abs(d.y - b.y) < 2);
+    if (hit?.drops) b.drops = hit.drops.map((d) => ({ id: short(d.path.replace(/^(spell|perk):/, "$1:")), ...summarize(d) }));
+  }
+  // boss records the death table keys by trigger / spawn (pyramid, dragon, pit …) that the filter above skipped
+  for (const d of drops.values()) {
+    if (out.some((b) => b.k === "boss" && Math.abs(b.x - d.x) < 2 && Math.abs(b.y - d.y) < 2)) continue;
+    out.push({ k: "boss", x: Math.round(d.x), y: Math.round(d.y), id: `boss_${d.boss}`, source: "death-table", drops: (d.drops ?? []).map((x) => ({ id: short(x.path), ...summarize(x) })) });
+  }
+  out.errors = [...host.errors];
+  return { seed: w.seed, flags: flags.size, count: out.length, spawns: out, errors: out.errors };
+}

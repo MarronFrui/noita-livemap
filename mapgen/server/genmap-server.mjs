@@ -7,6 +7,7 @@
 //                                      display layer for this request
 //                                      (ISSUES A10; default off, applies
 //                                      only at seed 78633191)
+//   GET /gen/spawns/:seed?unlocks=all|save|none   the notable spawns (lib/spawn-report.mjs), cached per seed+mode
 //   GET /gen/status/:seed              generation progress JSON (includes `epoch`
 //                                      + the `capture` layer state)
 //   GET|POST /gen/clear/:seed          dev: drop one seed's disk cache + memory,
@@ -27,6 +28,8 @@ import path from "node:path";
 import { findNoitaDataDir, repoRoot } from "../lib/paths.mjs";
 import { clearGenCache, GEN_CACHE_DIR } from "./gen-cache.mjs";
 import { TileService, sourceRevision } from "./tile-service.mjs";
+import { buildSpawnReport, allUnlockFlags } from "../lib/spawn-report.mjs";
+import { loadPersistentFlags } from "../lib/actions-table.mjs";
 import { CAPTURE_SEED, CAPTURE_DEFAULT } from "./capture-layer.mjs";
 import { TilePool } from "./tile-pool.mjs";
 import {
@@ -151,7 +154,16 @@ function prewarm(seed) {
 const VIEWER_MODULES = {
   "/live-link.mjs": path.join(repoRoot, "src/live-link.mjs"),
   "/genmap-viewer.mjs": path.join(repoRoot, "src/genmap-viewer.mjs"),
+  "/genmap-spawns.mjs": path.join(repoRoot, "src/genmap-spawns.mjs"),
 };
+
+// spawn reports (lib/spawn-report.mjs): one per (seed, unlock mode), built on first ask (~20 s), cached
+const spawnReports = new Map();
+function unlockFlags(mode) {
+  if (mode === "none") return new Set();
+  if (mode === "save") return loadPersistentFlags(path.join(path.dirname(dataDir), "save00"));
+  return allUnlockFlags(dataDir);
+}
 
 process.on("uncaughtException", (e) => console.error("[genmap] uncaught:", e));
 process.on("unhandledRejection", (e) => console.error("[genmap] unhandled:", e));
@@ -193,6 +205,7 @@ const server = http.createServer(async (req, res) => {
       const entry = seed !== null ? worlds.get(seed) : undefined;
       const wasGenerating = !!entry && entry.progress.done < entry.progress.total;
       const removed = clearGenCache({ seed });
+      if (seed === null) spawnReports.clear(); else for (const k of [...spawnReports.keys()]) if (k.startsWith(`${seed}|`)) spawnReports.delete(k);
       if (seed === null) worlds.clear();
       else worlds.delete(seed);
       tiles.clear(seed);
@@ -229,6 +242,24 @@ const server = http.createServer(async (req, res) => {
       }
       res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-cache" });
       res.end(JSON.stringify({ w: WORLD_CHUNKS_W, h: WORLD_CHUNKS_H, tags }));
+      return;
+    }
+    if ((m = url.pathname.match(/^\/gen\/spawns\/(-?\d+)$/))) {
+      // notable spawns of the seed (orbs, bosses + drops, teleporters, wands, chests + contents, perks, ...)
+      const seed = Number(m[1]) >>> 0;
+      const mode = ["all", "save", "none"].includes(url.searchParams.get("unlocks")) ? url.searchParams.get("unlocks") : "all";
+      const key = `${seed}|${mode}`;
+      if (!spawnReports.has(key)) {
+        spawnReports.set(key, (async () => {
+          const entry = getWorld(seed);
+          await entry.ready;
+          return buildSpawnReport(entry.world, { flags: unlockFlags(mode) });
+        })());
+        spawnReports.get(key).catch(() => spawnReports.delete(key));
+      }
+      const report = await spawnReports.get(key);
+      res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-cache" });
+      res.end(JSON.stringify({ ...report, unlocks: mode }));
       return;
     }
     if (VIEWER_MODULES[url.pathname]) {

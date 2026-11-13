@@ -1,0 +1,55 @@
+// The viewer's spawn report (mapgen/lib/spawn-report.mjs) over the capture seed's world. METER-CLASS: E1.
+import { describe, test, expect, afterAll } from "vitest";
+import { ensureWorld } from "../../mapgen/lib/world-gen.mjs";
+import { buildSpawnReport, allUnlockFlags, REPORT_CATEGORIES } from "../../mapgen/lib/spawn-report.mjs";
+import { dataDir, hasNoitaData, CAPTURE_SEED } from "../helpers/data.mjs";
+import { releaseWorld } from "../helpers/world.mjs";
+import { GEN_CACHE_DIR } from "../../mapgen/server/gen-cache.mjs";
+
+describe.skipIf(!hasNoitaData)("spawn report (data)", () => {
+  let world = null, rep = null;
+  afterAll(() => { releaseWorld(world); world = null; });
+  const load = async () => {
+    if (!rep) {
+      world = ensureWorld(CAPTURE_SEED, dataDir, { cacheDir: GEN_CACHE_DIR, onProgress: () => {} });
+      await world.ready;
+      rep = buildSpawnReport(world);
+    }
+    return rep;
+  };
+  const by = (k) => rep.spawns.filter((s) => s.k === k);
+
+  test("every entry is a notable category with integer world coords; no script errors", async () => {
+    await load();
+    expect(rep.errors).toEqual([]);
+    for (const s of rep.spawns) {
+      expect(REPORT_CATEGORIES).toContain(s.k);
+      expect(Number.isInteger(s.x) && Number.isInteger(s.y)).toBe(true);
+    }
+  }, 120000);
+
+  test("the headline numbers of the capture seed: 11 orbs, 21 perks, bosses with drops, wands with stats", async () => {
+    await load();
+    expect(by("orb").length).toBe(11);
+    expect(by("perk").length).toBe(21);
+    expect(by("boss").find((b) => b.id === "boss_pit").drops.some((d) => d.id === "spell:WORM_RAIN")).toBe(true);
+    const wands = by("wand");
+    expect(wands.length).toBeGreaterThan(300);
+    expect(wands.every((w) => w.wand && w.wand.capacity >= 1 && w.wand.mana > 0)).toBe(true);
+  });
+
+  test("chest contents and potion materials ride along; 'all unlocks' = every flag of the spell table", async () => {
+    await load();
+    expect(by("chest").some((c) => c.contents?.some((x) => x.wand || /goldnugget/.test(x.id)))).toBe(true);
+    expect(by("potion").every((p) => p.materials.length === 1)).toBe(true);
+    expect(rep.flags).toBe(allUnlockFlags(dataDir).size);
+  });
+
+  test("the unlock set changes the shop / chest spells: a fresh save differs from all unlocks", async () => {
+    await load();
+    const fresh = buildSpawnReport(world, { flags: new Set() });
+    const key = (r) => JSON.stringify(r.spawns.filter((s) => s.k === "spell" || s.k === "wand").map((s) => [s.x, s.y, s.id, s.wand?.spells]));
+    expect(key(fresh)).not.toBe(key(rep));
+    expect(fresh.flags).toBe(0);
+  }, 120000);
+});
