@@ -108,7 +108,7 @@ const pushJs = (L, v) => {
   if (v === undefined || v === null) lua.lua_pushnil(L);
   else if (typeof v === "boolean") lua.lua_pushboolean(L, v);
   else if (typeof v === "number") {
-    if (Number.isInteger(v) && Math.abs(v) < 2 ** 52) lua.lua_pushinteger(L, v);
+    if (Number.isInteger(v) && Math.abs(v) < 2 ** 31) lua.lua_pushinteger(L, v);
     else lua.lua_pushnumber(L, v);
   } else lua.lua_pushstring(L, to_luastring(String(v)));
 };

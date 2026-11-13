@@ -291,7 +291,7 @@ export class EntityHost extends WangLuaHost {
       lua.lua_pushjsfunction(L, () => fn());
       lua.lua_setglobal(L, to_luastring(name));
     };
-    const pushNum = (v) => (Number.isInteger(v) && Math.abs(v) < 2 ** 52 ? lua.lua_pushinteger(L, v) : lua.lua_pushnumber(L, v));
+    const pushNum = (v) => (Number.isInteger(v) && Math.abs(v) < 2 ** 31 ? lua.lua_pushinteger(L, v) : lua.lua_pushnumber(L, v));
     const pushStr = (s) => lua.lua_pushstring(L, to_luastring(String(s)));
     const pushIds = (ids) => {
       if (!ids.length) { lua.lua_pushnil(L); return 1; }
