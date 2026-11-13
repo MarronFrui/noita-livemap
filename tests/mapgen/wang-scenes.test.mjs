@@ -7,7 +7,7 @@ import { describe, test, expect } from "vitest";
 import {
   CHUNK, WORLD_CHUNKS_W, WORLD_CHUNKS_H, binAnchor, worldColorAt, wangSceneAt, wangSceneBgAt,
 } from "../../mapgen/lib/world-gen.mjs";
-import { WangLuaHost, areaSceneCalls, loadWangScriptsCsv, INIT_COLOR, spawnCallOrigin, raytracePlatforms } from "../../mapgen/lib/wang-scenes.mjs";
+import { WangLuaHost, areaSceneCalls, sceneTriggerCalls, loadWangScriptsCsv, INIT_COLOR, spawnCallOrigin, raytracePlatforms } from "../../mapgen/lib/wang-scenes.mjs";
 import { loadBiomeExtras } from "../../mapgen/lib/colorize.mjs";
 import { seededPrng } from "../../mapgen/lib/wang-js.mjs";
 import { dataDir, hasNoitaData } from "../helpers/data.mjs";
@@ -102,6 +102,61 @@ describe.skipIf(!hasNoitaData)("wang spawn-scene lane — the Lua host (game dat
     expect(vault.spawnColors.has("be82a0")).toBe(true); // spawn_pipes_ver (vault.lua)
     expect(vault.spawnColors.has("ff0aff")).toBe(true); // load_pixel_scene (wang_scripts.csv)
     expect(vault.spawnColors.has("ffeedd")).toBe(false);
+  });
+});
+
+// The entity recorder (EntityLoad / EntityLoadCameraBound): the spawn overlay's
+// input. METER-CLASS: E1 count laws (0/1/N + the skip path).
+describe.skipIf(!hasNoitaData)("wang spawn lane — recorded entity spawns (real biome Lua)", () => {
+  const csv = hasNoitaData ? loadWangScriptsCsv(dataDir) : new Map();
+  const host = () => new WangLuaHost(dataDir, "data/scripts/biomes/coalmine.lua", SEED, csv);
+  const HEART_CELL = 0x78ffff, WANDS_CELL = 0x50a0f0;
+
+  test("0 trigger cells => no entities; the init colour records nothing", () => {
+    const h = host();
+    areaSceneCalls(h, COALMINE_AREA, mkRaw(8, 8, [[1, 1, INIT_COLOR]]));
+    expect(h.entities).toEqual([]);
+  });
+
+  test("spawn_heart = the real Lua: only heart / chest / mimic paths, at the call position, sparse (0/1/N)", () => {
+    const h = host();
+    const cells = [];
+    for (let j = 0; j < 20; j++) for (let i = 0; i < 20; i++) cells.push([i, j, HEART_CELL]);
+    const r = areaSceneCalls(h, COALMINE_AREA, mkRaw(20, 20, cells));
+    expect(r.calls).toBe(400);
+    expect(r.entities.length).toBeGreaterThan(0);
+    expect(r.entities.length).toBeLessThan(400); // r <= 0.3 spawns nothing
+    const org = spawnCallOrigin(34, 14);
+    for (const e of r.entities) {
+      expect(e.path).toMatch(/pickup\/(heart|chest_random|chest_random_super|chest_leggy)\.xml$|chest_mimic\.xml$/);
+      expect((e.x - org.x) % 10).toBe(0);
+      expect((e.y - org.y) % 10).toBe(0);
+    }
+    const hearts = r.entities.filter((e) => /heart\.xml$/.test(e.path)).length;
+    expect(hearts / 400).toBeGreaterThan(0.2); // P(r > 0.7) = 0.3
+    expect(hearts / 400).toBeLessThan(0.4);
+  });
+
+  test("a placed wand_altar scene triggers spawn_wands at its 0x50a0f0 px; a scene without the px triggers nothing", () => {
+    const h = host();
+    const altar = { width: 20, height: 30, data: new Uint8Array(20 * 30 * 4) };
+    const q = 4 * (3 * 20 + 10);
+    altar.data.set([0x50, 0xa0, 0xf0, 255], q);
+    const empty = { width: 20, height: 30, data: new Uint8Array(20 * 30 * 4) };
+    const read = (img) => () => img;
+    const scenes = [];
+    for (let k = 0; k < 60; k++) scenes.push({ mat: "altar", callX: 1000 + 40 * k, callY: 2000 });
+    sceneTriggerCalls(h, scenes, read(empty));
+    expect(h.entities).toEqual([]);
+    sceneTriggerCalls(h, scenes, read(altar));
+    expect(h.entities.length).toBeGreaterThan(0);
+    for (const e of h.entities) {
+      expect(e.fn).toBe("spawn_wands");
+      expect(e.path).toMatch(/items\/(wands\/level_01\/)?wand/);
+      // spawn(g_items, x-5, y, 0, 0) -> entity_load_camera_bound(v, (x-5)+5, y+5): trigger px (10, 3) + the (5, 5) offset
+      expect(e.y).toBe(2003 + 5);
+      expect((e.x - 1010) % 40).toBe(0);
+    }
   });
 });
 

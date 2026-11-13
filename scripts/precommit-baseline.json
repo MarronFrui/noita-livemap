@@ -1,7 +1,7 @@
 {
-  "comment": "the I36 count law's reference (dig #156, scripts/precommit-gates-lib.mjs): the full battery must report EXACTLY these vitest summary totals at every gated commit — any deficit = the silent-truncation class, refused with one retry allowed. Updated per dig when the committed test set changes (the dig's own battery run is the source).",
+  "comment": "the I36 count law's reference (dig #156, scripts/precommit-gates-lib.mjs): the full battery must report EXACTLY these vitest summary totals at every gated commit \u2014 any deficit = the silent-truncation class, refused with one retry allowed. Updated per dig when the committed test set changes (the dig's own battery run is the source).",
   "filesTotal": 45,
-  "testsTotal": 567,
+  "testsTotal": 570,
   "testsSkipped": 1,
-  "source": "npm test 2026-11-10 (vitest 2.1.9 -> 5.1.0; surface-wiring's 3 V3-lane tests now run instead of skipping): 45 files / 566 passed | 1 skipped (567)."
+  "source": "npm test 2026-11-13 (SPAWNS: +3 entity-recorder tests in wang-scenes.test.mjs): 45 files / 569 passed | 1 skipped (570)."
 }

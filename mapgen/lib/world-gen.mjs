@@ -608,6 +608,7 @@ function storeRawAreaMap(world, a, m) {
 // per area, and one contiguous sync span over all of them starves the vitest
 // worker's RPC and the gen server's requests.
 export async function buildWangScenes(world) {
+  const readSceneImage = (rel) => { try { return readPng(path.join(world.dataDir, rel.replace(/^data\//, ""))); } catch { return null; } };
   // recorded ops, per-chunk materialization (chunk-store.mjs); MAPGEN_EAGER_TEMPLATES=1 = the eager Map reference
   const scenes = process.env.MAPGEN_EAGER_TEMPLATES === "1" ? new Map() : new LazyChunkStore();
   const csv = loadWangScriptsCsv(world.dataDir);
@@ -623,7 +624,7 @@ export async function buildWangScenes(world) {
       host = new WangLuaHost(world.dataDir, a.def.luaScript, world.seed, csv);
       hosts.set(a.def.luaScript, host);
     }
-    const r = areaSceneCalls(host, a, raw);
+    const r = areaSceneCalls(host, a, raw, readSceneImage);
     // LoadPixelScene(…, skip_biome_checks = false): the scene writes only the
     // cells inside its own biome (a room at an area's bottom edge must not
     // paint into the Holy Mountain below). The biome at a pixel = GetBiomeAt
@@ -633,7 +634,7 @@ export async function buildWangScenes(world) {
       if (sc.mat) blitScene(scenes, world.dataDir, a.def, sc.mat, sc.vis || null, sc.x, sc.y, a.def.name, world.seed, gate);
       if (sc.bg) blitBackdrop(scenes, world.dataDir, sc.bg, sc.x, sc.y, gate);
     }
-    log.push({ key: a.key, calls: r.calls, scenes: r.scenes });
+    log.push({ key: a.key, calls: r.calls, scenes: r.scenes, entities: r.entities });
   }
   world.wangScenes = scenes;
   world.wangSceneLog = log;

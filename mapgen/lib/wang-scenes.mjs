@@ -26,8 +26,9 @@
 //   - LoadPixelScene(mat, vis, x, y, bg, …, load_even_if_duplicate = false):
 //     recorded; a repeat of the same (mat, vis, x, y) is dropped (the
 //     duplicate rule in the signature).
-//   - every other engine call (EntityLoad, …) = a no-op (CamelCase globals
-//     resolve to a stub; entities are not map pixels).
+//   - EntityLoad(path, x, y): recorded in host.entities (the spawn overlay,
+//     lib/spawns.mjs); it returns a fresh integer id. Every other engine call
+//     = a no-op (CamelCase globals resolve to a stub).
 // Known approximation: the call ORDER (row-major per area, areas in
 // world.areas order) stands in for the game's chunk-streaming order; it only
 // matters for is_unique scene tables (a unique scene is spent on first load).
@@ -125,6 +126,8 @@ export class WangLuaHost {
     this.seed = seed >>> 0;
     this.rng = null;
     this.scenes = [];
+    this.entities = [];
+    this.nextEntityId = 1;
     this.seen = new Set();
     this.table = new Map(engineTable);
     this.errors = [];
@@ -206,6 +209,17 @@ export class WangLuaHost {
       this.scenes.push({ fn: this.current, mat, vis, bg, x, y });
       return undefined;
     });
+    // EntityLoad / EntityLoadCameraBound / EntityLoadEndGameItem all create an
+    // entity at (x, y); the camera-bound variant (director_helpers
+    // entity_load_camera_bound, the spawn() path every spawn_wands / enemy
+    // table uses) only differs by the streaming gate, not by what spawns.
+    for (const kind of ["EntityLoad", "EntityLoadCameraBound", "EntityLoadEndGameItem"]) {
+      reg(kind, (Ls) => {
+        const id = this.nextEntityId++;
+        this.entities.push({ fn: this.current, path: argStr(Ls, 1), x: argNum(Ls, 2), y: argNum(Ls, 3), id, kind });
+        return id;
+      });
+    }
     // the per-chunk init's background pieces (template-render's lane)
     this.backdrops = [];
     reg("LoadBackgroundSprite", (Ls) => {
@@ -310,8 +324,43 @@ export function spawnCallOrigin(x1, y1) {
     y: 10 * Math.trunc((y1 * 512) / 10) - 5 - SPAWN_G1,
   };
 }
-export function areaSceneCalls(host, a, raw) {
+// Spawn triggers inside the scenes a biome function just loaded: the engine
+// scans a placed scene's material image and a px whose colour is a registered
+// spawn colour calls that function at the px's world position (wand_altar.png's
+// 0x50a0f0 px = spawn_wands; potion_altar.png's 0xbca0f0 = spawn_potions).
+// `scenes` carry the GAME-frame position (callX/callY); nested LoadPixelScene
+// calls made by those functions are scanned in turn (depth-limited).
+// readImage(rel) -> { width, height, data } | null. Returns the scenes the
+// triggered calls loaded (their callX/callY = game frame).
+export function sceneTriggerCalls(host, scenes, readImage, depth = 0) {
+  const out = [];
+  if (depth > 4) return out;
+  for (const sc of scenes) {
+    if (!sc.mat) continue;
+    const img = readImage(sc.mat);
+    if (!img) continue;
+    const ox = sc.callX ?? sc.x, oy = sc.callY ?? sc.y;
+    for (let j = 0; j < img.height; j++) {
+      for (let i = 0; i < img.width; i++) {
+        const q = 4 * (j * img.width + i);
+        if (img.data[q + 3] < 128) continue;
+        const c = (img.data[q] << 16) | (img.data[q + 1] << 8) | img.data[q + 2];
+        if (c === 0 || c === INIT_COLOR) continue;
+        const name = host.table.get(c);
+        if (!name) continue;
+        const before = host.scenes.length;
+        host.call(name, ox + i, oy + j);
+        const nested = host.scenes.slice(before).map((s) => ({ ...s, callX: s.x, callY: s.y }));
+        out.push(...nested, ...sceneTriggerCalls(host, nested, readImage, depth + 1));
+      }
+    }
+  }
+  return out;
+}
+
+export function areaSceneCalls(host, a, raw, readImage = null) {
   const before = host.scenes.length;
+  const entBefore = host.entities.length;
   const call = spawnCallOrigin(a.area.x1, a.area.y1);
   // generator-frame cell origin − game-frame cell origin (5..13 px per axis)
   const dx = (a.area.x1 - 35) * 512 - call.x, dy = (a.area.y1 - 14) * 512 - call.y;
@@ -328,5 +377,8 @@ export function areaSceneCalls(host, a, raw) {
     }
   }
   const scenes = host.scenes.slice(before).map((s) => ({ ...s, callX: s.x, callY: s.y, x: s.x + dx, y: s.y + dy }));
-  return { calls, scenes };
+  // spawn triggers inside the scenes just placed (records only: entities)
+  if (readImage) sceneTriggerCalls(host, scenes, readImage);
+  host.scenes.length = before + scenes.length; // the nested scenes' art stays out of the render lane (unmeasured)
+  return { calls, scenes, entities: host.entities.slice(entBefore) };
 }
