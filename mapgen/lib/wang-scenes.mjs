@@ -131,6 +131,10 @@ export class WangLuaHost {
     this.seen = new Set();
     this.table = new Map(engineTable);
     this.errors = [];
+    // how Random(a, b) turns a Lua number into the int it draws between: trunc
+    // for the wang scripts (integer args only); the entity runtime swaps in
+    // round-half-even (lib/entity-runtime.mjs)
+    this.roundArg = Math.trunc;
     const L = (this.L = lauxlib.luaL_newstate());
     lualib.luaL_openlibs(L);
     this.run(PRELUDE, "prelude");
@@ -167,8 +171,8 @@ export class WangLuaHost {
     reg("Random", (Ls, n) => {
       this.rng ??= seededPrng(this.seed, 0, 0);
       if (n === 0) return this.rng.next();
-      if (n === 1) return this.rng.random(0, Math.trunc(argNum(Ls, 1)));
-      return this.rng.random(Math.trunc(argNum(Ls, 1)), Math.trunc(argNum(Ls, 2)));
+      if (n === 1) return this.rng.random(0, this.roundArg(argNum(Ls, 1)));
+      return this.rng.random(this.roundArg(argNum(Ls, 1)), this.roundArg(argNum(Ls, 2)));
     });
     reg("Randomf", (Ls, n) => {
       this.rng ??= seededPrng(this.seed, 0, 0);
@@ -226,6 +230,7 @@ export class WangLuaHost {
       this.backdrops.push({ fn: this.current, bg: argStr(Ls, 1), x: argNum(Ls, 2), y: argNum(Ls, 3) });
       return undefined;
     });
+    this.reg = reg; // extension point: the entity runtime registers its engine API here
     this.runFile(scriptRel);
   }
   run(src, name) {
