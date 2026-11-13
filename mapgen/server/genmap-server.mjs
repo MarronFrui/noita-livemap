@@ -7,7 +7,7 @@
 //                                      display layer for this request
 //                                      (ISSUES A10; default off, applies
 //                                      only at seed 78633191)
-//   GET /gen/spawns/:seed?unlocks=all|save|none   the notable spawns (lib/spawn-report.mjs), cached per seed+mode
+//   GET /gen/spawns/:seed?unlocks=all|save|none&ng=N   the notable spawns (lib/spawn-report.mjs), cached per seed+mode
 //   GET /gen/status/:seed              generation progress JSON (includes `epoch`
 //                                      + the `capture` layer state)
 //   GET|POST /gen/clear/:seed          dev: drop one seed's disk cache + memory,
@@ -159,6 +159,7 @@ const VIEWER_MODULES = {
 
 // spawn reports (lib/spawn-report.mjs): one per (seed, unlock mode), built on first ask (~20 s), cached
 const spawnReports = new Map();
+const ngWorlds = new Map(); // `${seed}|${ng}` -> a spawn-only NG+ world (LRU 2)
 function unlockFlags(mode) {
   if (mode === "none") return new Set();
   if (mode === "save") return loadPersistentFlags(path.join(path.dirname(dataDir), "save00"));
@@ -248,9 +249,22 @@ const server = http.createServer(async (req, res) => {
       // notable spawns of the seed (orbs, bosses + drops, teleporters, wands, chests + contents, perks, ...)
       const seed = Number(m[1]) >>> 0;
       const mode = ["all", "save", "none"].includes(url.searchParams.get("unlocks")) ? url.searchParams.get("unlocks") : "all";
-      const key = `${seed}|${mode}`;
+      const ng = Math.min(99, Math.max(0, Math.trunc(Number(url.searchParams.get("ng") ?? 0)) || 0));
+      const key = `${seed}|${mode}|${ng}`;
       if (!spawnReports.has(key)) {
         spawnReports.set(key, (async () => {
+          if (ng > 0) {
+            // NEW GAME+: a spawn-only world (no render lanes), built on first ask, one cached per (seed, ng)
+            const nk = `${seed}|${ng}`;
+            if (!ngWorlds.has(nk)) {
+              if (ngWorlds.size >= 2) ngWorlds.delete(ngWorlds.keys().next().value);
+              const w = ensureWorld(seed, dataDir, { cacheDir, ng, spawnOnly: true, flags: unlockFlags(mode) });
+              ngWorlds.set(nk, w);
+            }
+            const w = ngWorlds.get(nk);
+            await w.ready;
+            return buildSpawnReport(w, { flags: unlockFlags(mode) });
+          }
           const entry = getWorld(seed);
           await entry.ready;
           return buildSpawnReport(entry.world, { flags: unlockFlags(mode) });
@@ -259,7 +273,7 @@ const server = http.createServer(async (req, res) => {
       }
       const report = await spawnReports.get(key);
       res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-cache" });
-      res.end(JSON.stringify({ ...report, unlocks: mode }));
+      res.end(JSON.stringify({ ...report, unlocks: mode, ng }));
       return;
     }
     if (VIEWER_MODULES[url.pathname]) {

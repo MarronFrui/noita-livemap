@@ -30,6 +30,7 @@
       <button id="live">live: off</button>
       <button id="zones" title="chunk classification overlay">zones</button>
       <button id="spawns" title="spawn overlay: orbs, bosses (+ drops), teleporters, wands, chests (+ contents), perks, shop spells, potions — all from the game's own scripts (first load of a seed takes ~20 s)">spawns</button>
+      <input id="ngn" type="number" min="0" max="99" value="0" title="New Game+ count (0 = the base world; the NG+ world is built spawn-only, ~1 min the first time)" style="display:none;width:46px" />
       <select id="unlocks" title="which spells count as unlocked: all (default) · save = this machine's persistent flags · none = a fresh save" style="display:none"><option value="all">all unlocks</option><option value="save">my save</option><option value="none">fresh save</option></select>
       <button id="capture" title="capture-composite layer: at the captured seed (78633191) show the game's own capture pixels where the generator's runtime-computed lanes are still partial (ISSUES A10). Default OFF (user call 2026-10-21) — the capture is a fixed world that is never the live run's.">capture: off</button>
       <button id="regen" title="delete this seed's generated cache and regenerate from scratch">regen</button>
@@ -263,6 +264,7 @@
 
       const spawnsBtn = document.getElementById("spawns");
       const unlocksSel = document.getElementById("unlocks");
+      const ngInput = document.getElementById("ngn");
       const spawnPanel = document.getElementById("spawnpanel");
       const tip = document.getElementById("tip");
       function renderSpawnPanel() {
@@ -280,19 +282,21 @@
         spawnData = null;
         renderSpawnPanel();
         setNotice("loading spawns (the first load of a seed takes ~20 s)…");
-        fetch(`/gen/spawns/${forSeed}?unlocks=${unlocksSel.value}`).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
-          .then((d) => { if (asked === spawnAsk && forSeed === seed) { spawnData = d; setNotice(`${d.count} spawns loaded`); renderSpawnPanel(); draw(); } })
+        fetch(`/gen/spawns/${forSeed}?unlocks=${unlocksSel.value}&ng=${Math.max(0, Math.min(99, parseInt(ngInput.value, 10) || 0))}`).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+          .then((d) => { if (asked === spawnAsk && forSeed === seed) { spawnData = d; setNotice(d.ng ? `NG+${d.ng}: ${d.count} spawns — drawn over the BASE-world tiles (no NG+ terrain render yet)` : `${d.count} spawns loaded`); renderSpawnPanel(); draw(); } })
           .catch((e) => { if (asked === spawnAsk) setNotice(`spawn overlay failed: ${e.message}`); });
       }
       spawnsBtn.onclick = () => {
         showSpawns = !showSpawns;
         spawnPanel.style.display = showSpawns ? "block" : "none";
         unlocksSel.style.display = showSpawns ? "inline-block" : "none";
+        ngInput.style.display = showSpawns ? "inline-block" : "none";
         if (!showSpawns) tip.style.display = "none";
         if (showSpawns && !spawnData) loadSpawns();
         draw();
       };
       unlocksSel.onchange = () => { if (showSpawns) loadSpawns(); };
+      ngInput.onchange = () => { if (showSpawns) loadSpawns(); };
 
       function resize() { cv.width = innerWidth; cv.height = innerHeight; ctx.imageSmoothingEnabled = false; draw(); }
       addEventListener("resize", resize);

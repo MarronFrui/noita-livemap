@@ -6,7 +6,7 @@
 // LOAD (GlobalsGetValue "TEMPLE_NEXT_PERK_INDEX" advances per altar). The game loads them as the player
 // reaches them; this lane runs the chunks by depth (y), then x — the usual top-to-bottom route.
 import { loadWangScriptsCsv, sceneTriggerCalls } from "./wang-scenes.mjs";
-import { EntityHost } from "./entity-runtime.mjs";
+import { worldHost } from "./entity-runtime.mjs";
 import { biomeAt } from "./biomes.mjs";
 import { readPng } from "./images.mjs";
 import fs from "node:fs";
@@ -27,7 +27,7 @@ export function buildTempleSpawns(world, { flags = new Set() } = {}) {
       for (let ty = a.y1; ty <= a.y2; ty++) {
         for (let tx = a.x1; tx <= a.x2; tx++) {
           const at = biomeAt(config, tx, ty);
-          if (at?.biome === def) chunks.push({ def, file: def.filename.split("/").pop(), tx, ty, x: (tx - 35) * 512, y: (ty - 14) * 512 });
+          if (at?.biome === def) chunks.push({ def, file: def.filename.split("/").pop(), tx, ty, x: (tx - config.originX) * 512, y: (ty - 14) * 512 });
         }
       }
     }
@@ -40,7 +40,7 @@ export function buildTempleSpawns(world, { flags = new Set() } = {}) {
   for (const ch of chunks) {
     let host = hosts.get(ch.def.luaScript);
     if (!host) {
-      host = new EntityHost(dataDir, seed, { script: ch.def.luaScript, table: csv, globalsMap, runFlags, flags });
+      host = worldHost(world, { script: ch.def.luaScript, table: csv, globalsMap, runFlags, flags });
       hosts.set(ch.def.luaScript, host);
     }
     const n0 = host.scenes.length, e0 = host.entities.length;

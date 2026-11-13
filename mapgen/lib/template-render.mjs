@@ -412,6 +412,23 @@ export function runInitScenes(dataDir, def, seed, x, y) {
   return out;
 }
 
+// The init lane alone (no rendering): every owned chunk of every def with a lua_script runs its init() and the
+// spawn triggers of the scenes it loads (the spawn-only NG+ world). Returns the entities, each tagged with its file.
+export function runInitLane(dataDir, config, seed) {
+  const out = [];
+  for (const [, def] of config.biomes) {
+    if (!def.luaScript || TEMPLE_ARMS.test(def.filename) || TEMPLE_FAMILY.test(def.filename)) continue;
+    for (const area of def.areas ?? []) for (let ty = area.y1; ty <= area.y2; ty++) for (let tx = area.x1; tx <= area.x2; tx++) {
+      const at = biomeAt(config, tx, ty);
+      if (!at || at.biome !== def) continue;
+      const run = runInitScenes(dataDir, def, seed, (tx - config.originX) * 512, (ty - 14) * 512);
+      for (const e of run?.entities ?? []) out.push({ ...e, file: def.filename.split("/").pop() });
+    }
+  }
+  return out;
+}
+const TEMPLE_FAMILY = /(?:^|\/)temple_(?:wall|wall_ending|altar|altar_left|altar_right|altar_right_snowcastle|altar_right_snowcave|altar_secret)(?:_empty)?\.xml$/;
+
 // the temple family's init() is hand-ported in renderTemplateChunk's arms
 const TEMPLE_ARMS = /(?:^|\/)temple_(?:wall|altar|altar_left|altar_right)\.xml$/;
 
@@ -519,13 +536,14 @@ export function blitSplicedScenes(buffers, dataDir, config, seed = 0) {
 // lane as the spliced scenes (I9): pos_x/pos_y are constants in the game's
 // own data — seed-independent. Render = the same materials mapping; entries
 // with just_load_an_entity only (no art) are registered but not painted.
-export function loadPixelSceneTable(dataDir) {
-  const key = `${dataDir}|_pixel_scenes`;
+// `file` = the pixel-scene table's name under data/biome/ (the NG+ table = "_pixel_scenes_newgame_plus")
+export function loadPixelSceneTable(dataDir, file = "_pixel_scenes") {
+  const key = `${dataDir}|${file}`;
   if (!artCache.has(key)) {
     let entries = [];
     try {
       const xml = fs.readFileSync(
-        path.join(dataDir, "biome/_pixel_scenes.xml"), "utf-8"
+        path.join(dataDir, `biome/${file}.xml`), "utf-8"
       );
       entries = [...xml.matchAll(/<PixelScene\b([^>]*)>/g)].map((m) => {
         const a = m[1];

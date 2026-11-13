@@ -2,7 +2,7 @@
 // position (the engine stamps its PositionSeedComponent with it) and run its `on_open` — the script
 // does SetRandomSeed(pos + (509.7, 683.1)) and drops the reward (gold, potions, spells, wands,
 // hearts, runestones, ...). Everything is a function of (world seed, spawn position).
-import { EntityHost } from "./entity-runtime.mjs";
+import { worldHost } from "./entity-runtime.mjs";
 
 // rec = { path, x, y } (a spawn record of a chest entity). Returns the entities the opening loads.
 export function openChest(host, rec) {
@@ -23,7 +23,7 @@ export const isChestPath = (p) => /\/pickup\/chest_(random|random_super|leggy)\.
 
 // spawns = collectSpawns(world); returns [{ chest: rec, contents }] for every openable chest.
 export function chestContents(world, spawns, { flags = world.flags ?? new Set() } = {}) {
-  const host = new EntityHost(world.dataDir, world.seed, { flags });
+  const host = worldHost(world, { flags });
   const out = [];
   for (const rec of spawns) {
     if (!isChestPath(rec.path)) continue;

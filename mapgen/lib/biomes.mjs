@@ -282,9 +282,10 @@ function computeAreas(map, color) {
   return areas;
 }
 
-export function loadBiomeConfig(dataDir) {
-  const mapPath = path.join(dataDir, "biome_impl/biome_map.png");
-  const mapPng = readPng(mapPath); // colorType 2 (RGB) in practice; pngjs normalizes to RGBA
+// `opts.map` = a ready { width, height, data (RGBA) } biome map (the NEW GAME+ map, lib/ngplus-map.mjs);
+// default = the base game's biome_map.png (70x48).
+export function loadBiomeConfig(dataDir, opts = {}) {
+  const mapPng = opts.map ?? readPng(path.join(dataDir, "biome_impl/biome_map.png")); // colorType 2 (RGB) in practice; pngjs normalizes to RGBA
   const map = {
     width: mapPng.width,
     height: mapPng.height,
@@ -341,7 +342,9 @@ export function loadBiomeConfig(dataDir) {
     }
   }
 
-  return { map, vmap, V_OFF_Y, biomeOffsetY, biomes };
+  // originX = the world x of biome-map column 0 in chunks = W / 2 (GetBiomeAt: X = x + W * 0.5 * 512, C187): 35 for the
+  // 70-wide base map, 32 for the 64-wide NG+ map
+  return { map, vmap, V_OFF_Y, biomeOffsetY, biomes, originX: Math.floor(map.width / 2) };
 }
 
 export function biomeAt(config, tx, ty) {

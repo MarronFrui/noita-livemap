@@ -138,6 +138,10 @@ end
 `;
 
 // ------------------------------------------------------------------ runtime --
+// An EntityHost for a built world: spell picks use the BARE world seed, the Lua stream seed + NG+ count (C200/C202).
+// world.seed = the EFFECTIVE seed (seed + ng) used by the fill and the wang Lua; baseSeed / ng are kept beside it.
+export const worldHost = (world, extra = {}) => new EntityHost(world.dataDir, world.baseSeed ?? world.seed, { ng: world.ng ?? 0, ...extra });
+
 export class EntityHost extends WangLuaHost {
   // opts: { flags: Set<string> (persistent flags), ng: NG+ count, globals: {k: v} }
   constructor(dataDir, seed, opts = {}) {

@@ -13,7 +13,7 @@
 // Entity positions are the game's WORLD px (what EntityLoad received).
 import { loadPixelSceneTable, initLaneEntities } from "./template-render.mjs";
 import { buildTempleSpawns, TEMPLE_FILES } from "./temple-spawns.mjs";
-import { EntityHost } from "./entity-runtime.mjs";
+import { worldHost } from "./entity-runtime.mjs";
 
 // path -> category; first match wins. Paths are the game's entity files.
 const RULES = [
@@ -57,17 +57,17 @@ export function collectSpawns(world) {
   for (const a of world.wangSceneLog ?? []) for (const e of a.entities ?? []) push(e, "wang");
   for (const e of world.imageSpawnEntities ?? []) push(e, "scene");
   // the holy-mountain family is owned by the temple lane (shared perk deal); the init lane skips it
-  for (const e of initLaneEntities(world.dataDir, world.seed)) if (!TEMPLE_FILES.test(e.file ?? "")) push(e, "init");
+  for (const e of world.initEntities ?? initLaneEntities(world.dataDir, world.seed)) if (!TEMPLE_FILES.test(e.file ?? "")) push(e, "init");
   if (world.config) {
     world.templeSpawns ??= buildTempleSpawns(world, { flags: world.flags });
     for (const e of world.templeSpawns.entities) push(e, "temple");
   }
-  for (const sc of loadPixelSceneTable(world.dataDir)) {
+  for (const sc of loadPixelSceneTable(world.dataDir, world.pixelTable)) {
     if (sc.entityOnly && sc.entity) push({ path: sc.entity, x: sc.x, y: sc.y, fn: null }, "static");
   }
   // what each potion / pouch holds (the unlock set does not matter here: no spell is picked)
   if (world.dataDir && out.some((e) => CONTAINER.test(e.path))) {
-    const host = new EntityHost(world.dataDir, world.seed, { flags: world.flags });
+    const host = worldHost(world, { flags: world.flags });
     for (const e of out) {
       if (!CONTAINER.test(e.path)) continue;
       const m = host.describePotion(host.loadEntity(e.path, e.x, e.y).id);

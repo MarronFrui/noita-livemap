@@ -6,7 +6,7 @@
 import { collectSpawns } from "./spawns.mjs";
 import { chestContents } from "./chests.mjs";
 import { allBossDrops } from "./boss-drops.mjs";
-import { EntityHost } from "./entity-runtime.mjs";
+import { worldHost } from "./entity-runtime.mjs";
 import { loadActions } from "./actions-table.mjs";
 
 export const REPORT_CATEGORIES = ["orb", "teleporter", "boss", "chest", "wand", "perk", "spell", "potion", "heart", "shop"];
@@ -26,7 +26,7 @@ export const allUnlockFlags = (dataDir) => new Set(loadActions(dataDir).map((a) 
 export function buildSpawnReport(world, { flags = allUnlockFlags(world.dataDir) } = {}) {
   const w = Object.assign(Object.create(Object.getPrototypeOf(world)), world, { flags, templeSpawns: undefined });
   const all = collectSpawns(w);
-  const host = new EntityHost(w.dataDir, w.seed, { flags });
+  const host = worldHost(w, { flags });
   const out = [];
   const push = (k, e, extra = {}) => out.push({ k, x: Math.round(e.x), y: Math.round(e.y), id: short(e.path), source: e.source, ...extra });
 

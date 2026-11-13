@@ -2,7 +2,7 @@
 // at its spawn position and its `death()` hook is run. The spell drops are seeded by the PARALLEL-WORLD
 // index only (SetRandomSeed(pw, K) with pw = check_parallel_pos(x)); a dropped wand is seeded by the
 // position it is created at, which is the DEATH position — computed here for "killed where it spawns".
-import { EntityHost } from "./entity-runtime.mjs";
+import { worldHost } from "./entity-runtime.mjs";
 
 // spawn path -> the death script. The pyramid boss is keyed by its trigger (the arena's boss spawn point
 // is not a recorded spawn), the dragon and the pit boss by the trigger-loaded records (lib/spawns.mjs).
@@ -40,7 +40,7 @@ export function bossDrops(host, rec) {
 
 // spawns = collectSpawns(world); every boss whose death is scripted
 export function allBossDrops(world, spawns, { flags = world.flags ?? new Set() } = {}) {
-  const host = new EntityHost(world.dataDir, world.seed, { flags });
+  const host = worldHost(world, { flags });
   const out = [];
   for (const rec of spawns) {
     const r = bossDrops(host, rec);

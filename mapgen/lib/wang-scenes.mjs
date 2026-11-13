@@ -335,9 +335,10 @@ export function sceneImageSpawnCalls(dataDir, scenes, hostFor, readImage) {
 // (x1 − 35)·512 + 10·i), keeping the game's zero offset from the trigger
 // cell; `callX/callY` = the game-frame position.
 export const SPAWN_G2 = 17920, SPAWN_G1 = 7168;
-export function spawnCallOrigin(x1, y1) {
+// originX = the biome map's world-x origin in chunks (W / 2: 35 for the 70-wide base map -> G2 = 17920; 32 for the NG+ map)
+export function spawnCallOrigin(x1, y1, originX = 35) {
   return {
-    x: 10 * Math.trunc((x1 * 512) / 10) - 5 - SPAWN_G2,
+    x: 10 * Math.trunc((x1 * 512) / 10) - 5 - originX * 512,
     y: 10 * Math.trunc((y1 * 512) / 10) - 5 - SPAWN_G1,
   };
 }
@@ -378,9 +379,10 @@ export function sceneTriggerCalls(host, scenes, readImage, depth = 0) {
 export function areaSceneCalls(host, a, raw, readImage = null) {
   const before = host.scenes.length;
   const entBefore = host.entities.length;
-  const call = spawnCallOrigin(a.area.x1, a.area.y1);
+  const originX = a.worldX === undefined ? 35 : a.area.x1 - a.worldX; // the map's origin (35 base / 32 NG+)
+  const call = spawnCallOrigin(a.area.x1, a.area.y1, originX);
   // generator-frame cell origin − game-frame cell origin (5..13 px per axis)
-  const dx = (a.area.x1 - 35) * 512 - call.x, dy = (a.area.y1 - 14) * 512 - call.y;
+  const dx = (a.area.x1 - originX) * 512 - call.x, dy = (a.area.y1 - 14) * 512 - call.y;
   const { w, h, rgb } = raw;
   let calls = 0;
   for (let j = 0; j < h; j++) {

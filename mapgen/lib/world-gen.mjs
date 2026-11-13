@@ -11,9 +11,10 @@ import { buildTileset } from "./wang-js.mjs";
 import { generateAreaExact } from "./generate-exact.mjs";
 import { colorizeArea, applyRandomFloods, loadMaterials, SHADES } from "./colorize.mjs";
 import { workWrapY, workCellAt } from "./the-work.mjs"; // C186: the Work y-wrap law
-import { renderTemplateWorld, blitScene, blitBackdrop, SPLICE_PNGS, loadPixelSceneTable } from "./template-render.mjs";
+import { renderTemplateWorld, blitScene, blitBackdrop, SPLICE_PNGS, loadPixelSceneTable, runInitLane } from "./template-render.mjs";
 import { LazyChunkStore } from "./chunk-store.mjs";
-import { EntityHost } from "./entity-runtime.mjs";
+import { worldHost } from "./entity-runtime.mjs";
+import { generateNgPlusMap } from "./ngplus-map.mjs";
 import { buildTempleSpawns } from "./temple-spawns.mjs";
 import { WangLuaHost, areaSceneCalls, loadWangScriptsCsv, sceneImageSpawnCalls, spawnCallOrigin } from "./wang-scenes.mjs"; // the wang spawn-scene lane
 import { readPng } from "./images.mjs";
@@ -63,8 +64,8 @@ export const areaKey = (def, area) => `${def.name}_${area.x1}_${area.y1}`;
 // per-term truncating GetWidthFromPix
 const widthCells = (a, b) => Math.trunc((b * 512) / 10) - Math.trunc((a * 512) / 10);
 
-export function loadWangWorld(dataDir) {
-  const config = loadBiomeConfig(dataDir);
+export function loadWangWorld(dataDir, opts = {}) {
+  const config = loadBiomeConfig(dataDir, opts);
   const areas = [];
   for (const [colorInt, def] of config.biomes) {
     if (!def.templateFile) continue;
@@ -75,7 +76,7 @@ export function loadWangWorld(dataDir) {
         area,
         w: widthCells(area.x1, area.x2 + 1),
         h: widthCells(area.y1, area.y2 + 1),
-        worldX: area.x1 - 35,
+        worldX: area.x1 - config.originX,
         worldY: area.y1 - 14,
       });
     }
@@ -552,7 +553,7 @@ function workDefAt(world, tx, ty) {
 export function rawAreaMap(world, a) {
   world.rawMaps ??= new Map();
   if (world.rawMaps.has(a.key)) return world.rawMaps.get(a.key);
-  const cacheFile = world.cacheDir ? path.join(world.cacheDir, String(world.seed), "raw", `${a.key}.bin`) : null;
+  const cacheFile = world.cacheDir ? path.join(world.cacheDir, world.cacheKey ?? String(world.seed), "raw", `${a.key}.bin`) : null;
   let m = cacheFile ? readCache(cacheFile) : null;
   if (!m || m.w !== a.w || m.h !== a.h) {
     m = null;
@@ -582,7 +583,7 @@ export function rawAreaMap(world, a) {
   return m;
 }
 const rawCacheFile = (world, a) =>
-  world.cacheDir ? path.join(world.cacheDir, String(world.seed), "raw", `${a.key}.bin`) : null;
+  world.cacheDir ? path.join(world.cacheDir, world.cacheKey ?? String(world.seed), "raw", `${a.key}.bin`) : null;
 function storeRawAreaMap(world, a, m) {
   world.rawMaps ??= new Map();
   world.rawMaps.set(a.key, m);
@@ -631,7 +632,7 @@ export async function buildWangScenes(world) {
     // cells inside its own biome (a room at an area's bottom edge must not
     // paint into the Holy Mountain below). The biome at a pixel = GetBiomeAt
     // with the C187 edge displacement.
-    const gate = (X, Y) => biomeAtPixel(world.config, X + 35 * CHUNK, Y + 14 * CHUNK) === a.def;
+    const gate = (X, Y) => biomeAtPixel(world.config, X + world.config.originX * CHUNK, Y + 14 * CHUNK) === a.def;
     for (const sc of r.scenes) {
       if (sc.mat) blitScene(scenes, world.dataDir, a.def, sc.mat, sc.vis || null, sc.x, sc.y, a.def.name, world.seed, gate);
       if (sc.bg) blitBackdrop(scenes, world.dataDir, sc.bg, sc.x, sc.y, gate);
@@ -649,6 +650,12 @@ export async function buildWangScenes(world) {
 // with no biome gate (the calls pass skip_biome_checks = true — spawn_pillars).
 // HasFlagPersistent (player progress) is a stub ⇒ false: the pillars render
 // with NO flags held (the capture's extra segments = its player's unlocks).
+// the spliced scenes a pixel-scene table lists (null table = the base game's: all of SPLICE_PNGS)
+function splicedNames(world) {
+  if (!world.pixelTable || world.pixelTable === "_pixel_scenes") return { has: () => true };
+  const xml = fs.readFileSync(path.join(world.dataDir, `biome/${world.pixelTable}.xml`), "utf-8");
+  return new Set([...xml.matchAll(/<File>data\/biome_impl\/spliced\/([a-z_0-9]+)\.xml<\/File>/g)].map((m) => m[1]));
+}
 function buildImageSpawns(world) {
   const store = new LazyChunkStore();
   const csv = loadWangScriptsCsv(world.dataDir);
@@ -657,11 +664,11 @@ function buildImageSpawns(world) {
   // the placed scenes' hosts continue its globals — the seventh holy mountain is a fixed scene.
   world.templeSpawns = buildTempleSpawns(world, { flags: world.flags });
   const hostFor = (x, y) => {
-    const def = biomeAt(world.config, Math.floor(x / CHUNK) + 35, Math.floor(y / CHUNK) + 14)?.biome;
+    const def = biomeAt(world.config, Math.floor(x / CHUNK) + world.config.originX, Math.floor(y / CHUNK) + 14)?.biome;
     if (!def?.luaScript) return null;
     let h = hosts.get(def.luaScript);
     if (!h) {
-      h = new EntityHost(world.dataDir, world.seed, {
+      h = worldHost(world, {
         script: def.luaScript, table: csv, flags: world.flags,
         globalsMap: world.templeSpawns.globalsMap, runFlags: world.templeSpawns.runFlags,
       });
@@ -670,8 +677,8 @@ function buildImageSpawns(world) {
     return h;
   };
   const images = [
-    ...SPLICE_PNGS.map((s) => ({ file: "data/biome_impl/spliced/" + s.file, x: s.x, y: s.y })),
-    ...loadPixelSceneTable(world.dataDir).filter((e) => e.material && !e.entityOnly).map((e) => ({ file: e.material, x: e.x, y: e.y })),
+    ...SPLICE_PNGS.filter((s) => splicedNames(world).has(s.file.replace(/\.png$/, ""))).map((s) => ({ file: "data/biome_impl/spliced/" + s.file, x: s.x, y: s.y })),
+    ...loadPixelSceneTable(world.dataDir, world.pixelTable).filter((e) => e.material && !e.entityOnly).map((e) => ({ file: e.material, x: e.x, y: e.y })),
   ];
   const readImage = (rel) => { try { return readPng(path.join(world.dataDir, rel.replace(/^data\//, ""))); } catch { return null; } };
   let calls = [];
@@ -813,15 +820,31 @@ function workColorAt(world, tx, ty, gx, gy, wx, wy) {
 
 // Ensures all wang areas for `seed` are generated. Immediate skeleton return
 // + onProgress(done, total, key); await world.ready for completion.
-export function ensureWorld(seed, dataDir, { cacheDir = null, onProgress = () => {}, flags = null } = {}) {
-  const world = loadWangWorld(dataDir);
+// `ng` = the NEW GAME+ count: the biome map is the NG+ script's (lib/ngplus-map.mjs), the fill + the wang Lua
+// run on the EFFECTIVE seed seed + ng (ProceduralTerrain::Init 0x905fb0: the area / generator constructors
+// get GetSeed() + NEW_GAME_PLUS_COUNT, C204), the spell picks keep the bare seed. `spawnOnly` skips the
+// render lanes (templates, noise terrain): the spawn lanes are all that is built (NG+ has no render port).
+export function ensureWorld(baseSeed, dataDir, { cacheDir = null, onProgress = () => {}, flags = null, ng = 0, spawnOnly = false } = {}) {
+  const seed = baseSeed + ng; // the effective seed of every fill / Lua lane below
+  let map;
+  if (ng > 0) {
+    const m = generateNgPlusMap(dataDir, baseSeed, ng);
+    const data = new Uint8Array(m.width * m.height * 4);
+    m.pixels.forEach((c, i) => { data[4 * i] = (c >> 16) & 255; data[4 * i + 1] = (c >> 8) & 255; data[4 * i + 2] = c & 255; data[4 * i + 3] = 255; });
+    map = { width: m.width, height: m.height, data };
+  }
+  const world = loadWangWorld(dataDir, { map });
   world.dataDir = dataDir; // the noise band's material colours resolve from here
   world.flags = flags ?? new Set(); // the player's persistent flags (spell unlocks); empty = a fresh save
-  world.seed = seed; world.cacheDir = cacheDir; // the Work lane's raw-bin cache
+  world.seed = seed; world.baseSeed = baseSeed; world.ng = ng; world.spawnOnly = spawnOnly;
+  world.cacheDir = cacheDir; // the Work lane's raw-bin cache
+  world.cacheKey = ng ? `${seed}_ng${ng}_${baseSeed}` : String(seed);
+  world.pixelTable = ng ? "_pixel_scenes_newgame_plus" : "_pixel_scenes";
   world.maps = new Map();
-  world.templates = renderTemplateWorld(dataDir, world.config, seed); // template biomes (sync, cached art)
+  if (!spawnOnly) world.templates = renderTemplateWorld(dataDir, world.config, seed); // template biomes (sync, cached art)
   world.imageSpawns = buildImageSpawns(world); // spawn triggers inside the spliced/fixed scene images (the tree's pillars)
-  attachNoiseTerrain(world, dataDir, seed); // noise terrain; the seed reaches the caves-field lane
+  if (spawnOnly) world.initEntities = runInitLane(dataDir, world.config, seed);
+  else attachNoiseTerrain(world, dataDir, seed); // noise terrain; the seed reaches the caves-field lane
   world.ready = Promise.all(
     world.areas.map(
       (a) =>
@@ -832,7 +855,7 @@ export function ensureWorld(seed, dataDir, { cacheDir = null, onProgress = () =>
           // the run. One tick per area keeps the channel live and the gen
           // server responsive during startup loads.
           setImmediate(() => {
-            const cacheFile = cacheDir ? path.join(cacheDir, String(seed), `${a.key}.bin`) : null;
+            const cacheFile = cacheDir ? path.join(cacheDir, world.cacheKey, `${a.key}.bin`) : null;
             const cached = cacheFile ? readCache(cacheFile) : null;
             if (cached && cached.w === a.w && cached.h === a.h) {
               world.maps.set(a.key, cached);
@@ -878,7 +901,7 @@ export function ensureWorld(seed, dataDir, { cacheDir = null, onProgress = () =>
                   // the area's first cell origin in the game frame (C192:
                   // 10·trunc(c·51.2) − 5 − G) — for the y-gated placeholder
                   // law and the C185 colour of every material cell
-                  worldX0: spawnCallOrigin(a.area.x1, a.area.y1).x,
+                  worldX0: spawnCallOrigin(a.area.x1, a.area.y1, a.area.x1 - a.worldX).x,
                   worldY0: spawnCallOrigin(a.area.x1, a.area.y1).y,
                 });
                 r.unknown = unknown;
