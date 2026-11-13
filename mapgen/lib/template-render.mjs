@@ -382,7 +382,7 @@ const initRuns = new Map();  // `${dataDir}|${seed}|${file}|${x},${y}` -> { scen
 // every EntityLoad* the init-lane scenes' trigger px made for one seed (game world px)
 export function initLaneEntities(dataDir, seed) {
   const pre = `${dataDir}|${seed}|`, out = [];
-  for (const [k, run] of initRuns) if (k.startsWith(pre)) out.push(...(run.entities ?? []));
+  for (const [k, run] of initRuns) if (k.startsWith(pre)) out.push(...(run.entities ?? []).map((e) => ({ ...e, file: k.split("|")[2] })));
   return out;
 }
 export function runInitScenes(dataDir, def, seed, x, y) {

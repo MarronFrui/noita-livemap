@@ -13,6 +13,8 @@ import { colorizeArea, applyRandomFloods, loadMaterials, SHADES } from "./colori
 import { workWrapY, workCellAt } from "./the-work.mjs"; // C186: the Work y-wrap law
 import { renderTemplateWorld, blitScene, blitBackdrop, SPLICE_PNGS, loadPixelSceneTable } from "./template-render.mjs";
 import { LazyChunkStore } from "./chunk-store.mjs";
+import { EntityHost } from "./entity-runtime.mjs";
+import { buildTempleSpawns } from "./temple-spawns.mjs";
 import { WangLuaHost, areaSceneCalls, loadWangScriptsCsv, sceneImageSpawnCalls, spawnCallOrigin } from "./wang-scenes.mjs"; // the wang spawn-scene lane
 import { readPng } from "./images.mjs";
 import { materialColorAt, materialRenderClass } from "./colorize.mjs"; // C185: the cell colour law
@@ -651,11 +653,20 @@ function buildImageSpawns(world) {
   const store = new LazyChunkStore();
   const csv = loadWangScriptsCsv(world.dataDir);
   const hosts = new Map();
+  // The holy mountains' lane runs FIRST (the perk deck is dealt in load order, TEMPLE_NEXT_PERK_INDEX);
+  // the placed scenes' hosts continue its globals — the seventh holy mountain is a fixed scene.
+  world.templeSpawns = buildTempleSpawns(world, { flags: world.flags });
   const hostFor = (x, y) => {
     const def = biomeAt(world.config, Math.floor(x / CHUNK) + 35, Math.floor(y / CHUNK) + 14)?.biome;
     if (!def?.luaScript) return null;
     let h = hosts.get(def.luaScript);
-    if (!h) { h = new WangLuaHost(world.dataDir, def.luaScript, world.seed, csv); hosts.set(def.luaScript, h); }
+    if (!h) {
+      h = new EntityHost(world.dataDir, world.seed, {
+        script: def.luaScript, table: csv, flags: world.flags,
+        globalsMap: world.templeSpawns.globalsMap, runFlags: world.templeSpawns.runFlags,
+      });
+      hosts.set(def.luaScript, h);
+    }
     return h;
   };
   const images = [
@@ -802,9 +813,10 @@ function workColorAt(world, tx, ty, gx, gy, wx, wy) {
 
 // Ensures all wang areas for `seed` are generated. Immediate skeleton return
 // + onProgress(done, total, key); await world.ready for completion.
-export function ensureWorld(seed, dataDir, { cacheDir = null, onProgress = () => {} } = {}) {
+export function ensureWorld(seed, dataDir, { cacheDir = null, onProgress = () => {}, flags = null } = {}) {
   const world = loadWangWorld(dataDir);
   world.dataDir = dataDir; // the noise band's material colours resolve from here
+  world.flags = flags ?? new Set(); // the player's persistent flags (spell unlocks); empty = a fresh save
   world.seed = seed; world.cacheDir = cacheDir; // the Work lane's raw-bin cache
   world.maps = new Map();
   world.templates = renderTemplateWorld(dataDir, world.config, seed); // template biomes (sync, cached art)

@@ -5,12 +5,13 @@
 //   - "scene"  : the trigger px inside the spliced / fixed scene images, run through the
 //                hosting biome's Lua (world.imageSpawnEntities, game-frame px)
 //   - "init"   : the scenes each chunk's init() loads (orbroom.png, ...) and the triggers in them
+//   - "temple" : the holy mountains (lib/temple-spawns.mjs): shop spells, the perk deck, fixtures
 //   - "static" : the fixed-scene table's entity-only entries (_pixel_scenes*.xml
 //                just_load_an_entity), at their literal (pos_x, pos_y)
-// NOT YET covered (ISSUES I69): the temple family (holy mountains: hand-ported init arms) and
-// any template biome whose spawn colours sit in a wang_template image.
+// NOT YET covered (ISSUES I69): any template biome whose spawn colours sit in a wang_template image.
 // Entity positions are the game's WORLD px (what EntityLoad received).
 import { loadPixelSceneTable, initLaneEntities } from "./template-render.mjs";
+import { buildTempleSpawns, TEMPLE_FILES } from "./temple-spawns.mjs";
 
 // path -> category; first match wins. Paths are the game's entity files.
 const RULES = [
@@ -21,9 +22,9 @@ const RULES = [
   ["chest", /chest/],
   ["wand", /\/wand_|\/wands\/|wand_ghost|broken_wand/],
   ["potion", /\/pickup\/(potion|powder_stash|jar)/],
-  ["perk", /\/perk|perk_/],
+  ["perk", /^perk:|\/perk|perk_/],
   ["shop", /shop|necromancer_shop/],
-  ["spell", /\/spell|spell_refresh|action_card/],
+  ["spell", /^spell:|\/spell|spell_refresh|action_card/],
   ["book", /\/books\//],
   ["egg", /\/egg_/],
   ["enemy", /\/animals\//],
@@ -38,10 +39,15 @@ export const categorize = (entityPath) => {
 // world = an ensureWorld() result (awaited). Returns [{ path, x, y, fn, source, category }].
 export function collectSpawns(world) {
   const out = [];
-  const push = (e, source) => out.push({ path: e.path, x: e.x, y: e.y, fn: e.fn ?? null, source, category: categorize(e.path) });
+  const push = (e, source) => out.push({ path: e.path, x: e.x, y: e.y, fn: e.fn ?? null, source, category: categorize(e.path), ...(e.wand ? { wand: e.wand } : {}) });
   for (const a of world.wangSceneLog ?? []) for (const e of a.entities ?? []) push(e, "wang");
   for (const e of world.imageSpawnEntities ?? []) push(e, "scene");
-  for (const e of initLaneEntities(world.dataDir, world.seed)) push(e, "init");
+  // the holy-mountain family is owned by the temple lane (shared perk deal); the init lane skips it
+  for (const e of initLaneEntities(world.dataDir, world.seed)) if (!TEMPLE_FILES.test(e.file ?? "")) push(e, "init");
+  if (world.config) {
+    world.templeSpawns ??= buildTempleSpawns(world, { flags: world.flags });
+    for (const e of world.templeSpawns.entities) push(e, "temple");
+  }
   for (const sc of loadPixelSceneTable(world.dataDir)) {
     if (sc.entityOnly && sc.entity) push({ path: sc.entity, x: sc.x, y: sc.y, fn: null }, "static");
   }

@@ -139,10 +139,14 @@ end
 export class EntityHost extends WangLuaHost {
   // opts: { flags: Set<string> (persistent flags), ng: NG+ count, globals: {k: v} }
   constructor(dataDir, seed, opts = {}) {
-    super(dataDir, "data/scripts/empty.lua", seed + (opts.ng ?? 0), new Map());
+    super(dataDir, opts.script ?? "data/scripts/empty.lua", seed + (opts.ng ?? 0), opts.table ?? new Map());
     this.worldSeed = seed >>> 0; // GetRandomActionWithType does NOT add the NG+ count
     this.flags = opts.flags ?? new Set();
-    this.globals = new Map(Object.entries(opts.globals ?? {}));
+    // Globals / run flags may be SHARED across hosts (one world run = many biome scripts)
+    this.globals = opts.globalsMap ?? new Map(Object.entries(opts.globals ?? {}));
+    this.runFlags = opts.runFlags ?? new Set();
+    // which EntityLoad paths run their LuaComponent init scripts (default: only wands)
+    this.runScriptsFor = opts.runScriptsFor ?? ((p) => /\/items\/wand|\/wands\//.test(p));
     this.actions = loadActions(dataDir);
     this.roundArg = roundHalfEven;
     this.ents = new Map();
@@ -206,7 +210,7 @@ export class EntityHost extends WangLuaHost {
     for (const t of proto.tags) e.tags.add(t);
     for (const p of proto.comps) this.addComp(e, p);
     for (const c of [...e.comps]) {
-      if (c.type !== "LuaComponent" || !c.enabled) continue;
+      if (c.type !== "LuaComponent" || !c.enabled || !this.runScriptsFor(rel)) continue;
       if (c.attrs.get("execute_on_added") !== "1") continue;
       const src = c.attrs.get("script_source_file");
       if (!src) continue;
@@ -332,11 +336,58 @@ export class EntityHost extends WangLuaHost {
     raw("EntityGetAllChildren", () => pushIds(ent(1)?.children ?? []));
     raw("EntityGetWithTag", () => pushIds([]));
     raw("EntityGetInRadiusWithTag", () => pushIds([]));
-    raw("CreateItemActionEntity", () => { pushNum(this.makeActionEntity(argStr(1), argNum(2), argNum(3)).id); return 1; });
+    raw("CreateItemActionEntity", () => {
+      const positioned = lua.lua_gettop(L) >= 3; // generate_shop_item passes (item, x, y); AddGunAction does not
+      const e = this.makeActionEntity(argStr(1), argNum(2), argNum(3));
+      if (positioned) this.entities.push({ fn: this.current, path: `spell:${argStr(1)}`, x: e.x, y: e.y, id: e.id, kind: "CreateItemActionEntity" });
+      pushNum(e.id);
+      return 1;
+    });
     for (const kind of ["EntityLoad", "EntityLoadCameraBound", "EntityLoadEndGameItem"]) {
-      raw(kind, () => { pushNum(this.loadEntity(argStr(1), argNum(2), argNum(3)).id); return 1; });
+      raw(kind, () => {
+        const e = this.loadEntity(argStr(1), argNum(2), argNum(3));
+        this.entities.push({ fn: this.current, path: e.file, x: e.x, y: e.y, id: e.id, kind });
+        pushNum(e.id);
+        return 1;
+      });
     }
+    // EntityAddComponent(entity, type, { attr = value, ... }): the perk entity's id lives here
+    raw("EntityAddComponent", () => {
+      const e = ent(1);
+      if (!e) { lua.lua_pushnil(L); return 1; }
+      const attrs = new Map();
+      if (lua.lua_type(L, 3) === lua.LUA_TTABLE) {
+        lua.lua_pushnil(L);
+        while (lua.lua_next(L, 3) !== 0) {
+          if (lua.lua_type(L, -2) === lua.LUA_TSTRING) {
+            const k = to_jsstring(lua.lua_tostring(L, -2)), t = lua.lua_type(L, -1);
+            if (t === lua.LUA_TSTRING) attrs.set(k, to_jsstring(lua.lua_tostring(L, -1)));
+            else if (t === lua.LUA_TNUMBER) attrs.set(k, String(lua.lua_tonumber(L, -1)));
+            else if (t === lua.LUA_TBOOLEAN) attrs.set(k, lua.lua_toboolean(L, -1) ? "1" : "0");
+          }
+          lua.lua_pop(L, 1);
+        }
+      }
+      const tags = new Set((attrs.get("_tags") ?? "").split(",").filter(Boolean));
+      attrs.delete("_tags");
+      const c = this.addComp(e, { type: argStr(2), enabled: true, tags, attrs, objs: new Map() });
+      if (c.type === "VariableStorageComponent" && attrs.get("name") === "perk_id") {
+        this.entities.push({ fn: this.current, path: `perk:${attrs.get("value_string")}`, x: e.x, y: e.y, id: e.id, kind: "perk" });
+      }
+      pushNum(c.id);
+      return 1;
+    });
+    raw("GameAddFlagRun", () => { this.runFlags.add(argStr(1)); return 0; });
+    raw("GameRemoveFlagRun", () => { this.runFlags.delete(argStr(1)); return 0; });
+    raw("GameHasFlagRun", () => { lua.lua_pushboolean(L, this.runFlags.has(argStr(1))); return 1; });
+    // the shop's spell pick (0x82f860 -> 0xca8610 -> 0xca5a20, byte-read dig #235)
+    raw("GetRandomAction", () => {
+      const f = Math.fround;
+      pushStr(this.randomAction(f(argNum(1)), f(argNum(2)), roundHalfEven(argNum(3)), lua.lua_gettop(L) >= 4 ? roundHalfEven(argNum(4)) : 0));
+      return 1;
+    });
     raw("GameGetFrameNum", () => { pushNum(0); return 1; });
+    raw("GameGetOrbCountAllTime", () => { pushNum(0); return 1; }); // player progress: a fresh save
     raw("HasFlagPersistent", () => { lua.lua_pushboolean(L, this.flags.has(argStr(1))); return 1; });
     raw("GlobalsGetValue", () => { pushStr(this.globals.get(argStr(1)) ?? argStr(2)); return 1; });
     raw("GlobalsSetValue", () => { this.globals.set(argStr(1), argStr(2)); return 0; });
@@ -422,6 +473,23 @@ export class EntityHost extends WangLuaHost {
       this.levels.set(level, list);
     }
     return list;
+  }
+  // GetRandomAction (0xca5a20): the same seed (worldSeed + i, x, y), the level list WITHOUT a type
+  // filter, the per-level float32 sum, one draw, the cumulative walk; a miss returns "" (no fallback).
+  randomAction(x, y, level, i) {
+    const f = Math.fround;
+    const rng = seededPrng(this.worldSeed + i, x, y);
+    level = Math.max(0, Math.min(level, this.levelCount() - 1));
+    const list = this.levelList(level);
+    let sum = 0;
+    for (const a of list) sum = f(sum + f(a.probs[level]));
+    let r = f(f(rng.nextK()) * sum);
+    for (const a of list) {
+      const p = f(a.probs[level]);
+      if (p > 0 && r <= p) return a.id;
+      r = f(r - p);
+    }
+    return "";
   }
   // g_action_infos.size() after the build (0xca7a90 tail: resize to the last NON-EMPTY level + 1)
   levelCount() {
