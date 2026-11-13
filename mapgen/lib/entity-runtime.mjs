@@ -384,8 +384,10 @@ export class EntityHost extends WangLuaHost {
       return 0;
     });
     raw("EntityGetAllChildren", () => pushIds(ent(1)?.children ?? []));
-    raw("EntityGetWithTag", () => pushIds([]));
-    raw("EntityGetInRadiusWithTag", () => pushIds([]));
+    // the tag queries return an (empty) table, not nil: scripts take #result
+    const emptyTable = () => { lua.lua_createtable(L, 0, 0); return 1; };
+    raw("EntityGetWithTag", emptyTable);
+    raw("EntityGetInRadiusWithTag", emptyTable);
     raw("CreateItemActionEntity", () => {
       const positioned = lua.lua_gettop(L) >= 3; // generate_shop_item passes (item, x, y); AddGunAction does not
       const e = this.makeActionEntity(argStr(1), argNum(2), argNum(3));
@@ -472,6 +474,7 @@ export class EntityHost extends WangLuaHost {
     raw("CellFactory_GetAllSands", matList(allSands));
     // GameGetDateAndTimeLocal(): a neutral day (no 4/30, 5/1, 2/14, midsummer or Easter special) — the player's clock is run state
     raw("GameGetDateAndTimeLocal", () => { [2026, 6, 15, 12, 0, 0].forEach(pushNum); lua.lua_pushboolean(L, 0); lua.lua_pushboolean(L, 0); return 8; });
+    raw("BiomeMapGetSize", () => { pushNum(70); return 1; }); // the biome map width in chunks (BiomeMapSetSize(70, 48))
     raw("GameGetFrameNum", () => { pushNum(0); return 1; });
     raw("GameGetOrbCountAllTime", () => { pushNum(0); return 1; }); // player progress: a fresh save
     raw("HasFlagPersistent", () => { lua.lua_pushboolean(L, this.flags.has(argStr(1))); return 1; });
