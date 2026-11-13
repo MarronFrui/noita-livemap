@@ -20,3 +20,17 @@ console.log("categories", Object.fromEntries([...byCat].sort((a, b) => b[1] - a[
 const want = (process.env.CAT ?? "").split(",").filter(Boolean);
 for (const e of all) if (want.includes(e.category)) console.log(`${e.category.padEnd(10)} ${e.source.padEnd(6)} (${Math.round(e.x)}, ${Math.round(e.y)})  ${e.path}`);
 if (!want.length) for (const [p, n] of [...byPath].sort((a, b) => b[1] - a[1]).slice(0, Number(process.env.TOP ?? 25))) console.log(String(n).padStart(6), p);
+
+// CHESTS=1: open every chest of the world (lib/chests.mjs) and tally what they hold
+if (process.env.CHESTS === "1") {
+  const { chestContents } = await import("../lib/chests.mjs");
+  const { loadActions } = await import("../lib/actions-table.mjs");
+  const opened = chestContents(world, all, { flags: new Set(loadActions(findNoitaDataDir()).map((a) => a.requiresFlag).filter(Boolean)) });
+  const tally = new Map();
+  for (const c of opened) for (const e of c.contents ?? []) {
+    const k = /goldnugget/.test(e.path) ? "gold" : e.wand ? "wand" : e.path.split("/").pop().replace(".xml", "");
+    tally.set(k, (tally.get(k) ?? 0) + 1);
+  }
+  console.log(`chests opened: ${opened.length} (unopenable ${opened.filter((c) => !c.contents).length}), errors ${opened.errors.length}`);
+  console.log(Object.fromEntries([...tally].sort((a, b) => b[1] - a[1])));
+}

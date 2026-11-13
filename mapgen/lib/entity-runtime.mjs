@@ -161,6 +161,29 @@ export class EntityHost extends WangLuaHost {
     this.#registerApi();
   }
 
+  // call a global function of a script's own environment (the script is loaded there first, once):
+  // how the game calls a LuaComponent hook (script_item_picked_up -> on_open ...) on an entity
+  callInEnv(script, fn, ...args) {
+    const L = this.L, prev = this.envKey;
+    this.envKey = script;
+    try {
+      this.loadedByEnv.get(script)?.has(script) || (this.loadedByEnv.set(script, new Set([script])), this.runFile(script));
+      lua.lua_getglobal(L, to_luastring("__getenv"));
+      lua.lua_pushstring(L, to_luastring(script));
+      if (lua.lua_pcall(L, 1, 1, 0) !== lua.LUA_OK) { lua.lua_pop(L, 1); return false; }
+      lua.lua_getfield(L, -1, to_luastring(fn));
+      lua.lua_remove(L, -2);
+      if (lua.lua_type(L, -1) !== lua.LUA_TFUNCTION) { lua.lua_pop(L, 1); return false; }
+      for (const a of args) { if (typeof a === "number") lua.lua_pushnumber(L, a); else lua.lua_pushstring(L, to_luastring(String(a))); }
+      if (lua.lua_pcall(L, args.length, 0, 0) !== lua.LUA_OK) {
+        this.errors.push(`${script}:${fn}: ${to_jsstring(lua.lua_tostring(L, -1) ?? to_luastring("?"))}`);
+        lua.lua_pop(L, 1);
+        return false;
+      }
+      return true;
+    } finally { this.envKey = prev; }
+  }
+
   // run a script file inside its own environment (envKey = the script path)
   runFile(rel) {
     if (this.envKey == null) return super.runFile(rel);
@@ -208,7 +231,11 @@ export class EntityHost extends WangLuaHost {
     const e = this.newEntity(x, y, rel);
     e.name = proto.name;
     for (const t of proto.tags) e.tags.add(t);
-    for (const p of proto.comps) this.addComp(e, p);
+    for (const p of proto.comps) {
+      const c = this.addComp(e, p);
+      // the engine stamps a PositionSeedComponent with the position the entity was loaded at
+      if (c.type === "PositionSeedComponent") { c.attrs.set("pos_x", x); c.attrs.set("pos_y", y); }
+    }
     for (const c of [...e.comps]) {
       if (c.type !== "LuaComponent" || !c.enabled || !this.runScriptsFor(rel)) continue;
       if (c.attrs.get("execute_on_added") !== "1") continue;
@@ -339,13 +366,16 @@ export class EntityHost extends WangLuaHost {
     raw("CreateItemActionEntity", () => {
       const positioned = lua.lua_gettop(L) >= 3; // generate_shop_item passes (item, x, y); AddGunAction does not
       const e = this.makeActionEntity(argStr(1), argNum(2), argNum(3));
-      if (positioned) this.entities.push({ fn: this.current, path: `spell:${argStr(1)}`, x: e.x, y: e.y, id: e.id, kind: "CreateItemActionEntity" });
+      if (positioned) this.entities.push({ fn: this.current, path: `spell:${argStr(1).toUpperCase()}`, x: e.x, y: e.y, id: e.id, kind: "CreateItemActionEntity" });
       pushNum(e.id);
       return 1;
     });
     for (const kind of ["EntityLoad", "EntityLoadCameraBound", "EntityLoadEndGameItem"]) {
       raw(kind, () => {
-        const e = this.loadEntity(argStr(1), argNum(2), argNum(3));
+        // EntityLoad (0x7ede10, byte-read dig #236): x, y = lua_tointeger = round-half-even, so the entity
+        // is created at an INTEGER position (the other two loaders are not read: taken as given, A30)
+        const rx = kind === "EntityLoad" ? roundHalfEven(argNum(2)) : argNum(2), ry = kind === "EntityLoad" ? roundHalfEven(argNum(3)) : argNum(3);
+        const e = this.loadEntity(argStr(1), rx, ry);
         this.entities.push({ fn: this.current, path: e.file, x: e.x, y: e.y, id: e.id, kind });
         pushNum(e.id);
         return 1;
@@ -376,6 +406,21 @@ export class EntityHost extends WangLuaHost {
       }
       pushNum(c.id);
       return 1;
+    });
+    raw("EntityApplyTransform", () => {
+      const e = ent(1);
+      if (e) {
+        e.x = argNum(2); e.y = argNum(3);
+        const rec = this.entities.findLast((r) => r.id === e.id);
+        if (rec) { rec.x = e.x; rec.y = e.y; }
+      }
+      return 0;
+    });
+    // EntityConvertToMaterial(entity, material): the entity is turned into that material (a chest -> gold)
+    raw("EntityConvertToMaterial", () => {
+      const e = ent(1);
+      if (e) this.entities.push({ fn: this.current, path: `material:${argStr(2)}`, x: e.x, y: e.y, id: e.id, kind: "EntityConvertToMaterial" });
+      return 0;
     });
     raw("GameAddFlagRun", () => { this.runFlags.add(argStr(1)); return 0; });
     raw("GameRemoveFlagRun", () => { this.runFlags.delete(argStr(1)); return 0; });
