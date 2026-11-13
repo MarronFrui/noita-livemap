@@ -3,13 +3,16 @@
 // and the XML reader (xml-mini.mjs).
 // METER-CLASS: E1 (count / determinism laws). The wand goldens below were
 // cross-checked against Telescope's independent generateGun (15,000 wands,
-// 3 seeds, 0 differences — ISSUES A26); the game is NOT the oracle (D).
+// 3 seeds, 0 differences). Since dig #234 the three engine functions are
+// BYTE-READ (X227, C200): the laws pinned below are the exe's, not Telescope's.
 
 import { describe, test, expect } from "vitest";
 import { parseXml } from "../../mapgen/lib/xml-mini.mjs";
 import { parseActions, loadActions } from "../../mapgen/lib/actions-table.mjs";
 import { EntityHost, roundHalfEven, loadEntityFile } from "../../mapgen/lib/entity-runtime.mjs";
+import { NollaPrng, GAME_K } from "../../mapgen/lib/wang-js.mjs";
 import { dataDir, hasNoitaData } from "../helpers/data.mjs";
+import fengari from "fengari";
 
 const SEED = 78633191;
 
@@ -78,7 +81,7 @@ describe.skipIf(!hasNoitaData)("entity files + the real wand Lua (data)", () => 
     expect(h.errors).toEqual([]);
     expect(w).toMatchObject({
       shuffle: false, spellsPerCast: 3, castDelay: 3, rechargeTime: 49, manaMax: 2550, manaChargeSpeed: 53.6,
-      spreadDegrees: -1, speedMultiplier: 0.8688387999631646, capacity: 5, alwaysCast: [],
+      spreadDegrees: -1, speedMultiplier: 0.8688387870788574, capacity: 5, alwaysCast: [],
       spells: ["BURST_2", "TELEPORT_PROJECTILE_CLOSER", "TELEPORT_PROJECTILE_CLOSER", "TELEPORT_PROJECTILE_CLOSER"],
     });
   });
@@ -132,5 +135,129 @@ describe.skipIf(!hasNoitaData)("entity files + the real wand Lua (data)", () => 
       const w = fresh.describeWand(fresh.loadEntity(WAND5, 50 * i, 700 + 13 * i).id);
       for (const s of [...w.spells, ...w.alwaysCast]) expect(gated.has(s)).toBe(false);
     }
+  });
+});
+
+// ---- dig #234 (X227, C200): the engine functions, byte-read ----
+const luaOut = (h) => {
+  const out = [];
+  h.reg("OUT", (L, n) => { for (let i = 1; i <= n; i++) out.push(fengari.lua.lua_tonumber(L, i)); });
+  return out;
+};
+
+describe("poro Next() output scale (0x10098c0: seed * 4.656612875e-10)", () => {
+  test("nextK = state * K, not state / 2147483647 (the two differ by 5.3e-11 relative)", () => {
+    const a = new NollaPrng(123456789), b = new NollaPrng(123456789);
+    for (let i = 0; i < 50; i++) {
+      const u = a.nextK();
+      b.next();
+      expect(u).toBe(b.seed * GAME_K);
+    }
+    expect(GAME_K).toBe(4.656612875e-10);
+    expect(GAME_K).not.toBe(1 / 2147483647);
+  });
+});
+
+describe.skipIf(!hasNoitaData)("the Lua RNG bindings (data) — A26, byte-read", () => {
+  test("Random(a, b): int arguments are lua_tointeger = round-HALF-EVEN (fails under truncation)", () => {
+    const h = new EntityHost(dataDir, SEED, {});
+    const out = luaOut(h);
+    // Random(1.5, 3.5) -> range [2, 4]; truncation would give [1, 3]
+    for (let k = 0; k < 300; k++) h.run(`SetRandomSeed(${k * 7}, ${k * 13 + 1}); OUT(Random(1.5, 3.5))`, "t");
+    expect(h.errors).toEqual([]);
+    expect(new Set(out)).toEqual(new Set([2, 3, 4]));
+  });
+
+  test("Random(a) = trunc(u * (a + 1)) in [0, a]; Random() = a float32 in [0, 1)", () => {
+    const h = new EntityHost(dataDir, SEED, {});
+    const out = luaOut(h);
+    for (let k = 0; k < 200; k++) h.run(`SetRandomSeed(${k}, 9); OUT(Random(5)); OUT(Random())`, "t");
+    const ints = out.filter((_, i) => i % 2 === 0), fl = out.filter((_, i) => i % 2 === 1);
+    expect(Math.min(...ints)).toBe(0);
+    expect(Math.max(...ints)).toBe(5);
+    expect(fl.every((v) => v >= 0 && v < 1 && Math.fround(v) === v)).toBe(true);
+  });
+
+  test("RandomDistribution with sharpness 0: trunc(u * (max - min + 1)) + min, min added ONCE (the old law added it twice)", () => {
+    const h = new EntityHost(dataDir, SEED, {});
+    const out = luaOut(h);
+    for (let k = 0; k < 400; k++) h.run(`SetRandomSeed(${k}, 77); OUT(RandomDistribution(10, 20, 15, 0))`, "t");
+    expect(Math.min(...out)).toBe(10);
+    expect(Math.max(...out)).toBe(20); // the double-min law reaches 30
+  });
+
+  test("RandomDistribution (sharp > 0): float32 core, result in [min, max], default sharpness 1 / baseline 0.005 accepted", () => {
+    const h = new EntityHost(dataDir, SEED, {});
+    const out = luaOut(h);
+    for (let k = 0; k < 300; k++) h.run(`SetRandomSeed(${k}, 5); OUT(RandomDistribution(5, 60, 30, 2)); OUT(RandomDistribution(0, 10, 5))`, "t");
+    expect(h.errors).toEqual([]);
+    expect(out.every((v) => Number.isInteger(v) && v >= 0 && v <= 60)).toBe(true);
+    const a = out.filter((_, i) => i % 2 === 0);
+    expect(Math.abs(a.reduce((x, y) => x + y, 0) / a.length - 30)).toBeLessThan(4); // mean 30 draw
+  });
+});
+
+describe.skipIf(!hasNoitaData)("GetRandomActionWithType — the picker 0xca5f70 (data), A26", () => {
+  const all = hasNoitaData ? new Set(loadActions(dataDir).map((a) => a.requiresFlag).filter(Boolean)) : new Set();
+  const pick = (h, x, y, l, t, i = 0) => h.randomActionWithType(x, y, l, t, i);
+
+  test("seed = world seed + i: i = 1 on seed S equals i = 0 on seed S + 1 (fails under a law ignoring i)", () => {
+    const a = new EntityHost(dataDir, SEED, { flags: all }), b = new EntityHost(dataDir, SEED + 1, { flags: all });
+    let same = 0, differs = 0;
+    for (let k = 0; k < 60; k++) {
+      const x = 100 + 37 * k, y = 500 + 11 * k;
+      if (pick(a, x, y, 3, 0, 1) === pick(b, x, y, 3, 0, 0)) same++;
+      if (pick(a, x, y, 3, 0, 1) !== pick(a, x, y, 3, 0, 0)) differs++;
+    }
+    expect(same).toBe(60);
+    expect(differs).toBeGreaterThan(20);
+  });
+
+  test("level clamps to the top list: level 99 = level 10; type filter: only that type; an empty (level, type) gives the empty string", () => {
+    const h = new EntityHost(dataDir, SEED, { flags: all });
+    const types = new Map(h.actions.map((a) => [a.id, a.type]));
+    for (let k = 0; k < 40; k++) {
+      const x = 10 * k, y = 20 * k + 3;
+      expect(pick(h, x, y, 99, 2)).toBe(pick(h, x, y, 10, 2));
+      const id = pick(h, x, y, 4, 2);
+      if (id) expect(types.get(id)).toBe(2);
+    }
+    // (level, type) pairs with no weight in the shipped table (census): the picker returns ""
+    expect(pick(h, 1, 1, 0, 5)).toBe("");
+    expect(pick(h, 1, 1, 8, 0)).toBe("");
+  });
+
+  test("a flag-gated action is absent from the lists until its flag is held", () => {
+    const gated = loadActions(dataDir).filter((a) => a.requiresFlag && a.listed.size);
+    const g = gated.find((a) => a.probs.some((p) => p > 0));
+    const lvl = g.probs.findIndex((p) => p > 0);
+    const none = new EntityHost(dataDir, SEED, { flags: new Set() }), held = new EntityHost(dataDir, SEED, { flags: all });
+    expect(none.levelList(lvl).some((a) => a.id === g.id)).toBe(false);
+    expect(held.levelList(lvl).some((a) => a.id === g.id)).toBe(true);
+  });
+
+  test("the miss fallback: idx = trunc(u*K*count) over the FULL list (zero-weight entries count), first positive entry of the type from idx", () => {
+    const mk = (id, p, t = 0) => ({ id, type: t, probs: [p, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], listed: new Set([0]), requiresFlag: null });
+    const h = new EntityHost(dataDir, SEED, {});
+    // NaN poisons the float sum so the cumulative walk always misses -> the fallback runs
+    h.actions = [mk("A", 0.5), mk("Z1", 0), mk("Z2", 0), mk("Z3", 0), mk("B", 0.5), mk("N", NaN)];
+    h.levels = new Map(); h.nLevels = undefined;
+    const n = 600, c = { A: 0, B: 0 };
+    for (let k = 0; k < n; k++) c[pick(h, 3 * k, 7 * k + 1, 0, 0)]++;
+    expect(c.A + c.B).toBe(n);
+    // count = 6: A at idx 0 and 5 (N skips on to A) = 1/3; excluding the zero entries it would be 2/3
+    expect(c.A / n).toBeGreaterThan(0.26);
+    expect(c.A / n).toBeLessThan(0.41);
+  });
+
+  test("the weights and the cumulative walk are float32: a walk of two entries picks by r <= p on float32 values", () => {
+    const mk = (id, p) => ({ id, type: 0, probs: [p, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], listed: new Set([0]), requiresFlag: null });
+    const h = new EntityHost(dataDir, SEED, {});
+    h.actions = [mk("A", 0.1), mk("B", 0.9)];
+    h.levels = new Map(); h.nLevels = undefined;
+    let a = 0;
+    for (let k = 0; k < 2000; k++) if (pick(h, k, 2 * k + 5, 0, 0) === "A") a++;
+    expect(a / 2000).toBeGreaterThan(0.07);
+    expect(a / 2000).toBeLessThan(0.14);
   });
 });

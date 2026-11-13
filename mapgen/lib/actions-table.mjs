@@ -28,7 +28,7 @@ export function parseActions(luaText) {
         const pr = (cur.prob ?? "").split(",").map((s) => s.trim()).filter(Boolean).map(Number);
         const probs = new Array(11).fill(0);
         lv.forEach((l, i) => { if (l >= 0 && l <= 10) probs[l] = pr[i] ?? 0; });
-        out.push({ id: cur.id, type: cur.type ?? -1, probs, requiresFlag: cur.flag ?? null });
+        out.push({ id: cur.id, type: cur.type ?? -1, probs, listed: new Set(lv.filter((l) => l >= 0 && l <= 10)), requiresFlag: cur.flag ?? null });
       }
       cur = null;
       continue;

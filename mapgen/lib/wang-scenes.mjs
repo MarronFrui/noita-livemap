@@ -40,6 +40,17 @@ import { seededPrng } from "./wang-js.mjs";
 
 const { lua, lauxlib, lualib, to_luastring, to_jsstring } = fengari;
 
+// lua_tointeger of the game's lua51.dll = LuaJIT 2.0.4's: adds the magic
+// 2^52 + 2^51 (the double at 0x1004f1c8) and keeps the low word = round-to-
+// nearest-EVEN (byte-read, dig A26). Every Random / RandomDistribution /
+// GetRandomActionWithType int argument goes through it.
+export function roundHalfEven(v) {
+  const f = Math.floor(v), d = v - f;
+  if (d < 0.5) return f;
+  if (d > 0.5) return f + 1;
+  return f % 2 === 0 ? f : f + 1;
+}
+
 export const INIT_COLOR = 0xffeedd; // the per-chunk init — template-render's lane
 
 // The engine's platform raytrace (C194; X226): the binding 0x7edc90 reads the
@@ -131,10 +142,8 @@ export class WangLuaHost {
     this.seen = new Set();
     this.table = new Map(engineTable);
     this.errors = [];
-    // how Random(a, b) turns a Lua number into the int it draws between: trunc
-    // for the wang scripts (integer args only); the entity runtime swaps in
-    // round-half-even (lib/entity-runtime.mjs)
-    this.roundArg = Math.trunc;
+    // how Random(a, b) turns a Lua number into an int: lua_tointeger (A26)
+    this.roundArg = roundHalfEven;
     const L = (this.L = lauxlib.luaL_newstate());
     lualib.luaL_openlibs(L);
     this.run(PRELUDE, "prelude");
@@ -170,9 +179,11 @@ export class WangLuaHost {
     });
     reg("Random", (Ls, n) => {
       this.rng ??= seededPrng(this.seed, 0, 0);
-      if (n === 0) return this.rng.next();
-      if (n === 1) return this.rng.random(0, this.roundArg(argNum(Ls, 1)));
-      return this.rng.random(this.roundArg(argNum(Ls, 1)), this.roundArg(argNum(Ls, 2)));
+      // Random() = (float)u + 0.0f pushed as a number (float32!); Random(a) / Random(a, b)
+      // = trunc(u * (b - a + 1)) + a on the double u (binding 0x832f00, A26)
+      if (n === 0) return Math.fround(this.rng.nextK());
+      if (n === 1) return this.rng.randomK(0, this.roundArg(argNum(Ls, 1)));
+      return this.rng.randomK(this.roundArg(argNum(Ls, 1)), this.roundArg(argNum(Ls, 2)));
     });
     reg("Randomf", (Ls, n) => {
       this.rng ??= seededPrng(this.seed, 0, 0);

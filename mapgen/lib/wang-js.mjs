@@ -29,6 +29,7 @@ function toI32(x) {
 }
 
 // --- NollaPrng (exact port of noita_random.cpp / nolla_prng.zig) ---
+export const GAME_K = 4.656612875e-10; // the double at 0x11df988
 export class NollaPrng {
   constructor(seed) {
     this.seed = seed; // double
@@ -41,6 +42,17 @@ export class NollaPrng {
     if (v <= 0) v = toI32(uadd(v, 0x7fffffff));
     this.seed = v;
     return v / 0x7fffffff;
+  }
+  // The game's poro Next() (0x10098c0, byte-read dig A26): the state step is
+  // next()'s, the OUTPUT is seed * 4.656612875e-10 (the double at 0x11df988),
+  // NOT seed / 2147483647 (4.6566128752457969e-10) — 5.3e-11 relative apart.
+  nextK() {
+    this.next();
+    return this.seed * GAME_K;
+  }
+  // Random(a, b) as the binding 0x832f00 computes it: a + trunc(u * (b - a + 1)), u = nextK()
+  randomK(min, max) {
+    return min + Math.trunc(this.nextK() * (max - min + 1));
   }
   nextU() {
     this.next();

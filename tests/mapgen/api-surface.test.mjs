@@ -22,7 +22,7 @@ import * as surfaceLevel from "../../mapgen/lib/surface-level.mjs";
 describe("wang-js.mjs", () => {
   test("exports match the documented surface", () => {
     expect(Object.keys(wangJS).sort()).toEqual([
-      "NollaPrng", "buildTileset", "generateCorner", "makePositionalSource", "seededPrng", "seqAttempt",
+      "GAME_K", "NollaPrng", "buildTileset", "generateCorner", "makePositionalSource", "seededPrng", "seqAttempt",
     ]);
     expect(wangJS.buildTileset.length).toBe(1);
     expect(wangJS.generateCorner.length).toBe(6);

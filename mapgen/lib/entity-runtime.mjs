@@ -7,30 +7,28 @@
 // entities' init: gun_procedural.lua generate_gun -> get_gun_data /
 // make_wand_from_gun_data / wand_add_random_cards, AddGunAction, ...).
 //
-// What is an ENGINE function (C++, not Lua) and therefore ported here:
-//   - RandomDistribution / RandomDistributionf   [D: ISSUES A26]
-//   - GetRandomActionWithType                    [D: ISSUES A26]
+// What is an ENGINE function (C++, not Lua) and therefore ported here — ALL
+// BYTE-READ from noita_dev.exe (dig A26, X-rows in MANIFEST; registry
+// FUN_008581b0 binds the names: Random 0x832f00, RandomDistribution 0x833970,
+// RandomDistributionf 0x833d60, GetRandomActionWithType 0x82f4d0):
+//   - RandomDistribution / RandomDistributionf: the core 0x8c0610 (float32)
+//   - GetRandomActionWithType -> 0xca8730 -> picker 0xca5f70 (+ its fallback)
 //   - CreateItemActionEntity (a card entity: trivial)
-//   - Random(a, b) with a non-integer argument rounds half-to-even   [D: A26]
-// "D" = a registered debt: value taken from Telescope's (MIT) port, which it
-// validated against the game; NOT byte-read from the exe. See ISSUES §A.
+//   - int arguments = lua_tointeger of lua51.dll (LuaJIT 2.0.4) = round-half-even
 import fs from "node:fs";
 import path from "node:path";
 import fengari from "fengari";
-import { WangLuaHost } from "./wang-scenes.mjs";
+import { WangLuaHost, roundHalfEven } from "./wang-scenes.mjs";
 import { seededPrng } from "./wang-js.mjs";
 import { parseXml } from "./xml-mini.mjs";
 import { loadActions } from "./actions-table.mjs";
 
 const { lua, lauxlib, to_luastring, to_jsstring } = fengari;
 
-// round-half-to-even (the engine's float -> int conversion for Random args)
-export function roundHalfEven(v) {
-  const f = Math.floor(v), d = v - f;
-  if (d < 0.5) return f;
-  if (d > 0.5) return f + 1;
-  return f % 2 === 0 ? f : f + 1;
-}
+export { roundHalfEven };
+
+// roundf (msvcr120): half AWAY from zero
+const roundf = (v) => (v < 0 ? -Math.floor(-v + 0.5) : Math.floor(v + 0.5));
 
 // ConfigGun / ConfigGunActionInfo int-typed fields (stored truncated).
 const INT_FIELDS = new Set(["deck_capacity", "actions_per_round", "reload_time", "fire_rate_wait", "gun_level", "shuffle_deck_when_empty"]);
@@ -343,58 +341,116 @@ export class EntityHost extends WangLuaHost {
     raw("GlobalsGetValue", () => { pushStr(this.globals.get(argStr(1)) ?? argStr(2)); return 1; });
     raw("GlobalsSetValue", () => { this.globals.set(argStr(1), argStr(2)); return 0; });
 
-    // the engine's weighted spell pick; SetRandomSeed(world seed + i, x, y), one draw [D: A26]
+    // the engine's weighted spell pick (0x82f4d0 -> 0xca8730 -> 0xca5f70, A26)
     raw("GetRandomActionWithType", () => {
-      const x = argNum(1), y = argNum(2);
-      const level = Math.min(10, Math.trunc(argNum(3)));
-      const type = Math.trunc(argNum(4));
-      const i = lua.lua_gettop(L) >= 5 ? Math.trunc(argNum(5)) : 0;
+      const f = Math.fround;
+      const x = f(argNum(1)), y = f(argNum(2)); // lua_tonumber -> float32
+      const level = roundHalfEven(argNum(3)); // lua_tointeger
+      const type = roundHalfEven(argNum(4));
+      const i = lua.lua_gettop(L) >= 5 ? roundHalfEven(argNum(5)) : 0;
       pushStr(this.randomActionWithType(x, y, level, type, i));
       return 1;
     });
-    // RandomDistribution(min, max, mean, sharpness) on the current stream [D: A26]
-    const dist = (isInt) => () => {
+    // RandomDistribution(min, max, mean, sharpness = 1, baseline = 0.005) -> int   (0x833970)
+    raw("RandomDistribution", () => {
+      const f = Math.fround, n = lua.lua_gettop(L);
+      const min = roundHalfEven(argNum(1)), max = roundHalfEven(argNum(2)), mean = roundHalfEven(argNum(3));
+      const sharp = n >= 4 ? f(argNum(4)) : 1, base = n >= 5 ? f(argNum(5)) : f(0.005);
       this.rng ??= seededPrng(this.seed, 0, 0);
-      const min = argNum(1), max = argNum(2), mean = argNum(3), sharp = argNum(4);
       let v;
-      if (sharp === 0) v = isInt ? this.rng.random(roundHalfEven(min), roundHalfEven(max)) : min + (max - min) * this.rng.next();
+      if (sharp === 0) v = Math.trunc(this.rng.nextK() * (max - min + 1)); // + min below, once
       else {
-        const r = this.distribution((mean - min) / (max - min), sharp, 0.005);
-        v = isInt ? min + Math.round(r * (max - min)) : min + r * (max - min);
+        const span = f(max - min);
+        const r = this.distribution(f(f(mean - min) / span), sharp, base);
+        v = Math.trunc(roundf(f(r * span)));
+      }
+      pushNum(v + min);
+      return 1;
+    });
+    // RandomDistributionf(min, max, mean, sharpness = 1, baseline = 0.005) -> number   (0x833d60)
+    raw("RandomDistributionf", () => {
+      const f = Math.fround, n = lua.lua_gettop(L);
+      const min = f(argNum(1)), max = f(argNum(2)), mean = f(argNum(3));
+      const sharp = n >= 4 ? f(argNum(4)) : 1, base = n >= 5 ? f(argNum(5)) : f(0.005);
+      this.rng ??= seededPrng(this.seed, 0, 0);
+      let v;
+      if (sharp === 0) v = f(f(f(this.rng.nextK()) * f(max - min)) + min);
+      else {
+        const span = f(max - min);
+        const r = this.distribution(f(f(mean - min) / span), sharp, base);
+        v = f(f(r * span) + min);
       }
       pushNum(v);
       return 1;
-    };
-    raw("RandomDistribution", dist(true));
-    raw("RandomDistributionf", dist(false));
+    });
   }
 
-  // the engine's biased draw: sample until accepted, at most 100 tries [D: A26]
+  // The distribution core 0x8c0610, float32 throughout: per try two draws
+  // r1, r2 = (float)(seed * K); div = |r1 - mean|; accept r1 when
+  // r2 < (1 - div) * baseline, else (div < 0.5) when r2 <= pow(sin((0.5 - mean + r1)
+  // * 3.1415f), sharpness); 100 misses -> one more draw (as float) is returned.
   distribution(mean, sharpness, baseline) {
-    const pi = 3.1415;
+    const f = Math.fround, PI = f(3.1415), HALF = f(0.5);
     for (let i = 0; i < 100; i++) {
-      const r1 = this.rng.next(), r2 = this.rng.next();
-      const div = Math.abs(r1 - mean);
-      if (r2 < (1.0 - div) * baseline) return r1;
-      if (div < 0.5) {
-        const v = Math.sin((0.5 - mean + r1) * pi) ** sharpness;
-        if (v > r2) return r1;
+      const r1 = f(this.rng.nextK()), r2 = f(this.rng.nextK());
+      const div = f(Math.abs(f(r1 - mean)));
+      if (r2 < f(f(1 - div) * baseline)) return r1;
+      if (div < HALF) {
+        const s = f(Math.sin(f(f(f(HALF - mean) + r1) * PI)));
+        const p = f(Math.pow(s, sharpness));
+        if (r2 <= p) return r1;
       }
     }
-    return this.rng.next();
+    return f(this.rng.nextK());
   }
 
+  // The picker 0xca5f70 behind GetRandomActionWithType (A26):
+  //   level lists = the actions that LIST that level, in registry (file) order; an action
+  //   is kept when its spawn_requires_flag is empty, or HELD (FUN_008b89f0 = the persistent
+  //   flag lookup), or a game-mode predicate holds (FUN_00663a90, A27: not modelled = false);
+  //   the lists are built once, on first use;
+  //   SetRandomSeed(worldSeed + i, x, y) [x, y float32]; level clamped to [0, nLevels - 1];
+  //   sum = float32 sum of the weights of entries of `type`; r = (float)(u * K) * sum;
+  //   walk: entry of `type` with weight > 0 and r <= weight wins, else r -= weight (float32);
+  //   a miss draws once more: idx = trunc(u * K * count), the first entry of `type` with
+  //   weight > 0 from (idx + j) mod count wins; none -> "".
+  levelList(level) {
+    this.levels ??= new Map();
+    let list = this.levels.get(level);
+    if (!list) {
+      list = this.actions.filter((a) => a.listed.has(level) && (!a.requiresFlag || this.flags.has(a.requiresFlag)));
+      this.levels.set(level, list);
+    }
+    return list;
+  }
+  // g_action_infos.size() after the build (0xca7a90 tail: resize to the last NON-EMPTY level + 1)
+  levelCount() {
+    if (this.nLevels === undefined) {
+      let n = 0;
+      for (let l = 0; l <= 10; l++) if (this.levelList(l).length) n = l + 1;
+      this.nLevels = n;
+    }
+    return this.nLevels;
+  }
   randomActionWithType(x, y, level, type, i) {
+    const f = Math.fround;
     const rng = seededPrng(this.worldSeed + i, x, y);
-    const ok = (a) => a.type === type && (!a.requiresFlag || this.flags.has(a.requiresFlag));
+    level = Math.max(0, Math.min(level, this.levelCount() - 1));
+    const list = this.levelList(level);
     let sum = 0;
-    for (const a of this.actions) if (ok(a)) sum += a.probs[level];
-    let acc = sum * rng.next();
-    for (const a of this.actions) {
-      if (!ok(a)) continue;
-      const p = a.probs[level];
-      if (p > 0 && p >= acc) return a.id;
-      acc -= p;
+    for (const a of list) if (a.type === type) sum = f(sum + f(a.probs[level]));
+    let r = f(f(rng.nextK()) * sum);
+    for (const a of list) {
+      if (a.type !== type) continue;
+      const p = f(a.probs[level]);
+      if (p > 0 && r <= p) return a.id;
+      r = f(r - p);
+    }
+    if (!list.length) return "";
+    const idx = Math.trunc(rng.nextK() * list.length);
+    for (let j = 0; j < list.length; j++) {
+      const a = list[(idx + j) % list.length];
+      if (a.type === type && a.probs[level] > 0) return a.id;
     }
     return "";
   }
