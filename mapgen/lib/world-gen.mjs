@@ -670,6 +670,8 @@ function buildImageSpawns(world) {
     if (sc.bg) blitBackdrop(store, world.dataDir, sc.bg, sc.x, sc.y);
   }
   world.imageSpawnLog = calls;
+  // every EntityLoad* the trigger px of the placed scene images made (game-frame px, lib/spawns.mjs)
+  world.imageSpawnEntities = [...hosts.values()].flatMap((h) => h.entities);
   return store;
 }
 function sceneBufAt(bufs, gx, gy) {

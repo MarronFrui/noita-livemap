@@ -1,0 +1,79 @@
+// The unified spawn list (mapgen/lib/spawns.mjs): wang + placed-scene + init-lane +
+// fixed-table entities, from the game's own Lua (dig #235). METER-CLASS: E1 (counts/pins).
+import { describe, test, expect, afterAll } from "vitest";
+import { ensureWorld } from "../../mapgen/lib/world-gen.mjs";
+import { categorize, collectSpawns } from "../../mapgen/lib/spawns.mjs";
+import { dataDir, hasNoitaData, CAPTURE_SEED } from "../helpers/data.mjs";
+import { releaseWorld } from "../helpers/world.mjs";
+import { GEN_CACHE_DIR } from "../../mapgen/server/gen-cache.mjs";
+
+describe("categorize (path -> category, first rule wins)", () => {
+  test.each([
+    ["data/entities/items/orbs/orb_03.xml", "orb"],
+    ["data/entities/items/pickup/physics_gold_orb.xml", "orb"],
+    ["data/entities/buildings/teleport_ending.xml", "teleporter"],
+    ["data/entities/animals/boss_centipede/boss_centipede.xml", "boss"],
+    ["data/entities/items/pickup/heart.xml", "heart"],
+    ["data/entities/items/pickup/chest_random.xml", "chest"],
+    ["data/entities/items/wand_level_05.xml", "wand"],
+    ["data/entities/items/pickup/potion.xml", "potion"],
+    ["data/entities/animals/zombie.xml", "enemy"],
+    ["data/entities/nothing/unknown.xml", "other"],
+  ])("%s -> %s", (p, cat) => expect(categorize(p)).toBe(cat));
+});
+
+describe("collectSpawns merges the lanes (no data)", () => {
+  test("0 sources => []; each source is tagged and categorised", () => {
+    expect(collectSpawns({ dataDir: null, seed: 1 })).toEqual([]);
+    const w = {
+      dataDir: null, seed: 1,
+      wangSceneLog: [{ entities: [{ path: "data/entities/items/pickup/heart.xml", x: 5, y: 6, fn: "spawn_heart" }] }, { entities: [] }],
+      imageSpawnEntities: [{ path: "data/entities/items/orbs/orb_03.xml", x: 1, y: 2, fn: "spawn_orb" }],
+    };
+    const got = collectSpawns(w);
+    expect(got.map((e) => [e.source, e.category, e.x, e.y])).toEqual([["wang", "heart", 5, 6], ["scene", "orb", 1, 2]]);
+  });
+});
+
+describe.skipIf(!hasNoitaData)("the capture seed's spawns (real Lua over the whole world)", () => {
+  let world = null, all = [];
+  const load = async () => {
+    if (!world) {
+      world = ensureWorld(CAPTURE_SEED, dataDir, { cacheDir: GEN_CACHE_DIR, onProgress: () => {} });
+      await world.ready;
+      all = collectSpawns(world);
+    }
+  };
+  afterAll(() => { releaseWorld(world); world = null; });
+
+  test("the 11 orbs of the base world: orb_00..orb_10 exactly once each (no NG+ orb_11 / orb_13)", async () => {
+    await load();
+    const orbs = all.filter((e) => /\/items\/orbs\/orb_\d+\.xml$/.test(e.path)).map((e) => e.path.match(/orb_(\d+)/)[1]).sort();
+    expect(orbs).toEqual(["00", "01", "02", "03", "04", "05", "06", "07", "08", "09", "10"]);
+  });
+
+  test("orb_07 sits in biome-map cell (43, 15) = the registry's orbroom_07 cell (ISSUES I57); orb_08 is the deepest", async () => {
+    await load();
+    const o7 = all.find((e) => /orb_07\.xml$/.test(e.path));
+    expect([Math.floor(o7.x / 512) + 35, Math.floor(o7.y / 512) + 14]).toEqual([43, 15]);
+    const ys = all.filter((e) => /\/items\/orbs\/orb_\d+\.xml$/.test(e.path)).sort((a, b) => b.y - a.y);
+    expect(ys[0].y).toBeGreaterThan(16000);
+  });
+
+  test("bosses: Kolmi's arena, the fixed fish_giga entry and the pyramid trigger at their pinned positions", async () => {
+    await load();
+    const at = (re) => all.filter((e) => re.test(e.path)).map((e) => [e.source, Math.round(e.x), Math.round(e.y)]);
+    expect(at(/boss_centipede\/boss_centipede\.xml$/)).toEqual([["scene", 3546, 13009]]);
+    expect(at(/boss_fish\/fish_giga\.xml$/)).toEqual([["static", -14000, 10000]]);
+    expect(at(/boss_limbs_trigger\.xml$/)).toEqual([["scene", 9977, -794]]);
+  });
+
+  test("teleporters: the nine ending portals sit 512 px apart on one row (y = 12846); every source lane contributed", async () => {
+    await load();
+    const end = all.filter((e) => /teleport_ending\.xml$/.test(e.path)).sort((a, b) => a.x - b.x);
+    expect(end.length).toBe(9);
+    for (let i = 1; i < end.length; i++) expect(end[i].x - end[i - 1].x).toBe(512);
+    expect(new Set(end.map((e) => e.y))).toEqual(new Set([12846]));
+    for (const src of ["wang", "scene", "init", "static"]) expect(all.some((e) => e.source === src)).toBe(true);
+  });
+});

@@ -159,7 +159,7 @@ describe("paths.mjs", () => {
 describe("template-render.mjs", () => {
   test("exports match the documented surface", () => {
     expect(Object.keys(templateRender).sort()).toEqual([
-      "SPLICE_PNGS", "TEMPLATE_SHADES", "TPL_AIR", "blitBackdrop", "blitFixedArt", "blitScene", "blitSplicedScenes",
+      "SPLICE_PNGS", "TEMPLATE_SHADES", "TPL_AIR", "blitBackdrop", "blitFixedArt", "blitScene", "blitSplicedScenes", "initLaneEntities",
       "loadPixelSceneTable", "parseInitPixelScenes", "renderTemplateChunk", "renderTemplateWorld", "runInitScenes",
     ]); // blitScene: the wang spawn-scene lane (I54); SPLICE_PNGS + loadPixelSceneTable: the image-spawn lane (I55); dig #226: + blitFixedArt (its air-skip pin)
   });

@@ -1,20 +1,22 @@
-// Spawn census: every EntityLoad the REAL biome Lua makes over the wang areas
-// of one seed (lib/wang-scenes.mjs host.entities). METER-CLASS: E1 (counts).
-// Usage: SEED=78633191 node mapgen/experiments/2026-11-13-spawn-census.mjs
+// Spawn census: every entity the game's own scripts load over one seed's world
+// (lib/spawns.mjs collectSpawns). METER-CLASS: E1 (counts).
+// Usage: SEED=78633191 [CAT=orb,boss,teleporter] [TOP=40] node mapgen/experiments/2026-11-13-spawn-census.mjs
 import { ensureWorld } from "../lib/world-gen.mjs";
 import { findNoitaDataDir } from "../lib/paths.mjs";
+import { collectSpawns } from "../lib/spawns.mjs";
 
 const seed = Number(process.env.SEED ?? 78633191);
 const world = ensureWorld(seed, findNoitaDataDir(), {});
 await world.ready;
-const byPath = new Map();
-let total = 0;
-for (const e of world.wangSceneLog) {
-  for (const ent of e.entities ?? []) {
-    total++;
-    byPath.set(ent.path, (byPath.get(ent.path) ?? 0) + 1);
-  }
+const all = collectSpawns(world);
+const byCat = new Map(), bySource = new Map(), byPath = new Map();
+for (const e of all) {
+  byCat.set(e.category, (byCat.get(e.category) ?? 0) + 1);
+  bySource.set(e.source, (bySource.get(e.source) ?? 0) + 1);
+  byPath.set(e.path, (byPath.get(e.path) ?? 0) + 1);
 }
-const rows = [...byPath].sort((a, b) => b[1] - a[1]);
-console.log(`seed ${seed}: ${total} EntityLoad calls, ${rows.length} distinct paths`);
-for (const [p, n] of rows.slice(0, Number(process.env.TOP ?? 40))) console.log(String(n).padStart(6), p);
+console.log(`seed ${seed}: ${all.length} entities, ${byPath.size} paths; sources`, Object.fromEntries(bySource));
+console.log("categories", Object.fromEntries([...byCat].sort((a, b) => b[1] - a[1])));
+const want = (process.env.CAT ?? "").split(",").filter(Boolean);
+for (const e of all) if (want.includes(e.category)) console.log(`${e.category.padEnd(10)} ${e.source.padEnd(6)} (${Math.round(e.x)}, ${Math.round(e.y)})  ${e.path}`);
+if (!want.length) for (const [p, n] of [...byPath].sort((a, b) => b[1] - a[1]).slice(0, Number(process.env.TOP ?? 25))) console.log(String(n).padStart(6), p);

@@ -18,7 +18,7 @@ import { ensureSurfaceTable } from "./noise-terrain.mjs"; // I63: classify table
 import { workCellAt } from "./the-work.mjs";
 import path from "node:path";
 import { LazyChunkStore } from "./chunk-store.mjs"; // lazy per-chunk planes
-import { WangLuaHost, loadWangScriptsCsv } from "./wang-scenes.mjs"; // init() runs as the real biome Lua
+import { WangLuaHost, loadWangScriptsCsv, sceneTriggerCalls } from "./wang-scenes.mjs"; // init() runs as the real biome Lua
 
 // the replay clip: [lo, hi) loop bounds of an image placed at `o` (size n)
 // against the target chunk's world-px span — full range on eager Maps
@@ -378,7 +378,13 @@ function getPixelScenes(dataDir, def) {
 // terrain probe: nothing blocks, so it returns the engine's miss output
 // (A22 — the init lane runs before the terrain exists).
 const initHosts = new Map(); // `${dataDir}|${seed}|${luaScript}` -> WangLuaHost
-const initRuns = new Map();  // `${dataDir}|${seed}|${file}|${x},${y}` -> { scenes, backdrops }
+const initRuns = new Map();  // `${dataDir}|${seed}|${file}|${x},${y}` -> { scenes, backdrops, entities }
+// every EntityLoad* the init-lane scenes' trigger px made for one seed (game world px)
+export function initLaneEntities(dataDir, seed) {
+  const pre = `${dataDir}|${seed}|`, out = [];
+  for (const [k, run] of initRuns) if (k.startsWith(pre)) out.push(...(run.entities ?? []));
+  return out;
+}
 export function runInitScenes(dataDir, def, seed, x, y) {
   if (!def.luaScript) return null;
   const k = `${dataDir}|${seed}|${def.filename}|${x},${y}`;
@@ -389,11 +395,18 @@ export function runInitScenes(dataDir, def, seed, x, y) {
     host = new WangLuaHost(dataDir, def.luaScript, seed, loadWangScriptsCsv(dataDir));
     initHosts.set(hk, host);
   }
-  const n0 = host.scenes.length, b0 = host.backdrops.length;
+  const n0 = host.scenes.length, b0 = host.backdrops.length, e0 = host.entities.length;
   host.call("init", x, y, 512, 512);
+  const loaded = host.scenes.slice(n0).map((sc) => ({ mat: sc.mat, vis: sc.vis || null, bg: sc.bg || null, x: sc.x, y: sc.y }));
+  // the spawn triggers inside the scenes init() just loaded (the orb in orbroom.png, ...): their
+  // functions run at the trigger px; the entities they load are recorded (lib/spawns.mjs). The
+  // nested LoadPixelScene calls those functions make stay out of the render lane (unmeasured).
+  sceneTriggerCalls(host, loaded.filter((sc) => sc.mat).map((sc) => ({ mat: sc.mat, callX: sc.x, callY: sc.y })), (rel) => art(dataDir, rel));
+  host.scenes.length = n0 + loaded.length;
   const out = {
-    scenes: host.scenes.slice(n0).map((sc) => ({ mat: sc.mat, vis: sc.vis || null, bg: sc.bg || null, x: sc.x, y: sc.y })),
+    scenes: loaded,
     backdrops: host.backdrops.slice(b0).map((bd) => ({ bg: bd.bg, x: bd.x, y: bd.y })),
+    entities: host.entities.slice(e0),
   };
   initRuns.set(k, out);
   return out;
@@ -524,6 +537,7 @@ export function loadPixelSceneTable(dataDir) {
           x: Number(attr("pos_x")),
           y: Number(attr("pos_y")),
           entityOnly: !!attr("just_load_an_entity"),
+          entity: attr("just_load_an_entity"), // the entity file an entity-only entry loads at (x, y)
         };
       }).filter((e) => Number.isFinite(e.x) && Number.isFinite(e.y));
     } catch { entries = []; }
