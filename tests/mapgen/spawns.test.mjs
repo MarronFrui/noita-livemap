@@ -83,6 +83,16 @@ describe.skipIf(!hasNoitaData)("the capture seed's spawns (real Lua over the who
     expect(at(/boss_pit\/boss_pit\.xml$/)).toEqual([["triggered", 3872, 1024]]);
   });
 
+  test("every potion / pouch spawn carries its materials (the entity's own init script), 1000 units each", async () => {
+    await load();
+    const cont = all.filter((e) => /\/pickup\/(potion|powder_stash|potion_secret|potion_random_material)\.xml$/.test(e.path));
+    expect(cont.length).toBeGreaterThan(150);
+    for (const e of cont) {
+      expect(e.materials?.length).toBe(1);
+      expect(e.materials[0].amount).toBe(1000);
+    }
+  });
+
   test("teleporters: the nine ending portals sit 512 px apart on one row (y = 12846); every source lane contributed", async () => {
     await load();
     const end = all.filter((e) => /teleport_ending\.xml$/.test(e.path)).sort((a, b) => a.x - b.x);

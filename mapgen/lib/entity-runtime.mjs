@@ -22,6 +22,8 @@ import { WangLuaHost, roundHalfEven } from "./wang-scenes.mjs";
 import { seededPrng } from "./wang-js.mjs";
 import { parseXml } from "./xml-mini.mjs";
 import { loadActions } from "./actions-table.mjs";
+import { loadMaterialTable, allLiquids, allSands } from "./materials-list.mjs";
+import { readPng } from "./images.mjs";
 
 const { lua, lauxlib, to_luastring, to_jsstring } = fengari;
 
@@ -146,7 +148,7 @@ export class EntityHost extends WangLuaHost {
     this.globals = opts.globalsMap ?? new Map(Object.entries(opts.globals ?? {}));
     this.runFlags = opts.runFlags ?? new Set();
     // which EntityLoad paths run their LuaComponent init scripts (default: only wands)
-    this.runScriptsFor = opts.runScriptsFor ?? ((p) => /\/items\/wand|\/wands\//.test(p));
+    this.runScriptsFor = opts.runScriptsFor ?? ((p) => /\/items\/wand|\/wands\/|\/pickup\/(potion|powder_stash)/.test(p));
     this.actions = loadActions(dataDir);
     this.roundArg = roundHalfEven;
     this.ents = new Map();
@@ -236,6 +238,15 @@ export class EntityHost extends WangLuaHost {
       // the engine stamps a PositionSeedComponent with the position the entity was loaded at
       if (c.type === "PositionSeedComponent") { c.attrs.set("pos_x", x); c.attrs.set("pos_y", y); }
     }
+    // a CENTERED physics image body is created with its transform moved by half its image (M-grade,
+    // dig #237: equals Telescope's potion (-4.5, -4) / pouch (-4.5, -5.5) = half of 9x8 / 9x11 sprites);
+    // the entity's reported (load) position stays the one it was loaded at
+    e.loadX = x; e.loadY = y;
+    const shape = e.comps.find((c) => c.type === "PhysicsImageShapeComponent" && c.attrs.get("centered") === "1");
+    if (shape) {
+      const dim = this.imageSize(shape.attrs.get("image_file"));
+      if (dim) { e.x = x - dim.w / 2; e.y = y - dim.h / 2; }
+    }
     for (const c of [...e.comps]) {
       if (c.type !== "LuaComponent" || !c.enabled || !this.runScriptsFor(rel)) continue;
       if (c.attrs.get("execute_on_added") !== "1") continue;
@@ -245,10 +256,22 @@ export class EntityHost extends WangLuaHost {
       this.curEntity = e.id;
       this.envKey = src;
       this.runFile(src);
+      this.loadedByEnv.get(src)?.add(src) ?? this.loadedByEnv.set(src, new Set([src]));
+      // call_init_function="1": the engine then calls the script's init(entity_id)
+      if (c.attrs.get("call_init_function") === "1") this.callInEnv(src, "init", e.id);
       this.curEntity = prev;
       this.envKey = prevEnv;
     }
     return e;
+  }
+  imageSize(rel) {
+    this.imgDims ??= new Map();
+    if (!this.imgDims.has(rel)) {
+      let d = null;
+      try { const im = readPng(path.join(this.dataDir, rel.replace(/^data\//, ""))); d = { w: im.width, h: im.height }; } catch { d = null; }
+      this.imgDims.set(rel, d);
+    }
+    return this.imgDims.get(rel);
   }
   // a card entity (CreateItemActionEntity)
   makeActionEntity(actionId, x = 0, y = 0) {
@@ -372,11 +395,11 @@ export class EntityHost extends WangLuaHost {
     });
     for (const kind of ["EntityLoad", "EntityLoadCameraBound", "EntityLoadEndGameItem"]) {
       raw(kind, () => {
-        // EntityLoad (0x7ede10, byte-read dig #236): x, y = lua_tointeger = round-half-even, so the entity
-        // is created at an INTEGER position (the other two loaders are not read: taken as given, A30)
-        const rx = kind === "EntityLoad" ? roundHalfEven(argNum(2)) : argNum(2), ry = kind === "EntityLoad" ? roundHalfEven(argNum(3)) : argNum(3);
+        // EntityLoad 0x7ede10, EntityLoadCameraBound 0x7eeb60, EntityLoadEndGameItem 0x7ee4d0 (byte-read digs #236/#237):
+        // x, y = lua_tointeger = round-half-even, so the entity is created at an INTEGER position
+        const rx = roundHalfEven(argNum(2)), ry = roundHalfEven(argNum(3));
         const e = this.loadEntity(argStr(1), rx, ry);
-        this.entities.push({ fn: this.current, path: e.file, x: e.x, y: e.y, id: e.id, kind });
+        this.entities.push({ fn: this.current, path: e.file, x: e.loadX ?? e.x, y: e.loadY ?? e.y, id: e.id, kind });
         pushNum(e.id);
         return 1;
       });
@@ -431,6 +454,24 @@ export class EntityHost extends WangLuaHost {
       pushStr(this.randomAction(f(argNum(1)), f(argNum(2)), roundHalfEven(argNum(3)), lua.lua_gettop(L) >= 4 ? roundHalfEven(argNum(4)) : 0));
       return 1;
     });
+    // AddMaterialInventoryMaterial(entity, material, amount): what a potion / pouch holds
+    raw("AddMaterialInventoryMaterial", () => {
+      const e = ent(1);
+      if (e) (e.materials ??= []).push({ material: argStr(2), amount: argNum(3) });
+      return 0;
+    });
+    // CellFactory_GetAllLiquids / GetAllSands(include_statics = true, include_particle_fx = false) -> {string}
+    const matList = (fn) => () => {
+      this.matTable ??= loadMaterialTable(this.dataDir);
+      const names = fn(this.matTable, { includeStatics: lua.lua_gettop(L) < 1 ? true : !!lua.lua_toboolean(L, 1) });
+      lua.lua_createtable(L, names.length, 0);
+      names.forEach((nm, i) => { pushStr(nm); lua.lua_rawseti(L, -2, i + 1); });
+      return 1;
+    };
+    raw("CellFactory_GetAllLiquids", matList(allLiquids));
+    raw("CellFactory_GetAllSands", matList(allSands));
+    // GameGetDateAndTimeLocal(): a neutral day (no 4/30, 5/1, 2/14, midsummer or Easter special) — the player's clock is run state
+    raw("GameGetDateAndTimeLocal", () => { [2026, 6, 15, 12, 0, 0].forEach(pushNum); lua.lua_pushboolean(L, 0); lua.lua_pushboolean(L, 0); return 8; });
     raw("GameGetFrameNum", () => { pushNum(0); return 1; });
     raw("GameGetOrbCountAllTime", () => { pushNum(0); return 1; }); // player progress: a fresh save
     raw("HasFlagPersistent", () => { lua.lua_pushboolean(L, this.flags.has(argStr(1))); return 1; });
@@ -566,6 +607,12 @@ export class EntityHost extends WangLuaHost {
       if (a.type === type && a.probs[level] > 0) return a.id;
     }
     return "";
+  }
+
+  // a generated potion / pouch: what it holds
+  describePotion(id) {
+    const e = this.ents.get(id);
+    return e?.materials?.length ? { file: e.file, x: e.x, y: e.y, materials: e.materials.map((m) => ({ ...m })) } : null;
   }
 
   // ---- reading a generated wand ---------------------------------------------

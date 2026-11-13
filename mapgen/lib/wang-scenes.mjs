@@ -231,7 +231,8 @@ export class WangLuaHost {
     for (const kind of ["EntityLoad", "EntityLoadCameraBound", "EntityLoadEndGameItem"]) {
       reg(kind, (Ls) => {
         const id = this.nextEntityId++;
-        this.entities.push({ fn: this.current, path: argStr(Ls, 1), x: argNum(Ls, 2), y: argNum(Ls, 3), id, kind });
+        // the three loaders convert x, y with lua_tointeger (0x7ede10 / 0x7eeb60 / 0x7ee4d0): integer positions
+      this.entities.push({ fn: this.current, path: argStr(Ls, 1), x: roundHalfEven(argNum(Ls, 2)), y: roundHalfEven(argNum(Ls, 3)), id, kind });
         return id;
       });
     }

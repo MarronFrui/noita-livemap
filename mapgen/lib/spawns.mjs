@@ -13,6 +13,7 @@
 // Entity positions are the game's WORLD px (what EntityLoad received).
 import { loadPixelSceneTable, initLaneEntities } from "./template-render.mjs";
 import { buildTempleSpawns, TEMPLE_FILES } from "./temple-spawns.mjs";
+import { EntityHost } from "./entity-runtime.mjs";
 
 // path -> category; first match wins. Paths are the game's entity files.
 const RULES = [
@@ -32,6 +33,9 @@ const RULES = [
   ["building", /\/buildings\//],
   ["prop", /\/props\//],
 ];
+// potions / pouches: what they hold = the entity's own init script (potion.lua, powder_stash.lua, ...)
+export const CONTAINER = /\/pickup\/(potion|powder_stash|potion_secret|potion_random_material)\.xml$/;
+
 export const categorize = (entityPath) => {
   for (const [cat, re] of RULES) if (re.test(entityPath)) return cat;
   return "other";
@@ -60,6 +64,15 @@ export function collectSpawns(world) {
   }
   for (const sc of loadPixelSceneTable(world.dataDir)) {
     if (sc.entityOnly && sc.entity) push({ path: sc.entity, x: sc.x, y: sc.y, fn: null }, "static");
+  }
+  // what each potion / pouch holds (the unlock set does not matter here: no spell is picked)
+  if (world.dataDir && out.some((e) => CONTAINER.test(e.path))) {
+    const host = new EntityHost(world.dataDir, world.seed, { flags: world.flags });
+    for (const e of out) {
+      if (!CONTAINER.test(e.path)) continue;
+      const m = host.describePotion(host.loadEntity(e.path, e.x, e.y).id);
+      if (m) e.materials = m.materials;
+    }
   }
   // bosses (and other things) that a trigger entity loads on touch
   for (const e of [...out]) {

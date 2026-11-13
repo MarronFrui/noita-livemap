@@ -15,6 +15,7 @@ export function openChest(host, rec) {
   return host.entities.slice(n0).map((r) => ({
     path: r.path, x: r.x, y: r.y, id: r.id,
     ...(/\/items\/wand|\/wands\//.test(r.path) ? { wand: host.describeWand(r.id) } : {}),
+    ...(host.ents.get(r.id)?.materials ? { materials: host.describePotion(r.id).materials } : {}),
   }));
 }
 
