@@ -8,6 +8,7 @@
 //   - "temple" : the holy mountains (lib/temple-spawns.mjs): shop spells, the perk deck, fixtures
 //   - "static" : the fixed-scene table's entity-only entries (_pixel_scenes*.xml
 //                just_load_an_entity), at their literal (pos_x, pos_y)
+//   - "triggered": what a trigger entity above loads when touched (TRIGGERED: the dragon, the pit boss)
 // NOT YET covered (ISSUES I69): any template biome whose spawn colours sit in a wang_template image.
 // Entity positions are the game's WORLD px (what EntityLoad received).
 import { loadPixelSceneTable, initLaneEntities } from "./template-render.mjs";
@@ -36,6 +37,15 @@ export const categorize = (entityPath) => {
   return "other";
 };
 
+// Entities a recorded TRIGGER entity loads when the player touches it (the game's collision_trigger
+// scripts): the boss appears at the trigger's position + the script's offset. `via` = that script.
+//   dragonspot.lua        collision_trigger: EntityLoad(boss_dragon, x, y)
+//   orb_07_pitcheck_b.lua collision_trigger: EntityLoad(boss_pit, x - 160, y + 256)
+export const TRIGGERED = [
+  { from: /\/buildings\/dragonspot\.xml$/, to: "data/entities/animals/boss_dragon.xml", dx: 0, dy: 0, via: "data/scripts/buildings/dragonspot.lua" },
+  { from: /\/misc\/orb_07_pitcheck_b\.xml$/, to: "data/entities/animals/boss_pit/boss_pit.xml", dx: -160, dy: 256, via: "data/scripts/buildings/orb_07_pitcheck_b.lua" },
+];
+
 // world = an ensureWorld() result (awaited). Returns [{ path, x, y, fn, source, category }].
 export function collectSpawns(world) {
   const out = [];
@@ -50,6 +60,10 @@ export function collectSpawns(world) {
   }
   for (const sc of loadPixelSceneTable(world.dataDir)) {
     if (sc.entityOnly && sc.entity) push({ path: sc.entity, x: sc.x, y: sc.y, fn: null }, "static");
+  }
+  // bosses (and other things) that a trigger entity loads on touch
+  for (const e of [...out]) {
+    for (const t of TRIGGERED) if (t.from.test(e.path)) out.push({ path: t.to, x: e.x + t.dx, y: e.y + t.dy, fn: null, source: "triggered", via: t.via, category: categorize(t.to) });
   }
   return out;
 }

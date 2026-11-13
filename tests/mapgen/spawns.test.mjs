@@ -22,6 +22,18 @@ describe("categorize (path -> category, first rule wins)", () => {
   ])("%s -> %s", (p, cat) => expect(categorize(p)).toBe(cat));
 });
 
+describe("TRIGGERED: a trigger entity yields its boss at trigger + offset (no data)", () => {
+  test("pitcheck_b -> boss_pit at (x - 160, y + 256); dragonspot -> boss_dragon at (x, y); other paths yield nothing", () => {
+    const w = { dataDir: null, seed: 1, imageSpawnEntities: [
+      { path: "data/entities/misc/orb_07_pitcheck_b.xml", x: 100, y: 50 },
+      { path: "data/entities/buildings/dragonspot.xml", x: 7, y: 9 },
+      { path: "data/entities/misc/orb_07_pitcheck_a.xml", x: 1, y: 1 },
+    ] };
+    const got = collectSpawns(w).filter((e) => e.source === "triggered").map((e) => [e.path.split("/").pop(), e.x, e.y, e.category]);
+    expect(got).toEqual([["boss_pit.xml", -60, 306, "boss"], ["boss_dragon.xml", 7, 9, "boss"]]);
+  });
+});
+
 describe("collectSpawns merges the lanes (no data)", () => {
   test("0 sources => []; each source is tagged and categorised", () => {
     expect(collectSpawns({ dataDir: null, seed: 1 })).toEqual([]);
@@ -66,6 +78,9 @@ describe.skipIf(!hasNoitaData)("the capture seed's spawns (real Lua over the who
     expect(at(/boss_centipede\/boss_centipede\.xml$/)).toEqual([["scene", 3546, 13009]]);
     expect(at(/boss_fish\/fish_giga\.xml$/)).toEqual([["static", -14000, 10000]]);
     expect(at(/boss_limbs_trigger\.xml$/)).toEqual([["scene", 9977, -794]]);
+    // trigger-loaded bosses: the dragon at its dragonspot, the pit boss at orb_07_pitcheck_b + (-160, +256)
+    expect(at(/animals\/boss_dragon\.xml$/)).toEqual([["triggered", 2344, 7473]]);
+    expect(at(/boss_pit\/boss_pit\.xml$/)).toEqual([["triggered", 3872, 1024]]);
   });
 
   test("teleporters: the nine ending portals sit 512 px apart on one row (y = 12846); every source lane contributed", async () => {
