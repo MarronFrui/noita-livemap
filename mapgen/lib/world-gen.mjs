@@ -627,7 +627,8 @@ export async function buildWangScenes(world) {
     if (!raw) continue;
     let host = hosts.get(a.def.luaScript);
     if (!host) {
-      host = new WangLuaHost(world.dataDir, a.def.luaScript, world.seed, csv);
+      // the full entity runtime: generate_shop_item (the Work's late-game shops), CreateItemActionEntity, ... record their entities
+      host = worldHost(world, { script: a.def.luaScript, table: csv, flags: world.flags });
       hosts.set(a.def.luaScript, host);
     }
     const r = areaSceneCalls(host, a, raw, readSceneImage);
@@ -667,7 +668,10 @@ function buildImageSpawns(world) {
   // the placed scenes' hosts continue its globals — the seventh holy mountain is a fixed scene.
   world.templeSpawns = buildTempleSpawns(world, { flags: world.flags });
   const hostFor = (x, y) => {
-    const def = biomeAt(world.config, Math.floor(x / CHUNK) + world.config.originX, Math.floor(y / CHUNK) + 14)?.biome;
+    // rows above / below the biome map (heaven, hell: the_end_shop.png at y -13954 / 24576) have no area: the game
+    // samples the map with a clamped row (GetBiomeAt chunk fetch 0x909c70, C187), so fall back to the clamped chunk
+    const tx = Math.floor(x / CHUNK) + world.config.originX, ty = Math.floor(y / CHUNK) + 14;
+    const def = biomeAt(world.config, tx, ty)?.biome ?? biomeChunkDef(world.config, tx, ty);
     if (!def?.luaScript) return null;
     let h = hosts.get(def.luaScript);
     if (!h) {

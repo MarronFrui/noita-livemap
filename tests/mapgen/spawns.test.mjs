@@ -93,6 +93,13 @@ describe.skipIf(!hasNoitaData)("the capture seed's spawns (real Lua over the who
     }
   });
 
+  test("the Work (hell) and heaven shops: the_end_shop.png scenes at y 24576 / -13954 sit on clamped biome rows and still run — 6 late-game spells each", async () => {
+    await load();
+    const sp = all.filter((e) => /^spell:/.test(e.path));
+    expect(sp.filter((e) => e.y > 24000 && e.y < 25500).length).toBe(6);
+    expect(sp.filter((e) => e.y < -13000 && e.y > -15000).length).toBe(6);
+  });
+
   test("teleporters: the nine ending portals sit 512 px apart on one row (y = 12846); every source lane contributed", async () => {
     await load();
     const end = all.filter((e) => /teleport_ending\.xml$/.test(e.path)).sort((a, b) => a.x - b.x);
