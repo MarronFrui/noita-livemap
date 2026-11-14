@@ -37,7 +37,7 @@
     <div id="ui">
       <h3>WORLD</h3>
       <label class="f">seed <input id="seed" /></label>
-      <label class="f">NG+ count <input id="ngn" type="number" min="0" max="28" value="0" title="New Game+ count (0 = the base world). The NG+ biome map + spawns are generated for it; terrain tiles are the base world's until the NG+ terrain port lands." /></label>
+      <label class="f">NG+ count <input id="ngn" type="number" min="0" max="28" value="0" title="New Game+ count (0 = the base world). The NG+ world (biome map, terrain, spawns) is generated for it." /></label>
       <label class="f">game mode <select id="mode" title="Game mode"><option value="normal">Normal</option><option value="nightmare" disabled>Nightmare (not generated yet)</option></select></label>
       <label class="f">unlocks <select id="unlocks" title="which spells count as unlocked: all (default) · save = this machine's persistent flags · none = a fresh save"><option value="all">all unlocks</option><option value="save">my save</option><option value="none">fresh save</option></select></label>
       <div class="btns"><button id="load" class="primary">Generate world</button></div>
@@ -126,8 +126,10 @@
       if (!STATIC_DEMO) fetch("/gen/spellmeta").then((r) => r.json()).then((m) => { spellMeta = m; }).catch(() => {});
       const seedInput = document.getElementById("seed");
       seedInput.value = params.get("seed") ?? "78633191";
+      document.getElementById("ngn").value = params.get("ng") ?? "0";
 
-      let seed = null, z = 1, cam = { x: 35 * 512, y: 62 * 512 }; // start at spawn (world 0,0)
+      let seed = null, z = 1, cam = { x: 35 * 512, y: 62 * 512 };
+      if (params.has("cx") && params.has("cy")) cam = { x: +params.get("cx") + 17920, y: +params.get("cy") + 31744 }; // ?cx=&cy= : start the camera at a world position // start at spawn (world 0,0)
       // dig: the smooth zoom — zF = the CONTINUOUS zoom (the wheel deltas
       // accumulate; z = the nearest integer tile LEVEL actually fetched).
       // The display scale interpolates between the levels (drawImage scales
@@ -268,7 +270,7 @@
         if (showZones) loadZones();
         if (showSpawns) loadSpawns();
         seedInput.value = String(seed);
-        history.replaceState(null, "", `?seed=${seed}${STATIC_DEMO ? "&static=1" : ""}`);
+        history.replaceState(null, "", `?seed=${seed}${ngValue() ? `&ng=${ngValue()}` : ""}${STATIC_DEMO ? "&static=1" : ""}`);
         if (!STATIC_DEMO) poller.follow(seed); // supersedes the previous seed's poll loop
         updateTelemetryBox();
         draw();
@@ -291,7 +293,7 @@
       function renderSpawnPanel() {
         const c = spawnData ? counts(spawnData.spawns) : {};
         spawnPanel.innerHTML = panelCats().map((k) =>
-          `<label style="display:block;cursor:pointer"><input type="checkbox" data-k="${k.k}" ${spawnEnabled.has(k.k) ? "checked" : ""}/> <b style="color:${k.color}">${k.glyph}</b> ${k.label} <span style="opacity:.6">${spawnData ? c[k.k] ?? 0 : "…"}</span></label>`
+          `<label style="display:block;cursor:pointer"><input type="checkbox" data-k="${k.k}" ${spawnEnabled.has(k.k) ? "checked" : ""}/> <b style="color:${k.color}">${k.k === "perk" ? `<img src="/gen/asset/${perkIconPath("EXTRA_HP")}" style="width:14px;height:14px;image-rendering:pixelated;vertical-align:middle">` : k.glyph}</b> ${k.label} <span style="opacity:.6">${spawnData ? c[k.k] ?? 0 : "…"}</span></label>`
         ).join("") + (spawnData?.errors?.length ? `<div style="color:#f88">${spawnData.errors.length} script errors</div>` : "");
         for (const cb of spawnPanel.querySelectorAll("input")) cb.onchange = () => {
           if (cb.checked) spawnEnabled.add(cb.dataset.k); else spawnEnabled.delete(cb.dataset.k);
@@ -304,7 +306,7 @@
         renderSpawnPanel();
         setNotice("loading spawns (the first load of a seed takes ~20 s)…");
         fetch(`/gen/spawns/${forSeed}?unlocks=${unlocksSel.value}&ng=${ngValue()}`).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
-          .then((d) => { if (asked === spawnAsk && forSeed === seed) { spawnData = d; setNotice(d.ng ? `NG+${d.ng}: ${d.count} spawns — drawn over the BASE-world tiles (no NG+ terrain render yet)` : `${d.count} spawns loaded`); renderSpawnPanel(); draw(); } })
+          .then((d) => { if (asked === spawnAsk && forSeed === seed) { spawnData = d; setNotice(d.ng ? `NG+${d.ng}: ${d.count} spawns — NG+ world` : `${d.count} spawns loaded`); renderSpawnPanel(); draw(); } })
           .catch((e) => { if (asked === spawnAsk) setNotice(`spawn overlay failed: ${e.message}`); });
       }
       spawnsBtn.onclick = () => {
@@ -316,16 +318,24 @@
         draw();
       };
       unlocksSel.onchange = () => { if (showSpawns) loadSpawns(); };
-      ngInput.onchange = () => { if (showSpawns) loadSpawns(); };
+      ngInput.onchange = () => {
+        if (seed == null) return;
+        tiles.clear(); gen = null; zones = null;
+        history.replaceState(null, "", `?seed=${seed}${ngValue() ? `&ng=${ngValue()}` : ""}${STATIC_DEMO ? "&static=1" : ""}`);
+        if (showZones) loadZones();
+        if (showSpawns) loadSpawns();
+        if (!STATIC_DEMO) poller.follow(seed);
+        draw();
+      };
 
       function resize() { cv.width = innerWidth; cv.height = innerHeight; ctx.imageSmoothingEnabled = false; draw(); }
       addEventListener("resize", resize);
 
       function tileUrl(tx, ty, tz) {
         if (STATIC_DEMO) return `static-tiles/${staticSeed}/${tz}/${tx}_${ty}.png?v=${staticRev ?? "0"}`;
-        return `/gen/tile/${seed}/${tz}/${tx}/${ty}.png?e=${epoch}&c=${captureOn ? 1 : 0}`;
+        return `/gen/tile/${seed}/${tz}/${tx}/${ty}.png?e=${epoch}&c=${captureOn ? 1 : 0}&ng=${ngValue()}`;
       }
-      const fetchTile = (tx, ty, tz) => tiles.request(`${seed}/${tz}/${tx}/${ty}`, tileUrl(tx, ty, tz));
+      const fetchTile = (tx, ty, tz) => tiles.request(`${seed}/${ngValue()}/${tz}/${tx}/${ty}`, tileUrl(tx, ty, tz));
 
       const perkImgs = new Map();
       function perkImg(id) { // in-game perk icon; the star glyph shows until it loads (or if it is missing)
@@ -352,7 +362,7 @@
           let pending = 0, failed = 0;
           for (let ty = Math.max(0, t0y); ty <= Math.min(gh - 1, t1y); ty++) {
             for (let tx = Math.max(0, t0x); tx <= Math.min(gw - 1, t1x); tx++) {
-              const t = fetch ? fetchTile(tx, ty, L) : tiles.peek(`${seed}/${L}/${tx}/${ty}`);
+              const t = fetch ? fetchTile(tx, ty, L) : tiles.peek(`${seed}/${ngValue()}/${L}/${tx}/${ty}`);
               if (!t || t.state !== "ok") { if (t?.state === "error") failed++; else pending++; continue; }
               const sx = (tx * span - cam.x) * scale + cv.width / 2;
               const sy = (ty * span - cam.y) * scale + cv.height / 2;
@@ -429,7 +439,7 @@
 
       // one status loop per page (genmap-viewer.mjs createStatusPoller)
       const poller = createStatusPoller({
-        fetchStatus: (sd) => fetch(`/gen/status/${sd}`).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }),
+        fetchStatus: (sd) => fetch(`/gen/status/${sd}?ng=${ngValue()}`).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }),
         onStatus: (sd, s) => {
           if (sd !== seed) return;
           unreachable = null;
