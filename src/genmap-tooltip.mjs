@@ -2,7 +2,7 @@
 // stat rows, spell slots with the game's type frames and icons), like Lymm's Telescope. Pure string builders,
 // tested in tests/genmap-tooltip.test.mjs; served at /genmap-tooltip.mjs. `meta` = /gen/spellmeta
 // ({ ID: { icon, frame } }); assets come from /gen/asset/<path under data/>.
-import { catOf } from "./genmap-spawns.mjs";
+import { catOf, perkIconPath } from "./genmap-spawns.mjs";
 
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 export const prettyId = (id) => String(id).replace(/^(boss_|orb_|teleport_|spell:|perk:)/, "").replace(/_/g, " ").toLowerCase().replace(/(^| )\w/g, (c) => c.toUpperCase());
@@ -40,7 +40,7 @@ export function wandHtml(w, meta) {
 const card = (c, meta) => {
   if (c.wand) return `<div class="item">${wandHtml(c.wand, meta)}</div>`;
   if (/^spell:/.test(c.id)) return `<div class="item">${spellSlot(c.id.slice(6), meta)} ${esc(prettyId(c.id))}</div>`;
-  if (/^perk:/.test(c.id)) return `<div class="item">★ ${esc(prettyId(c.id))}</div>`;
+  if (/^perk:/.test(c.id)) return `<div class="item"><img class="pk" src="${asset(perkIconPath(c.id))}" onerror="this.replaceWith('★')"> ${esc(prettyId(c.id))}</div>`;
   if (c.materials) return `<div class="item">${esc(prettyId(c.id))}: ${esc(c.materials.join(", "))}</div>`;
   return `<div class="item">${esc(prettyId(c.id))}</div>`;
 };
@@ -75,5 +75,6 @@ export const TOOLTIP_CSS = `
 .sp.empty{background:#14100a;border:1px solid #3a3020;box-sizing:border-box}.sp.ac{outline:1px solid #ffd479}
 .sp.unk{background:#222;color:#999;font-size:9px;text-align:center;line-height:20px}
 .ttl{font-weight:bold}.pos{opacity:.55;font-size:11px}.sec{margin-top:6px;color:#ffd479;border-bottom:1px solid #4a3e22}
+.pk{width:14px;height:14px;image-rendering:pixelated;vertical-align:middle}
 .item{margin:2px 0}.dim{opacity:.6}
 `;

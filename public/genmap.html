@@ -78,7 +78,7 @@
       import { createLiveLink, describe as describeLink } from "./live-link.mjs";
       import { createTileCache, createStatusPoller, composeStatus, notice as makeNotice } from "./genmap-viewer.mjs";
       import { tooltipHtml, TOOLTIP_CSS } from "./genmap-tooltip.mjs";
-      import { SPAWN_CATS, panelCats, defaultEnabled, visible, hit, counts, tooltip } from "./genmap-spawns.mjs";
+      import { SPAWN_CATS, perkIconPath, panelCats, defaultEnabled, visible, hit, counts, tooltip } from "./genmap-spawns.mjs";
 
       // canvas px = virtual-map px * 512; chunk (0,0) = biome px (0,-48) = world (-17920,-31744)
       // 71x144 chunks = clamped virtual map (48 sky rows + 70x48 band + 48 deep rows + 1 east col)
@@ -327,6 +327,12 @@
       }
       const fetchTile = (tx, ty, tz) => tiles.request(`${seed}/${tz}/${tx}/${ty}`, tileUrl(tx, ty, tz));
 
+      const perkImgs = new Map();
+      function perkImg(id) { // in-game perk icon; the star glyph shows until it loads (or if it is missing)
+        let im = perkImgs.get(id);
+        if (!im) { im = new Image(); im.onload = () => draw(); im.src = "/gen/asset/" + perkIconPath(id); perkImgs.set(id, im); }
+        return im;
+      }
       function draw() {
         document.getElementById("zlabel").textContent = zF.toFixed(1);
         ctx.fillStyle = "#000";
@@ -389,6 +395,8 @@
             const cat = SPAWN_CATS.find((c) => c.k === sp.k);
             ctx.fillStyle = "rgba(0,0,0,.65)";
             ctx.beginPath(); ctx.arc(sx, sy, 8, 0, Math.PI * 2); ctx.fill();
+            const pi = sp.k === "perk" ? perkImg(sp.id) : null;
+            if (pi?.complete && pi.naturalWidth) { ctx.imageSmoothingEnabled = false; ctx.drawImage(pi, sx - 7, sy - 7, 14, 14); continue; }
             ctx.fillStyle = cat.color;
             ctx.fillText(cat.glyph, sx, sy + 1);
           }

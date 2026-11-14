@@ -14,6 +14,8 @@ export const SPAWN_CATS = [
   { k: "potion", label: "potions / pouches", color: "#6fa8ff", glyph: "⬤", on: false },
   { k: "heart", label: "hearts", color: "#ff7da8", glyph: "♥", on: false },
 ];
+// in-game perk icon of a perk spawn id (PERK ids are upper-case in perk_list.lua; files are lower-case)
+export const perkIconPath = (id) => `ui_gfx/perk_icons/${String(id).replace(/^perk:/, "").toLowerCase()}.png`;
 export const catOf = (k) => SPAWN_CATS.find((c) => c.k === k);
 // categories the panel lists (teleporters are always drawn, with a destination anchor)
 export const panelCats = () => SPAWN_CATS.filter((c) => !c.always);
