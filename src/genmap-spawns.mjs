@@ -16,6 +16,8 @@ export const SPAWN_CATS = [
 ];
 // in-game perk icon of a perk spawn id (PERK ids are upper-case in perk_list.lua; files are lower-case)
 export const perkIconPath = (id) => `ui_gfx/perk_icons/${String(id).replace(/^perk:/, "").toLowerCase()}.png`;
+// in-game icon path (under data/) of a spawn that has one (perks, orbs), else null -> the category glyph
+export const spawnIconPath = (s) => (s.k === "perk" ? perkIconPath(s.id) : s.k === "orb" ? `items_gfx/orbs/${s.id}.png` : null);
 export const catOf = (k) => SPAWN_CATS.find((c) => c.k === k);
 // categories the panel lists (teleporters are always drawn, with a destination anchor)
 export const panelCats = () => SPAWN_CATS.filter((c) => !c.always);

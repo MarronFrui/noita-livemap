@@ -2,7 +2,7 @@
 // stat rows, spell slots with the game's type frames and icons), like Lymm's Telescope. Pure string builders,
 // tested in tests/genmap-tooltip.test.mjs; served at /genmap-tooltip.mjs. `meta` = /gen/spellmeta
 // ({ ID: { icon, frame } }); assets come from /gen/asset/<path under data/>.
-import { catOf, perkIconPath } from "./genmap-spawns.mjs";
+import { catOf, perkIconPath, spawnIconPath } from "./genmap-spawns.mjs";
 
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 export const prettyId = (id) => String(id).replace(/^(boss_|orb_|teleport_|spell:|perk:)/, "").replace(/_/g, " ").toLowerCase().replace(/(^| )\w/g, (c) => c.toUpperCase());
