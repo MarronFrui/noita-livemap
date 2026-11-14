@@ -649,6 +649,7 @@ export class EntityHost extends WangLuaHost {
       capacity: num(gc.get("deck_capacity")) - alwaysCast.length,
       spreadDegrees: num(ga.get("spread_degrees")),
       speedMultiplier: num(ga.get("speed_multiplier"), 1),
+      spriteFile: ab.attrs.get("sprite_file") ?? null,
       spells, alwaysCast,
     };
   }

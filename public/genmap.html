@@ -7,14 +7,24 @@
     <style>
       html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: monospace; }
       #ui {
-        position: fixed; top: 8px; left: 8px; z-index: 10; color: #cde; background: rgba(10,14,20,.85);
-        padding: 8px 10px; border-radius: 6px; font-size: 13px; display: flex; gap: 8px; align-items: center;
+        position: fixed; top: 8px; left: 8px; z-index: 10; color: #cde; background: rgba(10,14,20,.9); width: 250px;
+        padding: 10px 12px; border-radius: 6px; font-size: 13px; display: flex; flex-direction: column; gap: 7px;
       }
-      #ui input { width: 110px; background: #0a0f16; color: #cde; border: 1px solid #345; border-radius: 4px; padding: 3px 6px; }
+      #ui h3 { margin: 0; font-size: 13px; color: #ffd479; letter-spacing: .5px; }
+      #ui label.f { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+      #ui .btns { display: flex; flex-wrap: wrap; gap: 6px; }
+      #ui .btns button { flex: 1 1 auto; }
+      #ui input, #ui select { width: 110px; box-sizing: border-box; background: #0a0f16; color: #cde; border: 1px solid #345; border-radius: 4px; padding: 3px 6px; }
       #ui button { background: #1c2b3a; color: #cde; border: 1px solid #345; border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+      #ui button.primary { background: #2c5a2c; }
+      #ui button.on { background: #2c5a2c; }
+      #ui hr { border: 0; border-top: 1px solid #2a3a4a; width: 100%; margin: 2px 0; }
+      #ui .note { font-size: 11px; opacity: .65; line-height: 1.35; }
+      #tip .wand, #tip .item, #tip .ttl { font-size: 12px; }
+      #tip { min-width: 180px; }
       #status { position: fixed; bottom: 8px; left: 8px; z-index: 10; color: #9bd; font-size: 12px; background: rgba(10,14,20,.7); padding: 4px 8px; border-radius: 4px; }
       #telemetry {
-        position: fixed; top: 44px; left: 8px; z-index: 10; color: #cde; background: rgba(10,14,20,.85);
+        position: fixed; bottom: 40px; left: 8px; z-index: 10; color: #cde; background: rgba(10,14,20,.85);
         padding: 6px 10px; border-radius: 6px; font-size: 12px; line-height: 1.6;
       }
       #telemetry button { background: #1c2b3a; color: #cde; border: 1px solid #345; border-radius: 4px; padding: 3px 8px; cursor: pointer; font-size: 12px; }
@@ -25,16 +35,22 @@
   </head>
   <body>
     <div id="ui">
-      <label>seed <input id="seed" /></label>
-      <button id="load">load</button>
-      <button id="live">live: off</button>
-      <button id="zones" title="chunk classification overlay">zones</button>
-      <button id="spawns" title="spawn overlay: orbs, bosses (+ drops), teleporters, wands, chests (+ contents), perks, shop spells, potions — all from the game's own scripts (first load of a seed takes ~20 s)">spawns</button>
-      <input id="ngn" type="number" min="0" max="99" value="0" title="New Game+ count (0 = the base world; the NG+ world is built spawn-only, ~1 min the first time)" style="display:none;width:46px" />
-      <select id="unlocks" title="which spells count as unlocked: all (default) · save = this machine's persistent flags · none = a fresh save" style="display:none"><option value="all">all unlocks</option><option value="save">my save</option><option value="none">fresh save</option></select>
-      <button id="capture" title="capture-composite layer: at the captured seed (78633191) show the game's own capture pixels where the generator's runtime-computed lanes are still partial (ISSUES A10). Default OFF (user call 2026-10-21) — the capture is a fixed world that is never the live run's.">capture: off</button>
-      <button id="regen" title="delete this seed's generated cache and regenerate from scratch">regen</button>
-      <span id="hint">drag = pan · wheel = zoom (z <span id="zlabel"></span>)</span>
+      <h3>WORLD</h3>
+      <label class="f">seed <input id="seed" /></label>
+      <label class="f">NG+ count <input id="ngn" type="number" min="0" max="28" value="0" title="New Game+ count (0 = the base world). The NG+ biome map + spawns are generated for it; terrain tiles are the base world's until the NG+ terrain port lands." /></label>
+      <label class="f">game mode <select id="mode" title="Game mode"><option value="normal">Normal</option><option value="nightmare" disabled>Nightmare (not generated yet)</option></select></label>
+      <label class="f">unlocks <select id="unlocks" title="which spells count as unlocked: all (default) · save = this machine's persistent flags · none = a fresh save"><option value="all">all unlocks</option><option value="save">my save</option><option value="none">fresh save</option></select></label>
+      <div class="btns"><button id="load" class="primary">Generate world</button></div>
+      <hr />
+      <h3>LAYERS</h3>
+      <div class="btns">
+        <button id="spawns" title="spawn overlay: orbs, bosses (+ drops), teleporters, wands, chests (+ contents), perks, shop spells, potions — all from the game's own scripts (first load of a seed takes ~20 s)">spawns</button>
+        <button id="zones" title="chunk classification overlay">zones</button>
+        <button id="capture" title="capture-composite layer: at the captured seed (78633191) show the game's own capture pixels where the generator's runtime-computed lanes are still partial (ISSUES A10). Default OFF.">capture: off</button>
+      </div>
+      <hr />
+      <div class="btns"><button id="live">live: off</button><button id="regen" title="delete this seed's generated cache and regenerate from scratch">regen</button></div>
+      <div class="note" id="hint">drag = pan · wheel = zoom (z <span id="zlabel"></span>)</div>
     </div>
     <div id="status">enter a seed and hit load</div>
     <div id="telemetry">
@@ -44,7 +60,7 @@
         <label title="re-center on every telemetry update (drag disables it)"><input type="checkbox" id="follow"> follow</label>
       </div>
     </div>
-    <div id="legend" style="position:fixed;top:118px;left:8px;z-index:10;color:#cde;background:rgba(10,14,20,.85);padding:6px 10px;border-radius:6px;font-size:12px;display:none;line-height:1.6">
+    <div id="legend" style="position:fixed;top:8px;left:274px;z-index:10;color:#cde;background:rgba(10,14,20,.85);padding:6px 10px;border-radius:6px;font-size:12px;display:none;line-height:1.6">
       <b style="color:#7fd97f">▪</b> wang generated&nbsp;&nbsp;
       <b style="color:#e05b5b">▪</b> unsupported atlas&nbsp;&nbsp;
       <b style="color:#f0a030">▪</b> no attempt accepted<br/>
@@ -53,7 +69,7 @@
       <b style="color:#ffffff66">▯</b> chunk grid
     </div>
     <div id="spawnpanel" style="position:fixed;top:118px;right:8px;z-index:10;color:#cde;background:rgba(10,14,20,.88);padding:6px 10px;border-radius:6px;font-size:12px;display:none;line-height:1.7"></div>
-    <div id="tip" style="position:fixed;z-index:20;pointer-events:none;color:#eef;background:rgba(8,10,16,.94);border:1px solid #456;padding:5px 8px;border-radius:5px;font-size:12px;line-height:1.45;white-space:pre-wrap;word-break:break-word;overflow:hidden;display:none;width:max-content;max-width:min(420px,calc(100vw - 24px));max-height:calc(100vh - 24px)"></div>
+    <div id="tip" style="position:fixed;z-index:20;pointer-events:none;color:#eef;background:rgba(8,10,16,.94);border:1px solid #456;padding:5px 8px;border-radius:5px;font-size:12px;line-height:1.45;word-break:break-word;overflow:hidden;display:none;width:max-content;max-width:min(420px,calc(100vw - 24px));max-height:calc(100vh - 24px)"></div>
     <canvas id="cv"></canvas>
     <script type="module">
       // State machines: the bridge link = /live-link.mjs (src/live-link.mjs);
@@ -61,6 +77,7 @@
       // (src/genmap-viewer.mjs). Both are tested in tests/; this page renders.
       import { createLiveLink, describe as describeLink } from "./live-link.mjs";
       import { createTileCache, createStatusPoller, composeStatus, notice as makeNotice } from "./genmap-viewer.mjs";
+      import { tooltipHtml, TOOLTIP_CSS } from "./genmap-tooltip.mjs";
       import { SPAWN_CATS, panelCats, defaultEnabled, visible, hit, counts, tooltip } from "./genmap-spawns.mjs";
 
       // canvas px = virtual-map px * 512; chunk (0,0) = biome px (0,-48) = world (-17920,-31744)
@@ -104,6 +121,9 @@
         });
         return img;
       }
+      document.head.insertAdjacentHTML("beforeend", `<style>${TOOLTIP_CSS}</style>`);
+      let spellMeta = {};
+      if (!STATIC_DEMO) fetch("/gen/spellmeta").then((r) => r.json()).then((m) => { spellMeta = m; }).catch(() => {});
       const seedInput = document.getElementById("seed");
       seedInput.value = params.get("seed") ?? "78633191";
 
@@ -267,6 +287,7 @@
       const ngInput = document.getElementById("ngn");
       const spawnPanel = document.getElementById("spawnpanel");
       const tip = document.getElementById("tip");
+      const ngValue = () => Math.max(0, Math.min(28, parseInt(ngInput.value, 10) || 0));
       function renderSpawnPanel() {
         const c = spawnData ? counts(spawnData.spawns) : {};
         spawnPanel.innerHTML = panelCats().map((k) =>
@@ -282,15 +303,14 @@
         spawnData = null;
         renderSpawnPanel();
         setNotice("loading spawns (the first load of a seed takes ~20 s)…");
-        fetch(`/gen/spawns/${forSeed}?unlocks=${unlocksSel.value}&ng=${Math.max(0, Math.min(99, parseInt(ngInput.value, 10) || 0))}`).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+        fetch(`/gen/spawns/${forSeed}?unlocks=${unlocksSel.value}&ng=${ngValue()}`).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
           .then((d) => { if (asked === spawnAsk && forSeed === seed) { spawnData = d; setNotice(d.ng ? `NG+${d.ng}: ${d.count} spawns — drawn over the BASE-world tiles (no NG+ terrain render yet)` : `${d.count} spawns loaded`); renderSpawnPanel(); draw(); } })
           .catch((e) => { if (asked === spawnAsk) setNotice(`spawn overlay failed: ${e.message}`); });
       }
       spawnsBtn.onclick = () => {
         showSpawns = !showSpawns;
         spawnPanel.style.display = showSpawns ? "block" : "none";
-        unlocksSel.style.display = showSpawns ? "inline-block" : "none";
-        ngInput.style.display = showSpawns ? "inline-block" : "none";
+        spawnsBtn.classList.toggle("on", showSpawns);
         if (!showSpawns) tip.style.display = "none";
         if (showSpawns && !spawnData) loadSpawns();
         draw();
@@ -430,6 +450,7 @@
       let showGrid = false;
       zonesBtn.onclick = () => {
         showZones = !showZones;
+        zonesBtn.classList.toggle("on", showZones);
         showGrid = showZones;
         legend.style.display = showZones ? "block" : "none";
         if (showZones && !zones) loadZones();
@@ -438,6 +459,7 @@
 
       captureBtn.onclick = () => {
         captureOn = !captureOn;
+        captureBtn.classList.toggle("on", captureOn);
         captureBtn.textContent = `capture: ${captureOn ? "on" : "off"}`;
         tiles.clear(); // the layer flag rides the tile URLs — refetch both ways
         draw();
@@ -491,7 +513,7 @@
           const wy = cam.y + (e.clientY - r.top - cv.height / 2) / scale - W2C.y;
           const h = hit(spawnData.spawns, spawnEnabled, wx, wy, 11 / scale);
           if (h) {
-            tip.textContent = tooltip(h).join("\n");
+            tip.innerHTML = tooltipHtml(h, spellMeta);
             tip.style.display = "block";
             // keep the whole tooltip inside the window: flip left / up when it would overflow
             const tw = tip.offsetWidth, th = tip.offsetHeight;
@@ -537,7 +559,8 @@
           staticRev = m.rev;
           staticSeed = m.seed;
           staticBakedAt = m.bakedAt;
-          for (const id of ["live", "zones", "spawns", "capture", "regen", "center"]) {
+          for (const id of ["live", "zones", "spawns", "capture", "regen", "center", "ngn", "mode", "unlocks"]) {
+            document.getElementById(id)?.closest("label.f")?.style.setProperty("display", "none");
             const el = document.getElementById(id);
             if (el) el.style.display = "none";
           }

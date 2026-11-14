@@ -31,6 +31,7 @@ import { TileService, sourceRevision } from "./tile-service.mjs";
 import { buildSpawnReport, allUnlockFlags } from "../lib/spawn-report.mjs";
 import { loadPersistentFlags } from "../lib/actions-table.mjs";
 import { CAPTURE_SEED, CAPTURE_DEFAULT } from "./capture-layer.mjs";
+import { loadSpellMeta, readAsset } from "./ui-assets.mjs";
 import { TilePool } from "./tile-pool.mjs";
 import {
   ensureWorld,
@@ -155,9 +156,11 @@ const VIEWER_MODULES = {
   "/live-link.mjs": path.join(repoRoot, "src/live-link.mjs"),
   "/genmap-viewer.mjs": path.join(repoRoot, "src/genmap-viewer.mjs"),
   "/genmap-spawns.mjs": path.join(repoRoot, "src/genmap-spawns.mjs"),
+  "/genmap-tooltip.mjs": path.join(repoRoot, "src/genmap-tooltip.mjs"),
 };
 
 // spawn reports (lib/spawn-report.mjs): one per (seed, unlock mode), built on first ask (~20 s), cached
+let spellMeta = null;
 const spawnReports = new Map();
 const ngWorlds = new Map(); // `${seed}|${ng}` -> a spawn-only NG+ world (LRU 2)
 function unlockFlags(mode) {
@@ -274,6 +277,19 @@ const server = http.createServer(async (req, res) => {
       const report = await spawnReports.get(key);
       res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-cache" });
       res.end(JSON.stringify({ ...report, unlocks: mode, ng }));
+      return;
+    }
+    if (url.pathname === "/gen/spellmeta") {
+      spellMeta ??= loadSpellMeta(dataDir);
+      res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "public, max-age=3600" });
+      res.end(JSON.stringify(spellMeta));
+      return;
+    }
+    if ((m = url.pathname.match(/^\/gen\/asset\/(.+)$/))) {
+      const a = readAsset(dataDir, decodeURIComponent(m[1]));
+      if (!a) { res.writeHead(404).end("no such asset"); return; }
+      res.writeHead(200, { "Content-Type": a.type, "Cache-Control": "public, max-age=86400" });
+      res.end(a.body);
       return;
     }
     if (VIEWER_MODULES[url.pathname]) {

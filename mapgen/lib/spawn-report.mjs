@@ -17,7 +17,7 @@ const short = (p) => p.split("/").pop().replace(/\.xml$/, "");
 const WAND_RE = /\/items\/wand|\/wands\//;
 const fmtWand = (w) => ({
   shuffle: w.shuffle, perCast: w.spellsPerCast, delay: w.castDelay, recharge: w.rechargeTime,
-  mana: Math.round(w.manaMax), charge: Math.round(w.manaChargeSpeed), capacity: w.capacity, spells: w.spells, alwaysCast: w.alwaysCast,
+  mana: Math.round(w.manaMax), charge: Math.round(w.manaChargeSpeed), capacity: w.capacity, spread: w.spreadDegrees, speed: w.speedMultiplier, sprite: w.spriteFile?.replace(/^data\//, "") ?? null, spells: w.spells, alwaysCast: w.alwaysCast,
 });
 const summarize = (d) => (d.wand ? { wand: fmtWand(d.wand) } : d.materials ? { materials: d.materials.map((m) => m.material) } : {});
 
