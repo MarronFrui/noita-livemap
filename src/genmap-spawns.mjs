@@ -28,6 +28,7 @@ const what = (c) => (/^(spell|perk):/.test(c.id) ? c.id.replace(/^(spell|perk):/
 // tooltip lines of one spawn (an array of strings; the first is the title)
 export function tooltip(s) {
   const t = [`${catOf(s.k)?.label ?? s.k}: ${nice(s.id)} (${s.x}, ${s.y})`];
+  if (s.shop) t[0] += " · FOR SALE (holy mountain wand shop)";
   if (s.wand) t.push(wandLine(s.wand), spellsLine(s.wand));
   if (s.materials) t.push(`contains ${s.materials.join(", ")}`);
   if (s.contents) {

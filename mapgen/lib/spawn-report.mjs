@@ -65,7 +65,7 @@ export function buildSpawnReport(world, { flags = allUnlockFlags(world.dataDir) 
       case "wand": {
         if (!WAND_RE.test(e.path)) break;
         const d = e.wand ?? host.describeWand(host.loadEntity(e.path, e.x, e.y).id);
-        push("wand", e, d ? { wand: fmtWand(d) } : {});
+        push("wand", e, { ...(d ? { wand: fmtWand(d) } : {}), ...(e.source === "temple" ? { shop: true } : {}) });
         break;
       }
       case "perk": if (e.path.startsWith("perk:")) push("perk", e, { id: e.path.slice(5) }); break;

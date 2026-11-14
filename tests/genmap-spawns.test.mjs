@@ -61,6 +61,9 @@ describe("tooltip", () => {
 });
 
 describe("teleporters + shops", () => {
+  test("a temple wand is marked for sale", () => {
+    expect(tooltip({ k: "wand", x: 0, y: 0, id: "wand_level_02", shop: true, wand: { shuffle: false, perCast: 1, delay: 6, recharge: 6, mana: 1, charge: 1, capacity: 1, spells: [], alwaysCast: [] } })[0]).toContain("FOR SALE");
+  });
   test("teleporters are always drawn, not listed in the panel; there is no shops category", () => {
     expect(panelCats().some((c) => c.k === "teleporter")).toBe(false);
     expect(defaultEnabled().has("teleporter")).toBe(true);

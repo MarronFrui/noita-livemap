@@ -45,6 +45,15 @@ describe.skipIf(!hasNoitaData)("spawn report (data)", () => {
     expect(rep.flags).toBe(allUnlockFlags(dataDir).size);
   });
 
+  test("the sky temples (fixed-image biomes: barren, potion mimics, darkness, boss sky, watchtower) now yield spawns, and the holy-mountain wand shops are marked", async () => {
+    await load();
+    const raw = rep.spawns; // report is notable-only: use the world's scene log for the biomes themselves
+    const fileOf = new Map(world.areas.map((x) => [x.key, x.def.filename.split("/").pop()]));
+    const files = new Set((world.wangSceneLog ?? []).filter((a) => (a.entities?.length ?? 0) > 0).map((a) => fileOf.get(a.key)).filter((f) => /^biome_(barren|potion_mimics|darkness|boss_sky|watchtower)/.test(f)));
+    expect(files.size).toBe(5);
+    expect(raw.some((s) => s.k === "wand" && s.shop)).toBe(true);
+  });
+
   test("the unlock set changes the shop / chest spells: a fresh save differs from all unlocks", async () => {
     await load();
     const fresh = buildSpawnReport(world, { flags: new Set() });

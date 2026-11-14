@@ -618,7 +618,10 @@ export async function buildWangScenes(world) {
   const hosts = new Map();
   const log = [];
   for (const a of world.areas) {
-    if (a.def.staticTile || !a.def.luaScript) continue;
+    if (!a.def.luaScript) continue;
+    // static-tile areas (the secret sky temples) are fixed artwork: their trigger px still call the biome Lua, so
+    // their ENTITIES are recorded; their scenes are not blitted (the render lane draws the artwork itself)
+    const spawnOnlyArea = !!a.def.staticTile;
     await new Promise((r) => setImmediate(r));
     const raw = rawAreaMap(world, a);
     if (!raw) continue;
@@ -633,7 +636,7 @@ export async function buildWangScenes(world) {
     // paint into the Holy Mountain below). The biome at a pixel = GetBiomeAt
     // with the C187 edge displacement.
     const gate = (X, Y) => biomeAtPixel(world.config, X + world.config.originX * CHUNK, Y + 14 * CHUNK) === a.def;
-    for (const sc of r.scenes) {
+    for (const sc of spawnOnlyArea ? [] : r.scenes) {
       if (sc.mat) blitScene(scenes, world.dataDir, a.def, sc.mat, sc.vis || null, sc.x, sc.y, a.def.name, world.seed, gate);
       if (sc.bg) blitBackdrop(scenes, world.dataDir, sc.bg, sc.x, sc.y, gate);
     }
