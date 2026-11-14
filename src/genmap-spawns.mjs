@@ -6,16 +6,17 @@
 export const SPAWN_CATS = [
   { k: "orb", label: "orbs", color: "#ffd84a", glyph: "●", on: true },
   { k: "boss", label: "bosses", color: "#ff4d4d", glyph: "☠", on: true },
-  { k: "teleporter", label: "teleporters", color: "#4de1ff", glyph: "◈", on: true },
+  { k: "teleporter", label: "teleporters", color: "#4de1ff", glyph: "◈", on: true, always: true },
   { k: "wand", label: "wands", color: "#ff9d3d", glyph: "/", on: true },
   { k: "chest", label: "chests", color: "#c8a46a", glyph: "▣", on: true },
   { k: "perk", label: "perks", color: "#7dff7d", glyph: "★", on: true },
   { k: "spell", label: "shop spells", color: "#c07dff", glyph: "✦", on: false },
   { k: "potion", label: "potions / pouches", color: "#6fa8ff", glyph: "⬤", on: false },
   { k: "heart", label: "hearts", color: "#ff7da8", glyph: "♥", on: false },
-  { k: "shop", label: "shops", color: "#ffffff", glyph: "$", on: false },
 ];
 export const catOf = (k) => SPAWN_CATS.find((c) => c.k === k);
+// categories the panel lists (teleporters are always drawn, with a destination anchor)
+export const panelCats = () => SPAWN_CATS.filter((c) => !c.always);
 export const defaultEnabled = () => new Set(SPAWN_CATS.filter((c) => c.on).map((c) => c.k));
 
 const nice = (id) => String(id).replace(/^(boss_|orb_|teleport_)/, "").replace(/_/g, " ");
@@ -35,6 +36,7 @@ export function tooltip(s) {
     t.push(rest.length || gold ? `holds ${[gold ? `${gold} gold nuggets` : null, ...rest.map(what)].filter(Boolean).join(", ")}` : "holds (nothing recorded)");
     for (const c of s.contents) if (c.wand) t.push(`  ${spellsLine(c.wand)}`);
   } else if (s.k === "chest") t.push("contents: this chest has no on-open script");
+  if (s.to) t.push(`leads to (${s.to[0]}, ${s.to[1]})`);
   if (s.drops) {
     t.push(s.drops.length ? `drops ${s.drops.map(what).join(", ")}` : "drops nothing scripted");
     for (const d of s.drops) if (d.wand) t.push(`  ${wandLine(d.wand)}`, `  ${spellsLine(d.wand)}`);

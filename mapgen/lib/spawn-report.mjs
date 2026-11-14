@@ -7,9 +7,11 @@ import { collectSpawns } from "./spawns.mjs";
 import { chestContents } from "./chests.mjs";
 import { allBossDrops } from "./boss-drops.mjs";
 import { worldHost } from "./entity-runtime.mjs";
+import fs from "node:fs";
+import path from "node:path";
 import { loadActions } from "./actions-table.mjs";
 
-export const REPORT_CATEGORIES = ["orb", "teleporter", "boss", "chest", "wand", "perk", "spell", "potion", "heart", "shop"];
+export const REPORT_CATEGORIES = ["orb", "teleporter", "boss", "chest", "wand", "perk", "spell", "potion", "heart"];
 
 const short = (p) => p.split("/").pop().replace(/\.xml$/, "");
 const WAND_RE = /\/items\/wand|\/wands\//;
@@ -18,6 +20,24 @@ const fmtWand = (w) => ({
   mana: Math.round(w.manaMax), charge: Math.round(w.manaChargeSpeed), capacity: w.capacity, spells: w.spells, alwaysCast: w.alwaysCast,
 });
 const summarize = (d) => (d.wand ? { wand: fmtWand(d.wand) } : d.materials ? { materials: d.materials.map((m) => m.material) } : {});
+
+// a teleporter's destination = its TeleportComponent target (x absolute flag, y absolute flag else relative)
+const teleCache = new Map();
+function teleDest(dataDir, e) {
+  const file = e.path;
+  if (!teleCache.has(file)) {
+    let t = null;
+    try {
+      const xml = fs.readFileSync(path.join(dataDir, file.replace(/^data\//, "")), "utf-8");
+      const c = xml.match(/<TeleportComponent\b[^>]*>/)?.[0];
+      const x = c?.match(/target\.x="(-?[\d.]+)"/)?.[1], y = c?.match(/target\.y="(-?[\d.]+)"/)?.[1];
+      if (x !== undefined && y !== undefined) t = { x: +x, y: +y, ax: /target_x_is_absolute_position="1"/.test(c), ay: /target_y_is_absolute_position="1"/.test(c) };
+    } catch { /* no component: no destination */ }
+    teleCache.set(file, t);
+  }
+  const t = teleCache.get(file);
+  return t ? { to: [Math.round(t.ax ? t.x : e.x + t.x), Math.round(t.ay ? t.y : e.y + t.y)] } : {};
+}
 
 // every unlock flag of the spell table (= "all unlocks")
 export const allUnlockFlags = (dataDir) => new Set(loadActions(dataDir).map((a) => a.requiresFlag).filter(Boolean));
@@ -36,9 +56,9 @@ export function buildSpawnReport(world, { flags = allUnlockFlags(world.dataDir) 
   for (const e of all) {
     switch (e.category) {
       case "orb": if (/\/items\/orbs\//.test(e.path)) push("orb", e); break;
-      case "teleporter": push("teleporter", e); break;
+      case "teleporter": push("teleporter", e, teleDest(w.dataDir, e)); break;
       case "boss": {
-        if (/\/boss_|boss_dragon|boss_pit|fish_giga/.test(e.path) && !/music|reference_point|statue|victoryroom|ending|spawn_check|trigger|spawner/.test(e.path)) push("boss", e, { drops: null });
+        if (/\/boss_|boss_dragon|boss_pit|fish_giga/.test(e.path) && !/sampo|music|reference_point|statue|victoryroom|ending|spawn_check|trigger|spawner/.test(e.path)) push("boss", e, { drops: null });
         break;
       }
       case "chest": push("chest", e, { contents: chests.get(e)?.map((c) => ({ id: short(c.path), ...summarize(c) })) ?? null }); break;
@@ -52,7 +72,6 @@ export function buildSpawnReport(world, { flags = allUnlockFlags(world.dataDir) 
       case "spell": if (e.path.startsWith("spell:")) push("spell", e, { id: e.path.slice(6) }); break;
       case "potion": if (e.materials) push("potion", e, { materials: e.materials.map((m) => m.material) }); break;
       case "heart": push("heart", e); break;
-      case "shop": push("shop", e); break;
       default:
     }
   }

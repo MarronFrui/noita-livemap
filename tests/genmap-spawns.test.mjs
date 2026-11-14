@@ -1,6 +1,6 @@
 // The spawn overlay's pure logic (src/genmap-spawns.mjs). METER-CLASS: E1 (laws).
 import { describe, test, expect } from "vitest";
-import { SPAWN_CATS, catOf, defaultEnabled, tooltip, visible, hit, counts } from "../src/genmap-spawns.mjs";
+import { panelCats, SPAWN_CATS, catOf, defaultEnabled, tooltip, visible, hit, counts } from "../src/genmap-spawns.mjs";
 
 const S = [
   { k: "orb", x: 100, y: 100, id: "orb_03" },
@@ -15,7 +15,7 @@ describe("categories", () => {
     for (const c of SPAWN_CATS) { expect(c.color).toMatch(/^#/); expect(c.glyph.length).toBeGreaterThan(0); }
     const on = defaultEnabled();
     for (const k of ["orb", "boss", "teleporter", "wand", "chest", "perk"]) expect(on.has(k)).toBe(true);
-    for (const k of ["heart", "shop", "spell", "potion"]) expect(on.has(k)).toBe(false);
+    for (const k of ["heart", "spell", "potion"]) expect(on.has(k)).toBe(false);
     expect(catOf("zzz")).toBeUndefined();
   });
 });
@@ -57,5 +57,16 @@ describe("tooltip", () => {
   });
   test("a chest without a script says so (not 'holds nothing')", () => {
     expect(tooltip({ k: "chest", x: 0, y: 0, id: "chest_x", contents: null }).join("\n")).toContain("no on-open script");
+  });
+});
+
+describe("teleporters + shops", () => {
+  test("teleporters are always drawn, not listed in the panel; there is no shops category", () => {
+    expect(panelCats().some((c) => c.k === "teleporter")).toBe(false);
+    expect(defaultEnabled().has("teleporter")).toBe(true);
+    expect(SPAWN_CATS.some((c) => c.k === "shop")).toBe(false);
+  });
+  test("a teleporter tooltip names its destination", () => {
+    expect(tooltip({ k: "teleporter", x: 1, y: 2, id: "teleport", to: [-677, 280] }).join("\n")).toContain("leads to (-677, 280)");
   });
 });
