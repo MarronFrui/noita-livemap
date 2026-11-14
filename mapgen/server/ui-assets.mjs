@@ -1,5 +1,5 @@
 // The viewer's game-UI assets: spell icons / frame types parsed from the game's own gun_actions.lua, and
-// a whitelisted PNG route (ui_gfx, items_gfx) so the spawn tooltips can draw wands + spells like the game UI.
+// a whitelisted PNG route (ui_gfx, items_gfx, buildings_gfx) so the spawn tooltips can draw wands + spells like the game UI.
 import fs from "node:fs";
 import path from "node:path";
 
@@ -25,7 +25,7 @@ export function parseSpellMeta(luaText) {
   return out;
 }
 
-const ALLOWED = /^(ui_gfx|items_gfx)\/[\w\/.-]+\.(png|xml)$/;
+const ALLOWED = /^(ui_gfx|items_gfx|buildings_gfx)\/[\w\/.-]+\.(png|xml)$/;
 // asset path (relative to data/) -> { type, body } | null. An .xml sprite resolves to its image (wand sprite files).
 export function readAsset(dataDir, rel) {
   if (!ALLOWED.test(rel) || rel.includes("..")) return null;
