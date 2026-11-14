@@ -46,6 +46,10 @@ const PORT = Number(process.env.GENMAP_PORT ?? 8082);
 const dataDir = findNoitaDataDir();
 const cacheDir = GEN_CACHE_DIR;
 
+// world id: "<seed>" or "<seed>_ng<N>" — the pool / tile-service key (tile-worker.mjs parseWorldId)
+const worldId = (seed, ng) => (ng ? `${seed}_ng${ng}` : `${seed}`);
+const ngParam = (url) => Math.min(99, Math.max(0, Math.trunc(Number(url.searchParams.get("ng") ?? 0)) || 0));
+
 const worlds = new Map(); // seed -> { world, progress, ready }
 // A world is ~0.6 GB RSS at ready (lazy chunk store, chunk-store.mjs) and
 // bounded by the chunk cache (MAPGEN_CHUNK_CACHE) after browsing. Keep only
@@ -179,6 +183,8 @@ const server = http.createServer(async (req, res) => {
     let m;
     if ((m = url.pathname.match(/^\/gen\/tile\/(-?\d+)\/(\d+)\/(\d+)\/(\d+)\.png$/))) {
       const seed = Number(m[1]) >>> 0;
+      const ng = ngParam(url);
+      const wid = worldId(seed, ng);
       const z = Number(m[2]), x = Number(m[3]), y = Number(m[4]);
       const scale = 2 ** z;
       const gw = Math.ceil(WORLD_CHUNKS_W / scale), gh = Math.ceil(WORLD_CHUNKS_H / scale);
@@ -188,18 +194,20 @@ const server = http.createServer(async (req, res) => {
       }
       const cParam = url.searchParams.get("c");
       const captureOn = cParam != null ? cParam !== "0" : CAPTURE_DEFAULT;
-      prewarm(seed);
-      const png = await tiles.png(seed, z, x, y, captureOn);
+      prewarm(wid);
+      const png = await tiles.png(wid, z, x, y, ng ? false : captureOn);
       res.writeHead(200, { "Content-Type": "image/png", "Cache-Control": "public, max-age=31536000, immutable" });
       res.end(png);
       return;
     }
     if ((m = url.pathname.match(/^\/gen\/status\/(-?\d+)$/))) {
       const seed = Number(m[1]) >>> 0;
-      prewarm(seed); // the viewer polls status first: start the seed's workers now
-      const st = pool.progress(seed);
+      const ng = ngParam(url);
+      const wid = worldId(seed, ng);
+      prewarm(wid); // the viewer polls status first: start the seed's workers now
+      const st = pool.progress(wid);
       res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-cache" });
-      res.end(JSON.stringify({ ready: st.ready, done: st.done, total: st.total, errors: [], epoch: epochNow(), capture: CAPTURE_DEFAULT && seed === CAPTURE_SEED, pool: pool.stats, tiles: tiles.stats }));
+      res.end(JSON.stringify({ ready: st.ready, done: st.done, total: st.total, errors: [], epoch: epochNow(), capture: !ng && CAPTURE_DEFAULT && seed === CAPTURE_SEED, pool: pool.stats, tiles: tiles.stats }));
       return;
     }
     if ((m = url.pathname.match(/^\/gen\/clear(?:\/(-?\d+))?$/))) {
@@ -212,9 +220,11 @@ const server = http.createServer(async (req, res) => {
       if (seed === null) spawnReports.clear(); else for (const k of [...spawnReports.keys()]) if (k.startsWith(`${seed}|`)) spawnReports.delete(k);
       if (seed === null) worlds.clear();
       else worlds.delete(seed);
-      tiles.clear(seed);
-      pool.dropSeed(seed);
-      if (seed === null) prewarmed.clear(); else prewarmed.delete(`${seed}`);
+      for (const wid of seed === null ? [null] : [`${seed}`, ...[...prewarmed].filter((k) => k.startsWith(`${seed}_ng`))]) {
+        tiles.clear(wid);
+        pool.dropSeed(wid);
+        if (wid === null) prewarmed.clear(); else prewarmed.delete(wid);
+      }
       clears++;
       console.log(
         `[genmap] cache cleared (seed ${seed ?? "ALL"}, epoch ${epochNow()}, ${removed.length} seed dir(s) removed)${wasGenerating ? " — was mid-generation" : ""}`

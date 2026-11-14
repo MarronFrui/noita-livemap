@@ -17,13 +17,21 @@ import { worldColorComposedAt } from "./capture-layer.mjs";
 const { dataDir, cacheDir, maxWorlds = 1 } = workerData;
 const worlds = new Map(); // seed -> world (insertion-order LRU)
 
+// A world id is "<seed>" or "<seed>_ng<N>" (NEW GAME+ count N): the pool/tile service key.
+export const parseWorldId = (wid) => {
+  const m = /^(-?\d+)(?:_ng(\d+))?$/.exec(String(wid));
+  return { seed: Number(m[1]) >>> 0, ng: m[2] ? Number(m[2]) : 0 };
+};
+
 function worldFor(seed) {
   let w = worlds.get(seed);
   if (w) { worlds.delete(seed); worlds.set(seed, w); return w; }
+  const id = parseWorldId(seed);
   while (worlds.size >= maxWorlds) worlds.delete(worlds.keys().next().value);
   let done = 0;
-  w = ensureWorld(seed, dataDir, {
+  w = ensureWorld(id.seed, dataDir, {
     cacheDir,
+    ng: id.ng,
     onProgress: () => {
       done++;
       if (done % 10 === 0) parentPort.postMessage({ type: "progress", seed, done, total: w?.areas?.length ?? 0 });
@@ -44,7 +52,7 @@ parentPort.on("message", async (msg) => {
   try {
     const world = worldFor(seed);
     await world.ready;
-    const rgba = renderTileRGBA((wx, wy) => worldColorComposedAt(world, seed, captureOn, wx, wy), z, x, y);
+    const rgba = renderTileRGBA((wx, wy) => worldColorComposedAt(world, parseWorldId(seed).ng ? -1 : parseWorldId(seed).seed, captureOn, wx, wy), z, x, y);
     parentPort.postMessage({ type: "tile", id, rgba: rgba.buffer }, [rgba.buffer]);
   } catch (e) {
     parentPort.postMessage({ type: "error", id, message: String(e?.stack ?? e) });
