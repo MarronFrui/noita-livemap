@@ -403,15 +403,15 @@
             const sy = (sp.y + W2C.y - cam.y) * scale + cv.height / 2;
             if (sx < -10 || sy < -10 || sx > cv.width + 10 || sy > cv.height + 10) continue;
             const cat = SPAWN_CATS.find((c) => c.k === sp.k);
-            ctx.fillStyle = "rgba(0,0,0,.65)";
-            ctx.beginPath(); ctx.arc(sx, sy, 8, 0, Math.PI * 2); ctx.fill();
             const ip = spawnIconPath(sp), pi = ip ? iconImg(ip) : null;
-            if (pi?.complete && pi.naturalWidth) {
+            const loaded = pi?.complete && pi.naturalWidth;
+            if (!(loaded && sp.k === "teleporter")) { ctx.fillStyle = "rgba(0,0,0,.65)"; ctx.beginPath(); ctx.arc(sx, sy, 8, 0, Math.PI * 2); ctx.fill(); }
+            if (loaded) {
               ctx.imageSmoothingEnabled = false;
               if (sp.k === "orb") ctx.drawImage(pi, 0, 0, 40, 50, sx - 10, sy - 12, 20, 25); // sprite sheet: 7 frames of 40x50, draw frame 0
-              else if (sp.k === "teleporter") { // the portal sprite is a dark blob: put a cyan glow behind it so it reads on dark rock
-                ctx.fillStyle = "rgba(77,225,255,.45)"; ctx.beginPath(); ctx.arc(sx, sy, 12, 0, Math.PI * 2); ctx.fill();
-                ctx.drawImage(pi, sx - 14, sy - 14, 28, 28);
+              else if (sp.k === "teleporter") { // as in game: the 96x96 portal sprite at its true world size, centred, no backdrop
+                const d = Math.max(24, 96 * scale);
+                ctx.drawImage(pi, sx - d / 2, sy - d / 2, d, d);
               } else ctx.drawImage(pi, sx - 7, sy - 7, 14, 14);
               continue;
             }
