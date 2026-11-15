@@ -1,8 +1,9 @@
+import { readBufferCached } from "./data-cache.mjs";
 import fs from "node:fs";
 import { PNG } from "pngjs";
 
 export function readPng(filePath) {
-  return PNG.sync.read(fs.readFileSync(filePath));
+  return PNG.sync.read(readBufferCached(filePath));
 }
 
 export function writePng(filePath, width, height, rgba) {

@@ -33,6 +33,7 @@
 // world.areas order) stands in for the game's chunk-streaming order; it only
 // matters for is_unique scene tables (a unique scene is spent on first load).
 
+import { readTextCached } from "./data-cache.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import fengari from "fengari";
@@ -266,7 +267,7 @@ export class WangLuaHost {
   runFile(rel) {
     let src;
     try {
-      src = fs.readFileSync(path.join(this.dataDir, rel.replace(/^data\//, "")), "utf-8");
+      src = readTextCached(path.join(this.dataDir, rel.replace(/^data\//, "")));
     } catch {
       this.errors.push(`missing ${rel}`);
       return false;

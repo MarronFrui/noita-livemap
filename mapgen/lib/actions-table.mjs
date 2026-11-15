@@ -3,6 +3,7 @@
 // law: the pick accumulates probabilities down the list). Read from the game's
 // own file, per entry: id, type (ACTION_TYPE_*), spawn_level / spawn_probability
 // (parallel comma lists -> a probability per level 0..10), spawn_requires_flag.
+import { readTextCached } from "./data-cache.mjs";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -44,7 +45,7 @@ export function parseActions(luaText) {
 }
 
 export function loadActions(dataDir) {
-  return parseActions(fs.readFileSync(path.join(dataDir, "scripts/gun/gun_actions.lua"), "utf-8"));
+  return parseActions(readTextCached(path.join(dataDir, "scripts/gun/gun_actions.lua")));
 }
 
 // The player's persistent flags: save00/persistent/flags/<name> (one empty file

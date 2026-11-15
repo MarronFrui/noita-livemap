@@ -15,6 +15,7 @@
 //   - GetRandomActionWithType -> 0xca8730 -> picker 0xca5f70 (+ its fallback)
 //   - CreateItemActionEntity (a card entity: trivial)
 //   - int arguments = lua_tointeger of lua51.dll (LuaJIT 2.0.4) = round-half-even
+import { readTextCached } from "./data-cache.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import fengari from "fengari";
@@ -70,7 +71,7 @@ export function loadEntityFile(dataDir, rel, depth = 0) {
   if (depth > 8) return out;
   let root;
   try {
-    root = parseXml(fs.readFileSync(path.join(dataDir, rel.replace(/^data\//, "")), "utf-8"));
+    root = parseXml(readTextCached(path.join(dataDir, rel.replace(/^data\//, ""))));
   } catch {
     return out;
   }
@@ -200,7 +201,7 @@ export class EntityHost extends WangLuaHost {
     if (this.envKey == null) return super.runFile(rel);
     let src;
     try {
-      src = fs.readFileSync(path.join(this.dataDir, rel.replace(/^data\//, "")), "utf-8");
+      src = readTextCached(path.join(this.dataDir, rel.replace(/^data\//, "")));
     } catch {
       this.errors.push(`missing ${rel}`);
       return false;
