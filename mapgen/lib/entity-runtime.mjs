@@ -140,7 +140,12 @@ end
 // ------------------------------------------------------------------ runtime --
 // An EntityHost for a built world: spell picks use the BARE world seed, the Lua stream seed + NG+ count (C200/C202).
 // world.seed = the EFFECTIVE seed (seed + ng) used by the fill and the wang Lua; baseSeed / ng are kept beside it.
-export const worldHost = (world, extra = {}) => new EntityHost(world.dataDir, world.baseSeed ?? world.seed, { ng: world.ng ?? 0, ...extra });
+export const worldHost = (world, extra = {}) => {
+  const h = new EntityHost(world.dataDir, world.baseSeed ?? world.seed, { ng: world.ng ?? 0, ...extra });
+  h.pwDx = world.pwDx ?? 0; // parallel world: the spawn calls run at x + pw·W (wang-scenes.mjs)
+  h.pwW = world.pwW ?? h.pwW;
+  return h;
+};
 
 export class EntityHost extends WangLuaHost {
   // opts: { flags: Set<string> (persistent flags), ng: NG+ count, globals: {k: v} }

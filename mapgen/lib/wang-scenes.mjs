@@ -142,6 +142,13 @@ export class WangLuaHost {
     this.seen = new Set();
     this.table = new Map(engineTable);
     this.errors = [];
+    // PARALLEL WORLDS: the generator works in the main world's frame; a parallel world's spawn functions see the
+    // same cell at x + pw·W (the engine's world x, W = the map width in px; NG+ loses 8 px per world, Telescope
+    // getWorldSize). call() shifts the position handed to Lua (so SetRandomSeed / ProceduralRandom / EntityLoad
+    // all see the true world x); recorded entities keep that true x, recorded scenes / backdrops are shifted
+    // BACK so the render lanes stay in the generator frame. pwW also feeds GetParallelWorldPosition.
+    this.pwDx = 0;
+    this.pwW = 70 * 512;
     // how Random(a, b) turns a Lua number into an int: lua_tointeger (A26)
     this.roundArg = roundHalfEven;
     const L = (this.L = lauxlib.luaL_newstate());
@@ -203,7 +210,8 @@ export class WangLuaHost {
     reg("ProceduralRandom", proc(false));
     reg("ProceduralRandomf", proc(false));
     reg("ProceduralRandomi", proc(true));
-    reg("GetParallelWorldPosition", () => [0, 0]); // the main world
+    // the world index of x (0 = main, ±1 = east / west): the main world spans [-W/2, W/2)
+    reg("GetParallelWorldPosition", (Ls) => [Math.floor((argNum(Ls, 1) + this.pwW / 2) / this.pwW), 0]);
     // RaytracePlatforms (0x8227d0 → 0x7edc90 → the tracer 0x66bfb0, C194):
     // the byte-exact walk; the cell predicate ("a cell a character can stand
     // on") = this.blocksAt(x, y) when a terrain probe is attached, else
@@ -215,7 +223,7 @@ export class WangLuaHost {
     reg("SessionNumbersGetValue", () => "0");
     reg("LoadPixelScene", (Ls) => {
       const mat = argStr(Ls, 1), vis = argStr(Ls, 2);
-      const x = argNum(Ls, 3), y = argNum(Ls, 4);
+      const x = argNum(Ls, 3) - this.pwDx, y = argNum(Ls, 4);
       const bg = argStr(Ls, 5);
       const dupOk = lua.lua_toboolean(Ls, 10);
       const k = `${mat}|${vis}|${x}|${y}`;
@@ -239,7 +247,7 @@ export class WangLuaHost {
     // the per-chunk init's background pieces (template-render's lane)
     this.backdrops = [];
     reg("LoadBackgroundSprite", (Ls) => {
-      this.backdrops.push({ fn: this.current, bg: argStr(Ls, 1), x: argNum(Ls, 2), y: argNum(Ls, 3) });
+      this.backdrops.push({ fn: this.current, bg: argStr(Ls, 1), x: argNum(Ls, 2) - this.pwDx, y: argNum(Ls, 3) });
       return undefined;
     });
     this.reg = reg; // extension point: the entity runtime registers its engine API here
@@ -275,7 +283,7 @@ export class WangLuaHost {
       return false;
     }
     this.current = name;
-    pushJs(L, x);
+    pushJs(L, x + this.pwDx);
     pushJs(L, y);
     for (const v of extra) pushJs(L, v);
     if (lua.lua_pcall(L, 2 + extra.length, 0, 0) !== lua.LUA_OK) {

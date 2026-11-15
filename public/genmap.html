@@ -38,6 +38,8 @@
       <h3>WORLD</h3>
       <label class="f">seed <input id="seed" /></label>
       <label class="f">NG+ count <input id="ngn" type="number" min="0" max="28" value="0" title="New Game+ count (0 = the base world). The NG+ world (biome map, terrain, spawns) is generated for it." /></label>
+      <label class="f">world <select id="pw" title="Parallel world: the same terrain 35,840 px to the west / east (NG+: 32,760), but its wands, chests, drops and scene variants are seeded on the shifted position, so they differ. One world is shown at a time."><option value="-1">West (parallel −1)</option><option value="0" selected>Main</option><option value="1">East (parallel +1)</option></select></label>
+      <label class="f" title="Live mode: when the player walks out of the map to the right / left, switch to the east / west parallel world (and back)"><input id="pwauto" type="checkbox" checked style="width:auto" /> follow the player's world</label>
       <label class="f">game mode <select id="mode" title="Game mode"><option value="normal">Normal</option><option value="nightmare" disabled>Nightmare (not generated yet)</option></select></label>
       <label class="f">unlocks <select id="unlocks" title="which spells count as unlocked: all (default) · save = this machine's persistent flags · none = a fresh save"><option value="all">all unlocks</option><option value="save">my save</option><option value="none">fresh save</option></select></label>
       <div class="btns"><button id="load" class="primary">Generate world</button></div>
@@ -127,6 +129,7 @@
       const seedInput = document.getElementById("seed");
       seedInput.value = params.get("seed") ?? "78633191";
       document.getElementById("ngn").value = params.get("ng") ?? "0";
+      { const pwSel0 = document.getElementById("pw"), v = String(parseInt(params.get("pw") ?? "0", 10) || 0); if (![...pwSel0.options].some((o) => o.value === v)) pwSel0.add(new Option(`parallel ${v}`, v)); pwSel0.value = v; }
 
       let seed = null, z = 1, cam = { x: 35 * 512, y: 62 * 512 };
       if (params.has("cx") && params.has("cy")) cam = { x: +params.get("cx") + 17920, y: +params.get("cy") + 31744 }; // ?cx=&cy= : start the camera at a world position // start at spawn (world 0,0)
@@ -187,7 +190,7 @@
 
       function centerOnPlayer() {
         if (!marker) return false;
-        cam = { x: marker.wx + W2C.x, y: marker.wy + W2C.y };
+        cam = { x: markerX() + W2C.x, y: marker.wy + W2C.y };
         draw();
         return true;
       }
@@ -204,7 +207,8 @@
         if (marker) {
           const mapNote = marker.seed === seed ? "" : ` (map: ${seed})`;
           const pos = document.createElement("div");
-          pos.textContent = `seed ${marker.seed}${mapNote} · ${marker.biome ?? "?"} · ${Math.round(marker.wx)}, ${Math.round(marker.wy)}`;
+          const inPw = pwOf(marker.wx);
+          pos.textContent = `seed ${marker.seed}${mapNote} · ${marker.biome ?? "?"} · ${Math.round(marker.wx)}, ${Math.round(marker.wy)}${inPw ? ` · ${pwName(inPw)}` : ""}`;
           if (link.model.state !== "live") pos.style.opacity = "0.55"; // last known, not current
           tlInfo.appendChild(pos);
         }
@@ -230,11 +234,13 @@
       function onTelemetry(t) {
         if (t.seed == null) return; // no numeric seed — nothing to place on a map
         marker = { wx: t.x, wy: t.y, seed: t.seed, biome: t.biome };
+        // the player walked out of the map to the right / left: show that parallel world (and back again)
+        if (pwAuto.checked && marker.seed === seed && pwOf(marker.wx) !== pwValue()) { setPw(pwOf(marker.wx)); setNotice(`the player is in the ${pwName(pwOf(marker.wx))}`); }
         if (marker.seed !== seed) {
           loadSeed(marker.seed);
           if (!followMarker) centerOnPlayer(); // jumped to the live run — start at the player
         }
-        if (followMarker) cam = { x: marker.wx + W2C.x, y: marker.wy + W2C.y };
+        if (followMarker) cam = { x: markerX() + W2C.x, y: marker.wy + W2C.y };
         draw();
       }
 
@@ -270,7 +276,7 @@
         if (showZones) loadZones();
         if (showSpawns) loadSpawns();
         seedInput.value = String(seed);
-        history.replaceState(null, "", `?seed=${seed}${ngValue() ? `&ng=${ngValue()}` : ""}${STATIC_DEMO ? "&static=1" : ""}`);
+        history.replaceState(null, "", `?seed=${seed}${urlWorld()}${STATIC_DEMO ? "&static=1" : ""}`);
         if (!STATIC_DEMO) poller.follow(seed); // supersedes the previous seed's poll loop
         updateTelemetryBox();
         draw();
@@ -290,6 +296,19 @@
       const spawnPanel = document.getElementById("spawnpanel");
       const tip = document.getElementById("tip");
       const ngValue = () => Math.max(0, Math.min(28, parseInt(ngInput.value, 10) || 0));
+      // PARALLEL WORLDS: world x of the displayed world = canvas frame x + pw·W (W = the map width in px; NG+: 8 px less)
+      const pwSel = document.getElementById("pw"), pwAuto = document.getElementById("pwauto");
+      const pwValue = () => parseInt(pwSel.value, 10) || 0;
+      const worldW = () => (ngValue() > 0 ? 64 * 512 - 8 : 70 * 512);
+      const pwOf = (wx) => Math.floor((wx + worldW() / 2) / worldW());
+      const markerX = () => marker.wx - pwValue() * worldW(); // the player's x in the displayed world's frame
+      const pwName = (p) => (p === 0 ? "main world" : p > 0 ? `east parallel world +${p}` : `west parallel world ${p}`);
+      const urlWorld = () => `${urlWorld()}${pwValue() ? `&pw=${pwValue()}` : ""}`;
+      function setPw(p) {
+        if (![...pwSel.options].some((o) => o.value === String(p))) pwSel.add(new Option(`parallel ${p > 0 ? "+" : ""}${p}`, String(p)));
+        pwSel.value = String(p);
+        worldChanged();
+      }
       function renderSpawnPanel() {
         const c = spawnData ? counts(spawnData.spawns) : {};
         spawnPanel.innerHTML = panelCats().map((k) =>
@@ -305,8 +324,8 @@
         spawnData = null;
         renderSpawnPanel();
         setNotice("loading spawns (the first load of a seed takes ~20 s)…");
-        fetch(`/gen/spawns/${forSeed}?unlocks=${unlocksSel.value}&ng=${ngValue()}`).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
-          .then((d) => { if (asked === spawnAsk && forSeed === seed) { spawnData = d; setNotice(d.ng ? `NG+${d.ng}: ${d.count} spawns — NG+ world` : `${d.count} spawns loaded`); renderSpawnPanel(); draw(); } })
+        fetch(`/gen/spawns/${forSeed}?unlocks=${unlocksSel.value}&ng=${ngValue()}&pw=${pwValue()}`).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+          .then((d) => { if (asked === spawnAsk && forSeed === seed) { spawnData = d; setNotice(`${d.ng ? `NG+${d.ng} · ` : ""}${d.pw ? `${pwName(d.pw)} · ` : ""}${d.count} spawns loaded`); renderSpawnPanel(); draw(); } })
           .catch((e) => { if (asked === spawnAsk) setNotice(`spawn overlay failed: ${e.message}`); });
       }
       spawnsBtn.onclick = () => {
@@ -318,24 +337,28 @@
         draw();
       };
       unlocksSel.onchange = () => { if (showSpawns) loadSpawns(); };
-      ngInput.onchange = () => {
+      function worldChanged() {
         if (seed == null) return;
         tiles.clear(); gen = null; zones = null;
-        history.replaceState(null, "", `?seed=${seed}${ngValue() ? `&ng=${ngValue()}` : ""}${STATIC_DEMO ? "&static=1" : ""}`);
+        history.replaceState(null, "", `?seed=${seed}${urlWorld()}${STATIC_DEMO ? "&static=1" : ""}`);
         if (showZones) loadZones();
         if (showSpawns) loadSpawns();
         if (!STATIC_DEMO) poller.follow(seed);
+        updateTelemetryBox();
+        if (followMarker && marker && marker.seed === seed) centerOnPlayer();
         draw();
-      };
+      }
+      ngInput.onchange = worldChanged;
+      pwSel.onchange = worldChanged;
 
       function resize() { cv.width = innerWidth; cv.height = innerHeight; ctx.imageSmoothingEnabled = false; draw(); }
       addEventListener("resize", resize);
 
       function tileUrl(tx, ty, tz) {
         if (STATIC_DEMO) return `static-tiles/${staticSeed}/${tz}/${tx}_${ty}.png?v=${staticRev ?? "0"}`;
-        return `/gen/tile/${seed}/${tz}/${tx}/${ty}.png?e=${epoch}&c=${captureOn ? 1 : 0}&ng=${ngValue()}`;
+        return `/gen/tile/${seed}/${tz}/${tx}/${ty}.png?e=${epoch}&c=${captureOn ? 1 : 0}&ng=${ngValue()}&pw=${pwValue()}`;
       }
-      const fetchTile = (tx, ty, tz) => tiles.request(`${seed}/${ngValue()}/${tz}/${tx}/${ty}`, tileUrl(tx, ty, tz));
+      const fetchTile = (tx, ty, tz) => tiles.request(`${seed}/${ngValue()}/${pwValue()}/${tz}/${tx}/${ty}`, tileUrl(tx, ty, tz));
 
       const iconImgs = new Map();
       function iconImg(rel) { // in-game spawn icon (perks, orbs); the glyph shows until it loads (or if it is missing)
@@ -362,7 +385,7 @@
           let pending = 0, failed = 0;
           for (let ty = Math.max(0, t0y); ty <= Math.min(gh - 1, t1y); ty++) {
             for (let tx = Math.max(0, t0x); tx <= Math.min(gw - 1, t1x); tx++) {
-              const t = fetch ? fetchTile(tx, ty, L) : tiles.peek(`${seed}/${ngValue()}/${L}/${tx}/${ty}`);
+              const t = fetch ? fetchTile(tx, ty, L) : tiles.peek(`${seed}/${ngValue()}/${pwValue()}/${L}/${tx}/${ty}`);
               if (!t || t.state !== "ok") { if (t?.state === "error") failed++; else pending++; continue; }
               const sx = (tx * span - cam.x) * scale + cv.width / 2;
               const sy = (ty * span - cam.y) * scale + cv.height / 2;
@@ -427,7 +450,7 @@
           ctx.fillStyle = "#4de1ff"; ctx.fillText("⇥", dx, dy + 1);
         }
         if (marker && marker.seed === seed) {
-          const mx = (marker.wx + W2C.x - cam.x) * scale + cv.width / 2;
+          const mx = (markerX() + W2C.x - cam.x) * scale + cv.width / 2;
           const my = (marker.wy + W2C.y - cam.y) * scale + cv.height / 2;
           if (mx > -20 && my > -20 && mx < cv.width + 20 && my < cv.height + 20) {
             const r = Math.max(6, 10 * scale);
@@ -447,7 +470,7 @@
 
       // one status loop per page (genmap-viewer.mjs createStatusPoller)
       const poller = createStatusPoller({
-        fetchStatus: (sd) => fetch(`/gen/status/${sd}?ng=${ngValue()}`).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }),
+        fetchStatus: (sd) => fetch(`/gen/status/${sd}?ng=${ngValue()}&pw=${pwValue()}`).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }),
         onStatus: (sd, s) => {
           if (sd !== seed) return;
           unreachable = null;
@@ -585,7 +608,7 @@
           staticRev = m.rev;
           staticSeed = m.seed;
           staticBakedAt = m.bakedAt;
-          for (const id of ["live", "zones", "spawns", "capture", "regen", "center", "ngn", "mode", "unlocks"]) {
+          for (const id of ["live", "zones", "spawns", "capture", "regen", "center", "ngn", "pw", "pwauto", "mode", "unlocks"]) {
             document.getElementById(id)?.closest("label.f")?.style.setProperty("display", "none");
             const el = document.getElementById(id);
             if (el) el.style.display = "none";

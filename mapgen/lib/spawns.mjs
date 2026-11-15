@@ -57,12 +57,15 @@ export function collectSpawns(world) {
   for (const a of world.wangSceneLog ?? []) for (const e of a.entities ?? []) push(e, "wang");
   for (const e of world.imageSpawnEntities ?? []) push(e, "scene");
   // the holy-mountain family is owned by the temple lane (shared perk deal); the init lane skips it
-  for (const e of world.initEntities ?? initLaneEntities(world.dataDir, world.seed)) if (!TEMPLE_FILES.test(e.file ?? "")) push(e, "init");
+  for (const e of world.initEntities ?? initLaneEntities(world.dataDir, world.seed, world.pwDx ?? 0)) if (!TEMPLE_FILES.test(e.file ?? "")) push(e, "init");
   if (world.config) {
     world.templeSpawns ??= buildTempleSpawns(world, { flags: world.flags });
     for (const e of world.templeSpawns.entities) push(e, "temple");
   }
   for (const sc of loadPixelSceneTable(world.dataDir, world.pixelTable)) {
+    // the table's literal positions are TRUE world x (it lists the parallel copies itself): a parallel world
+    // keeps only the entries inside its own span (the main world keeps the whole table, as before)
+    if (world.pw && Math.floor((sc.x + world.pwW / 2) / world.pwW) !== world.pw) continue;
     if (sc.entityOnly && sc.entity) push({ path: sc.entity, x: sc.x, y: sc.y, fn: null }, "static");
   }
   // what each potion / pouch holds (the unlock set does not matter here: no spell is picked)

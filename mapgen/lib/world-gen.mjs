@@ -685,7 +685,10 @@ function buildImageSpawns(world) {
   };
   const images = [
     ...SPLICE_PNGS.filter((s) => splicedNames(world).has(s.file.replace(/\.png$/, ""))).map((s) => ({ file: "data/biome_impl/spliced/" + s.file, x: s.x, y: s.y })),
-    ...loadPixelSceneTable(world.dataDir, world.pixelTable).filter((e) => e.material && !e.entityOnly).map((e) => ({ file: e.material, x: e.x, y: e.y })),
+    // the placed scenes sit at literal TRUE world x: a parallel world keeps its own span's entries (generator-frame x)
+    ...loadPixelSceneTable(world.dataDir, world.pixelTable)
+      .filter((e) => e.material && !e.entityOnly && (!world.pw || Math.floor((e.x + world.pwW / 2) / world.pwW) === world.pw))
+      .map((e) => ({ file: e.material, x: e.x - world.pwDx, y: e.y })),
   ];
   const readImage = (rel) => { try { return readPng(path.join(world.dataDir, rel.replace(/^data\//, ""))); } catch { return null; } };
   let calls = [];
@@ -831,7 +834,10 @@ function workColorAt(world, tx, ty, gx, gy, wx, wy) {
 // run on the EFFECTIVE seed seed + ng (ProceduralTerrain::Init 0x905fb0: the area / generator constructors
 // get GetSeed() + NEW_GAME_PLUS_COUNT, C204), the spell picks keep the bare seed. `spawnOnly` skips the
 // render lanes (templates, noise terrain): the spawn lanes are all that is built (NG+ has no render port).
-export function ensureWorld(baseSeed, dataDir, { cacheDir = null, onProgress = () => {}, flags = null, ng = 0, spawnOnly = false } = {}) {
+// `pw` = the PARALLEL WORLD index (0 = main, +1 east, -1 west): the same terrain at world x + pw·W, but every spawn
+// function / init Lua runs at the shifted position, so the position-seeded picks (wands, chests, scene variants,
+// drops) differ from the main world's. The map, the fill and the tiles stay in the main world's frame.
+export function ensureWorld(baseSeed, dataDir, { cacheDir = null, onProgress = () => {}, flags = null, ng = 0, spawnOnly = false, pw = 0 } = {}) {
   const seed = baseSeed + ng; // the effective seed of every fill / Lua lane below
   let map;
   if (ng > 0) {
@@ -844,13 +850,16 @@ export function ensureWorld(baseSeed, dataDir, { cacheDir = null, onProgress = (
   world.dataDir = dataDir; // the noise band's material colours resolve from here
   world.flags = flags ?? new Set(); // the player's persistent flags (spell unlocks); empty = a fresh save
   world.seed = seed; world.baseSeed = baseSeed; world.ng = ng; world.spawnOnly = spawnOnly;
+  world.pw = pw;
+  world.pwW = map ? map.width * 512 - 8 : 70 * 512; // NG+ (64-wide map): the engine's world is 8 px narrower (Telescope getWorldSize)
+  world.pwDx = pw * world.pwW;
   world.cacheDir = cacheDir; // the Work lane's raw-bin cache
   world.cacheKey = ng ? `${seed}_ng${ng}_${baseSeed}` : String(seed);
   world.pixelTable = ng ? "_pixel_scenes_newgame_plus" : "_pixel_scenes";
   world.maps = new Map();
-  if (!spawnOnly) world.templates = renderTemplateWorld(dataDir, world.config, seed); // template biomes (sync, cached art)
+  if (!spawnOnly) world.templates = renderTemplateWorld(dataDir, world.config, seed, { pwDx: world.pwDx, pwW: world.pwW, pixelTable: world.pixelTable }); // template biomes (sync, cached art)
   world.imageSpawns = buildImageSpawns(world); // spawn triggers inside the spliced/fixed scene images (the tree's pillars)
-  if (spawnOnly) world.initEntities = runInitLane(dataDir, world.config, seed);
+  if (spawnOnly) world.initEntities = runInitLane(dataDir, world.config, seed, world.pwDx, world.pwW);
   else attachNoiseTerrain(world, dataDir, seed); // noise terrain; the seed reaches the caves-field lane
   world.ready = Promise.all(
     world.areas.map(

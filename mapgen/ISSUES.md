@@ -76,10 +76,7 @@ reconstruction · priority HIGH/MED/LOW, user-weighted.
   noise-filled wang; will converge as I1 lands.
 - [x] **I15. Missing elements inventory** — DONE 2026-09-17: `experiments/2026-09-17-element-inventory.mjs` → `out/inventory.md` classifies 146 biomes (RENDERED=27 / AIR-HOLE=6 / PARTIAL=752); map-affecting gap list = custom lua fns + unported pixel-scene loaders.
 ### 5. Parallel worlds (east/west)
-- [ ] **I16. Parallel worlds displayed but not a priority** (LOW/PARKED):
-  viewer shows east/west segments from the hosted ref; our generator only
-  builds the main (middle) world. Main world first; PW = clone with
-  minor spawn variations later.
+- [~] **I16. Parallel worlds — one world at a time (viewer `world` selector + live auto-switch).** LANDED: `ensureWorld({ pw })` = the same map / fill, every spawn function and init Lua run at x + pw·W (W = 70·512; NG+ 64·512 − 8, Telescope getWorldSize) so the position-seeded picks (wands, chests, drops, scene variants, `parallel_check` alchemists / tentacles) differ as in-game; recorded entities keep the true x, scenes are shifted back so the render lanes stay in the generator frame (`WangLuaHost.pwDx`); `GetParallelWorldPosition` is real; the fixed `_pixel_scenes` entries (and entity-only ones) apply only inside their own world's span (the table lists the parallel copies itself); tiles / status / spawns take `?pw=`; the viewer follows the player out of the map (telemetry x → pw). **Open (unmeasured vs the game):** terrain fill is assumed identical across worlds; the perk deal restarts per world; the hand-ported temple arms seed on the true x; the capture layer is off for pw ≠ 0; vertical parallel worlds not offered.
 
 ## Data-audit note (2026-09-19, noitool sweep — user mandate)
 

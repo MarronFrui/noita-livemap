@@ -87,5 +87,10 @@ export function buildSpawnReport(world, { flags = allUnlockFlags(world.dataDir) 
     out.push({ k: "boss", x: Math.round(d.x), y: Math.round(d.y), id: `boss_${d.boss}`, source: "death-table", drops: (d.drops ?? []).map((x) => ({ id: short(x.path), ...summarize(x) })) });
   }
   out.errors = [...host.errors];
-  return { seed: w.seed, flags: flags.size, count: out.length, spawns: out, errors: out.errors };
+  // A parallel world: the entities carry their TRUE world x (the position the game's functions were seeded on);
+  // the viewer draws one world at a time in the generator frame, so x / to[0] come back shifted by -pw·W
+  // (wx keeps the true x for the tooltip).
+  const dx = w.pwDx ?? 0;
+  if (dx) for (const e of out) { e.wx = e.x; e.x -= dx; if (e.to) e.to = [e.to[0] - dx, e.to[1]]; }
+  return { seed: w.seed, flags: flags.size, count: out.length, spawns: out, errors: out.errors, pw: w.pw ?? 0 };
 }

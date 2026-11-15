@@ -380,19 +380,23 @@ function getPixelScenes(dataDir, def) {
 const initHosts = new Map(); // `${dataDir}|${seed}|${luaScript}` -> WangLuaHost
 const initRuns = new Map();  // `${dataDir}|${seed}|${file}|${x},${y}` -> { scenes, backdrops, entities }
 // every EntityLoad* the init-lane scenes' trigger px made for one seed (game world px)
-export function initLaneEntities(dataDir, seed) {
-  const pre = `${dataDir}|${seed}|`, out = [];
+export function initLaneEntities(dataDir, seed, pwDx = 0) {
+  const pre = `${dataDir}|${seed}${pwDx ? `@${pwDx}` : ""}|`, out = [];
   for (const [k, run] of initRuns) if (k.startsWith(pre)) out.push(...(run.entities ?? []).map((e) => ({ ...e, file: k.split("|")[2] })));
   return out;
 }
-export function runInitScenes(dataDir, def, seed, x, y) {
+// pwDx = the parallel world's x shift (0 = main): the init runs at x + pwDx, its scenes come back in the local frame
+export function runInitScenes(dataDir, def, seed, x, y, pwDx = 0, pwW = 70 * 512) {
   if (!def.luaScript) return null;
-  const k = `${dataDir}|${seed}|${def.filename}|${x},${y}`;
+  const sk = `${seed}${pwDx ? `@${pwDx}` : ""}`;
+  const k = `${dataDir}|${sk}|${def.filename}|${x},${y}`;
   if (initRuns.has(k)) return initRuns.get(k);
-  const hk = `${dataDir}|${seed}|${def.luaScript}`;
+  const hk = `${dataDir}|${sk}|${def.luaScript}`;
   let host = initHosts.get(hk);
   if (!host) {
     host = new WangLuaHost(dataDir, def.luaScript, seed, loadWangScriptsCsv(dataDir));
+    host.pwDx = pwDx;
+    host.pwW = pwW;
     initHosts.set(hk, host);
   }
   const n0 = host.scenes.length, b0 = host.backdrops.length, e0 = host.entities.length;
@@ -414,14 +418,14 @@ export function runInitScenes(dataDir, def, seed, x, y) {
 
 // The init lane alone (no rendering): every owned chunk of every def with a lua_script runs its init() and the
 // spawn triggers of the scenes it loads (the spawn-only NG+ world). Returns the entities, each tagged with its file.
-export function runInitLane(dataDir, config, seed) {
+export function runInitLane(dataDir, config, seed, pwDx = 0, pwW = 70 * 512) {
   const out = [];
   for (const [, def] of config.biomes) {
     if (!def.luaScript || TEMPLE_ARMS.test(def.filename) || TEMPLE_FAMILY.test(def.filename)) continue;
     for (const area of def.areas ?? []) for (let ty = area.y1; ty <= area.y2; ty++) for (let tx = area.x1; tx <= area.x2; tx++) {
       const at = biomeAt(config, tx, ty);
       if (!at || at.biome !== def) continue;
-      const run = runInitScenes(dataDir, def, seed, (tx - config.originX) * 512, (ty - 14) * 512);
+      const run = runInitScenes(dataDir, def, seed, (tx - config.originX) * 512, (ty - 14) * 512, pwDx, pwW);
       for (const e of run?.entities ?? []) out.push({ ...e, file: def.filename.split("/").pop() });
     }
   }
@@ -432,9 +436,9 @@ const TEMPLE_FAMILY = /(?:^|\/)temple_(?:wall|wall_ending|altar|altar_left|altar
 // the temple family's init() is hand-ported in renderTemplateChunk's arms
 const TEMPLE_ARMS = /(?:^|\/)temple_(?:wall|altar|altar_left|altar_right)\.xml$/;
 
-function blitInitScenes(buffers, dataDir, def, x, y, seed) {
+function blitInitScenes(buffers, dataDir, def, x, y, seed, pwDx = 0, pwW = 70 * 512) {
   if (TEMPLE_ARMS.test(def.filename)) return false;
-  const run = runInitScenes(dataDir, def, seed, x, y);
+  const run = runInitScenes(dataDir, def, seed, x, y, pwDx, pwW);
   if (process.env.TEMPLATE_DEBUG) console.log('[blitInitScenes]', def.name, def.filename, 'scenes:', run?.scenes.length ?? 'no-lua', 'backdrops:', run?.backdrops.length ?? 0);
   if (!run || (run.scenes.length === 0 && run.backdrops.length === 0)) return false;
   // the bg pieces first (LoadBackgroundSprite), then the scenes over them
@@ -564,10 +568,16 @@ export function loadPixelSceneTable(dataDir, file = "_pixel_scenes") {
   return artCache.get(key);
 }
 
-function blitFixedScenes(buffers, dataDir) {
+// A parallel world (pwDx ≠ 0) keeps only the table entries whose literal x lies inside its own span (the table lists
+// its parallel copies itself), drawn back in the generator frame (x − pwDx).
+const pwSpan = (x, pwW) => Math.floor((x + pwW / 2) / pwW);
+function blitFixedScenes(buffers, dataDir, { pixelTable = "_pixel_scenes", pwDx = 0, pwW = 70 * 512 } = {}) {
   let artPainted = 0;
-  for (const sc of loadPixelSceneTable(dataDir)) {
-    if (sc.entityOnly) continue; // entity-only entries (the evil eye item, etc.)
+  const pw = pwDx ? Math.round(pwDx / pwW) : 0;
+  for (const sc0 of loadPixelSceneTable(dataDir, pixelTable)) {
+    if (sc0.entityOnly) continue; // entity-only entries (the evil eye item, etc.)
+    if (pw && pwSpan(sc0.x, pwW) !== pw) continue;
+    const sc = pw ? { ...sc0, x: sc0.x - pwDx } : sc0;
     if (sc.background) blitBackdrop(buffers, dataDir, sc.background, sc.x, sc.y);
     if (sc.material) {
       artPainted += blitFixedArt(buffers, dataDir, sc.material, sc.visual, sc.x, sc.y);
@@ -622,7 +632,7 @@ export function blitFixedArt(buffers, dataDir, matFile, visFile, sx, sy) {
 // a chunk materializes on its first read. `eager: true` (or
 // MAPGEN_EAGER_TEMPLATES=1) = a whole-world Map (the equivalence reference,
 // tests/mapgen/chunk-store.test.mjs).
-export function renderTemplateWorld(dataDir, config, seed, { eager = process.env.MAPGEN_EAGER_TEMPLATES === "1" } = {}) {
+export function renderTemplateWorld(dataDir, config, seed, { eager = process.env.MAPGEN_EAGER_TEMPLATES === "1", pwDx = 0, pwW = 70 * 512, pixelTable = "_pixel_scenes" } = {}) {
   const buffers = eager ? new Map() : new LazyChunkStore();
   for (const [colorInt, def] of config.biomes) {
     if (!def.template) continue;
@@ -639,7 +649,7 @@ export function renderTemplateWorld(dataDir, config, seed, { eager = process.env
           if (!at || at.biome !== def) continue;
           const wx = (tx - 35) * 512, wy = (ty - 14) * 512;
           try {
-            renderTemplateChunk(buffers, dataDir, file, def, wx, wy, seed, config);
+            renderTemplateChunk(buffers, dataDir, file, def, wx, wy, seed, config, pwDx, pwW);
           } catch (e) {
             if (process.env.TEMPLATE_DEBUG) console.error('[template-render]', file, tx, ty, String(e.stack ?? e).split("\n").slice(0, 3).join(" | "));
             // leave chunk black on composition errors
@@ -650,7 +660,7 @@ export function renderTemplateWorld(dataDir, config, seed, { eager = process.env
   }
   renderWorldExtension(buffers, dataDir, config, seed);
   blitSplicedScenes(buffers, dataDir, config, seed);
-  blitFixedScenes(buffers, dataDir);
+  blitFixedScenes(buffers, dataDir, { pixelTable, pwDx, pwW });
   // The per-chunk init() art pass (I32), for every def whose lua_script
   // registers an init() — including wang biomes and mosaics such as the
   // pyramid (pyramid_left/right/entrance/hallway, which carry no
@@ -667,7 +677,7 @@ export function renderTemplateWorld(dataDir, config, seed, { eager = process.env
           const at = biomeAt(config, tx, ty);
           if (!at || at.biome !== def) continue;
           const wx = (tx - 35) * 512, wy = (ty - 14) * 512;
-          blitInitScenes(buffers, dataDir, def, wx, wy, seed);
+          blitInitScenes(buffers, dataDir, def, wx, wy, seed, pwDx, pwW);
         }
       }
     }
@@ -810,11 +820,11 @@ function fillStrip(buffers, wx, wy, seed, leftEdge) {
 // family's name attr is literally "_EMPTY_" and they render real scene art).
 const VOID_FILES = /(?:biome_)?(?:barren|darkness|potion_mimics|boss_sky|sky_light_injector)\.xml$/;
 
-export function renderTemplateChunk(buffers, dataDir, file, def, x, y, seed, config = null) {
+export function renderTemplateChunk(buffers, dataDir, file, def, x, y, seed, config = null, pwDx = 0, pwW = 70 * 512) {
   const T = "data/biome_impl/temple/";
   if (file === "temple_wall.xml") {
     // temple_wall.lua init -> spawn_altar_top(x, y, true)
-    const rng = seededPrng(seed, x, y);
+    const rng = seededPrng(seed, x + pwDx, y); // the game seeds on the true world x (parallel worlds)
     const randomtop = rng.random(1, 50);
     const variant = randomtop === 5 ? "altar_top_water.png"
       : randomtop === 8 ? "altar_top_blood.png"
@@ -827,7 +837,7 @@ export function renderTemplateChunk(buffers, dataDir, file, def, x, y, seed, con
     blitScene(buffers, dataDir, def, T + "solid.png", null, x, y - 40 + 300, "holymountain");
   } else if (file === "temple_altar.xml") {
     // temple_altar.lua: spawn_altar_top(x,y,false) + altar.png scene + bg
-    const rng = seededPrng(seed, x, y);
+    const rng = seededPrng(seed, x + pwDx, y); // the game seeds on the true world x (parallel worlds)
     const randomtop = rng.random(1, 50);
     const variant = randomtop === 5 ? "altar_top_water.png"
       : randomtop === 8 ? "altar_top_blood.png"
@@ -841,7 +851,7 @@ export function renderTemplateChunk(buffers, dataDir, file, def, x, y, seed, con
     blitScene(buffers, dataDir, def, T + "altar.png", T + "altar_visual.png", x, y - 40 + 300, "holymountain");
     // shop_second_row item art deferred (item loop + seeded picks)
   } else if (file === "temple_altar_left.xml") {
-    const rng = seededPrng(seed, x, y);
+    const rng = seededPrng(seed, x + pwDx, y); // the game seeds on the true world x (parallel worlds)
     const randomtop = rng.random(1, 50);
     const variant = randomtop === 5 ? "altar_top_water.png"
       : randomtop === 8 ? "altar_top_blood.png"
@@ -854,7 +864,7 @@ export function renderTemplateChunk(buffers, dataDir, file, def, x, y, seed, con
     blitBackdrop(buffers, dataDir, T + "altar_left_background.png", x, y - 40 + 300);
     blitScene(buffers, dataDir, def, T + "altar_left.png", T + "altar_left_visual.png", x, y - 40 + 300, "holymountain");
   } else if (file === "temple_altar_right.xml") {
-    const rng = seededPrng(seed, x, y);
+    const rng = seededPrng(seed, x + pwDx, y); // the game seeds on the true world x (parallel worlds)
     const randomtop = rng.random(1, 50);
     const variant = randomtop === 5 ? "altar_top_water.png"
       : randomtop === 8 ? "altar_top_blood.png"
@@ -885,7 +895,7 @@ export function renderTemplateChunk(buffers, dataDir, file, def, x, y, seed, con
     towerEdgeFill(buffers, dataDir, config, x, y, seed, DEEP_ROCK); // I64: rock_static_cursed (C185) + the edge law
   } else if (isTowerFile(file)) {
     fillChunk(buffers, x, y, seed, STRIP); // no config (direct callers): speckle stand-in
-  } else if (blitInitScenes(buffers, dataDir, def, x, y, seed)) {
+  } else if (blitInitScenes(buffers, dataDir, def, x, y, seed, pwDx, pwW)) {
     // generic per-chunk init() LoadPixelScene lane (mountain/pyramid
     // pieces, floating island, halls, bosses — the game's own art).
   }

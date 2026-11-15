@@ -47,7 +47,9 @@ const dataDir = findNoitaDataDir();
 const cacheDir = GEN_CACHE_DIR;
 
 // world id: "<seed>" or "<seed>_ng<N>" — the pool / tile-service key (tile-worker.mjs parseWorldId)
-const worldId = (seed, ng) => (ng ? `${seed}_ng${ng}` : `${seed}`);
+const worldId = (seed, ng, pw = 0) => `${seed}${ng ? `_ng${ng}` : ""}${pw ? `_pw${pw}` : ""}`;
+// ?pw= : the parallel world shown (-1 west, 0 main, +1 east; the game generates further ones, the viewer offers these)
+const pwParam = (url) => Math.min(9, Math.max(-9, Math.trunc(Number(url.searchParams.get("pw") ?? 0)) || 0));
 const ngParam = (url) => Math.min(99, Math.max(0, Math.trunc(Number(url.searchParams.get("ng") ?? 0)) || 0));
 
 const worlds = new Map(); // seed -> { world, progress, ready }
@@ -166,7 +168,7 @@ const VIEWER_MODULES = {
 // spawn reports (lib/spawn-report.mjs): one per (seed, unlock mode), built on first ask (~20 s), cached
 let spellMeta = null;
 const spawnReports = new Map();
-const ngWorlds = new Map(); // `${seed}|${ng}` -> a spawn-only NG+ world (LRU 2)
+const ngWorlds = new Map(); // `${seed}|${ng}|${pw}|${mode}` -> a spawn-only NG+ / parallel world (LRU 3)
 function unlockFlags(mode) {
   if (mode === "none") return new Set();
   if (mode === "save") return loadPersistentFlags(path.join(path.dirname(dataDir), "save00"));
@@ -183,8 +185,8 @@ const server = http.createServer(async (req, res) => {
     let m;
     if ((m = url.pathname.match(/^\/gen\/tile\/(-?\d+)\/(\d+)\/(\d+)\/(\d+)\.png$/))) {
       const seed = Number(m[1]) >>> 0;
-      const ng = ngParam(url);
-      const wid = worldId(seed, ng);
+      const ng = ngParam(url), pw = pwParam(url);
+      const wid = worldId(seed, ng, pw);
       const z = Number(m[2]), x = Number(m[3]), y = Number(m[4]);
       const scale = 2 ** z;
       const gw = Math.ceil(WORLD_CHUNKS_W / scale), gh = Math.ceil(WORLD_CHUNKS_H / scale);
@@ -195,19 +197,19 @@ const server = http.createServer(async (req, res) => {
       const cParam = url.searchParams.get("c");
       const captureOn = cParam != null ? cParam !== "0" : CAPTURE_DEFAULT;
       prewarm(wid);
-      const png = await tiles.png(wid, z, x, y, ng ? false : captureOn);
+      const png = await tiles.png(wid, z, x, y, ng || pw ? false : captureOn);
       res.writeHead(200, { "Content-Type": "image/png", "Cache-Control": "public, max-age=31536000, immutable" });
       res.end(png);
       return;
     }
     if ((m = url.pathname.match(/^\/gen\/status\/(-?\d+)$/))) {
       const seed = Number(m[1]) >>> 0;
-      const ng = ngParam(url);
-      const wid = worldId(seed, ng);
+      const ng = ngParam(url), pw = pwParam(url);
+      const wid = worldId(seed, ng, pw);
       prewarm(wid); // the viewer polls status first: start the seed's workers now
       const st = pool.progress(wid);
       res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-cache" });
-      res.end(JSON.stringify({ ready: st.ready, done: st.done, total: st.total, errors: [], epoch: epochNow(), capture: !ng && CAPTURE_DEFAULT && seed === CAPTURE_SEED, pool: pool.stats, tiles: tiles.stats }));
+      res.end(JSON.stringify({ ready: st.ready, done: st.done, total: st.total, errors: [], epoch: epochNow(), capture: !ng && !pw && CAPTURE_DEFAULT && seed === CAPTURE_SEED, pool: pool.stats, tiles: tiles.stats }));
       return;
     }
     if ((m = url.pathname.match(/^\/gen\/clear(?:\/(-?\d+))?$/))) {
@@ -217,10 +219,11 @@ const server = http.createServer(async (req, res) => {
       const entry = seed !== null ? worlds.get(seed) : undefined;
       const wasGenerating = !!entry && entry.progress.done < entry.progress.total;
       const removed = clearGenCache({ seed });
+      ngWorlds.clear();
       if (seed === null) spawnReports.clear(); else for (const k of [...spawnReports.keys()]) if (k.startsWith(`${seed}|`)) spawnReports.delete(k);
       if (seed === null) worlds.clear();
       else worlds.delete(seed);
-      for (const wid of seed === null ? [null] : [`${seed}`, ...[...prewarmed].filter((k) => k.startsWith(`${seed}_ng`))]) {
+      for (const wid of seed === null ? [null] : [`${seed}`, ...[...prewarmed].filter((k) => k.startsWith(`${seed}_`))]) {
         tiles.clear(wid);
         pool.dropSeed(wid);
         if (wid === null) prewarmed.clear(); else prewarmed.delete(wid);
@@ -263,15 +266,16 @@ const server = http.createServer(async (req, res) => {
       const seed = Number(m[1]) >>> 0;
       const mode = ["all", "save", "none"].includes(url.searchParams.get("unlocks")) ? url.searchParams.get("unlocks") : "all";
       const ng = Math.min(99, Math.max(0, Math.trunc(Number(url.searchParams.get("ng") ?? 0)) || 0));
-      const key = `${seed}|${mode}|${ng}`;
+      const pw = pwParam(url);
+      const key = `${seed}|${mode}|${ng}|${pw}`;
       if (!spawnReports.has(key)) {
         spawnReports.set(key, (async () => {
-          if (ng > 0) {
-            // NEW GAME+: a spawn-only world (no render lanes), built on first ask, one cached per (seed, ng)
-            const nk = `${seed}|${ng}`;
+          if (ng > 0 || pw !== 0) {
+            // NEW GAME+ / a parallel world: a spawn-only world (no render lanes), built on first ask, a few cached per (seed, ng, pw)
+            const nk = `${seed}|${ng}|${pw}|${mode}`;
             if (!ngWorlds.has(nk)) {
-              if (ngWorlds.size >= 2) ngWorlds.delete(ngWorlds.keys().next().value);
-              const w = ensureWorld(seed, dataDir, { cacheDir, ng, spawnOnly: true, flags: unlockFlags(mode) });
+              if (ngWorlds.size >= 3) ngWorlds.delete(ngWorlds.keys().next().value);
+              const w = ensureWorld(seed, dataDir, { cacheDir, ng, pw, spawnOnly: true, flags: unlockFlags(mode) });
               ngWorlds.set(nk, w);
             }
             const w = ngWorlds.get(nk);
@@ -286,7 +290,7 @@ const server = http.createServer(async (req, res) => {
       }
       const report = await spawnReports.get(key);
       res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-cache" });
-      res.end(JSON.stringify({ ...report, unlocks: mode, ng }));
+      res.end(JSON.stringify({ ...report, unlocks: mode, ng, pw }));
       return;
     }
     if (url.pathname === "/gen/spellmeta") {
