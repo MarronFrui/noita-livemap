@@ -9,6 +9,7 @@
 // Worlds: a small LRU (workerData.maxWorlds, default 1) — one world per seed
 // per worker is the memory unit the pool's GENMAP_WORKERS multiplies.
 
+import { setTexPhaseX } from "../lib/colorize.mjs";
 import { parentPort, workerData } from "node:worker_threads";
 import { parseWorldId } from "./world-id.mjs";
 import { ensureWorld } from "../lib/world-gen.mjs";
@@ -48,6 +49,7 @@ parentPort.on("message", async (msg) => {
   try {
     const world = worldFor(seed);
     await world.ready;
+    setTexPhaseX(world.pwDx ?? 0); // C185 at the true world x: a parallel world's texture phase is shifted by pw·W
     const rgba = renderTileRGBA((wx, wy) => worldColorComposedAt(world, parseWorldId(seed).ng || parseWorldId(seed).pw ? -1 : parseWorldId(seed).seed, captureOn, wx, wy), z, x, y);
     parentPort.postMessage({ type: "tile", id, rgba: rgba.buffer }, [rgba.buffer]);
   } catch (e) {

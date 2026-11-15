@@ -123,7 +123,12 @@ export function materialTexSize(dataDir, name) {
   const t = e?.tex ? loadTex(dataDir, e.tex) : null;
   return t ? { w: t.w, h: t.h } : null;
 }
-export function materialColorAt(dataDir, name, worldX, worldY) {
+// C185 samples the texture at the TRUE world x: a parallel world adds pw·W (W = 70·512 = 35,840 is not a multiple of a 48 / 96 / 42 px texture ⇒ phase shift).
+// Set per render from the world (tile-worker); the cached bake (line below) stays at the main phase. Measured, ISSUES I16 round 17.
+let TEX_DX = 0;
+export const setTexPhaseX = (v) => { TEX_DX = v | 0; };
+export function materialColorAt(dataDir, name, worldX, worldY, noPhase = false) {
+  if (!noPhase) worldX += TEX_DX;
   const e = loadMaterialGfx(dataDir).get(name);
   if (!e) return null;
   let r, g, b, a;
@@ -453,7 +458,7 @@ export function colorizeArea(map, w, h, opts) {
   // capture-calibrated family (the bin lane paints one colour per 10-px cell;
   // the cell's top-left world px samples the texture). Needs the world origin.
   const c185 = (name, xCell, yCell) =>
-    worldX0 == null || worldY0 == null ? null : materialColorAt(dataDir, name, worldX0 + 10 * xCell, worldY0 + 10 * yCell);
+    worldX0 == null || worldY0 == null ? null : materialColorAt(dataDir, name, worldX0 + 10 * xCell, worldY0 + 10 * yCell, true) /* the cached bake is world-independent (main phase) */;
   // the DISTINCT non-rare materials whose y gate admits the cell (several
   // windows of one material count once: the clouds' cloud ×2)
   const yActive = (yCell) => {

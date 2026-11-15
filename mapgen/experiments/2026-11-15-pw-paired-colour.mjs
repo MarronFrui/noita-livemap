@@ -3,23 +3,26 @@
 // PREDICTION: true-x wins >= 60 % of the differing px; FALSIFIED at <= 52 %. METER-CLASS: E1.
 import fs from "node:fs"; import path from "node:path";
 import { repoRoot, captureTilesources, findNoitaDataDir } from "../lib/paths.mjs";
+import { setTexPhaseX } from "../lib/colorize.mjs";
 import { ensureWorld } from "../lib/world-gen.mjs";
 import { loadBiomeConfig, biomeAt } from "../lib/biomes.mjs";
 import { GEN_CACHE_DIR } from "../server/gen-cache.mjs";
 import { worldColorComposedAt } from "../server/capture-layer.mjs";
-const mode = process.argv[2], PW = -1, step = 2;
+const CONTROL = process.env.CONTROL === "1"; // control: the MAIN world vs the MAIN capture, texture phase shifted by -W ('true') vs 0 — the unshifted phase must win
+const mode = process.argv[2], PW = CONTROL ? 0 : -1, step = 2;
 const out = (m) => path.join(repoRoot, `mapgen/out/pw-paired-${m}.bin`);
 const win = JSON.parse(fs.readFileSync(path.join(repoRoot, "mapgen/out/pw-capture-win.json"))); const dataDir = findNoitaDataDir(); const cfg = loadBiomeConfig(dataDir);
 const tiles = win.filter((r) => biomeAt(cfg, r.i, r.ty)?.biome?.templateFile && (r.i + r.ty) % step === 0);
 if (mode === "dump" || mode === "dump0") {
   const world = ensureWorld(78633191, dataDir, { cacheDir: GEN_CACHE_DIR, pw: PW }); await world.ready;
   if (mode === "dump0") world.pwDx = 0;
+  if (process.env.TEX_PW === "1" && mode === "dump") setTexPhaseX(CONTROL ? -70 * 512 : world.pwDx); // texture phase at the true x (mode dump only)
   const buf = Buffer.alloc(tiles.length * 512 * 512 * 3);
   tiles.forEach(({ i, ty }, k) => { for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) { const c = worldColorComposedAt(world, -1, false, i * 512 + x, (ty + 48) * 512 + y) ?? [0, 0, 0]; const o = (k * 512 * 512 + y * 512 + x) * 3; buf[o] = c[0]; buf[o + 1] = c[1]; buf[o + 2] = c[2]; } });
   fs.writeFileSync(out(mode), buf);
 } else {
   const sharp = (await import("sharp")).default;
-  const seg = captureTilesources["regular-main-branch"].map((e) => ({ base: e.url.replace(/\.dzi$/, ""), fmt: JSON.parse(e.dziContent).Image.Format }))[1];
+  const seg = captureTilesources["regular-main-branch"].map((e) => ({ base: e.url.replace(/\.dzi$/, ""), fmt: JSON.parse(e.dziContent).Image.Format }))[CONTROL ? 0 : 1];
   const a = fs.readFileSync(out("dump")), b = fs.readFileSync(out("dump0")); let S = 0, wa = 0, wb = 0, tie = 0;
   for (let k = 0; k < tiles.length; k++) { const { i, ty } = tiles[k], j = ty + 48;
     let cap; try { cap = await sharp(fs.readFileSync(path.join(repoRoot, "mapgen/out/cache/tiles", `${path.basename(seg.base)}-17-${i}_${j}.${seg.fmt}`))).extract({ left: i * 512 > 0 ? 2 : 0, top: j * 512 > 0 ? 2 : 0, width: 512, height: 512 }).removeAlpha().raw().toBuffer(); } catch { continue; }
