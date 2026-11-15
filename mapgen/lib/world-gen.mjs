@@ -770,7 +770,7 @@ function edgePixelAt(world, gx, gy, wx, wy) {
   const near = (v) => v <= 41 + L3_ANCHOR.x || v >= 471 - L3_ANCHOR.x;
   if (!near(lx) && !near(ly)) return undefined; // interior: no probe fires
   const laneDef = biomeChunkDef(world.config, gcx, gcy - SKY_ROWS);
-  const pix = biomeAtPixel(world.config, wx, Y);
+  const pix = biomeAtPixel(world.config, wx + (world.pwDx ?? 0), Y); // C187's noise reads the TRUE x (GetBiomeAt 0x909da0 adds [0x38] to the unwrapped x; only the chunk index wraps)
   if (!pix || pix === laneDef) return undefined;
   const r = noisePixelFor(world.config, pix, world.seed ?? 0, gx + (world.pwDx ?? 0), gy, world.dataDir);
   if (!r) return undefined;
@@ -814,7 +814,7 @@ function workColorAt(world, tx, ty, gx, gy, wx, wy) {
   // C187 (biome edge): the pixel's biome = GetBiomeAt 0x909da0
   // (biomeAtPixel) at biome-map px (wx, wy − 48·512); within 41 px of a
   // chunk edge the boundary is displaced by 30·sin/cos(·0.005) + 11·simplex.
-  const pix = biomeAtPixel(world.config, wx, wy - SKY_ROWS * CHUNK);
+  const pix = biomeAtPixel(world.config, wx + (world.pwDx ?? 0), wy - SKY_ROWS * CHUNK);
   const def = pix?.templateFile ? pix : null;
   if (!def) {
     // a wang chunk's pixel taken by its non-wang neighbour (the solid_wall

@@ -18,6 +18,7 @@ if (mode === "dump" || mode === "dump0") {
   const world = ensureWorld(78633191, dataDir, { cacheDir: GEN_CACHE_DIR, pw: PW }); await world.ready;
   if (mode === "dump0") world.pwDx = 0;
   if (CONTROL && mode === "dump") world.pwDx = -70 * 512; // control: shift the MAIN world by -W (noise / texture lanes)
+  if (process.env.TEX_BOTH === "1" && mode === "dump0") setTexPhaseX(-70 * 512); // isolate the non-texture terms: both renders use the true texture phase
   if (process.env.TEX_PW === "1" && mode === "dump") setTexPhaseX(CONTROL ? -70 * 512 : world.pwDx); // texture phase at the true x (mode dump only)
   const buf = Buffer.alloc(tiles.length * 512 * 512 * 3);
   tiles.forEach(({ i, ty }, k) => { for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) { const c = worldColorComposedAt(world, -1, false, i * 512 + x, (ty + 48) * 512 + y) ?? [0, 0, 0]; const o = (k * 512 * 512 + y * 512 + x) * 3; buf[o] = c[0]; buf[o + 1] = c[1]; buf[o + 2] = c[2]; } });
