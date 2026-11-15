@@ -19,6 +19,7 @@ import { buildTempleSpawns } from "./temple-spawns.mjs";
 import { WangLuaHost, areaSceneCalls, loadWangScriptsCsv, sceneImageSpawnCalls, spawnCallOrigin } from "./wang-scenes.mjs"; // the wang spawn-scene lane
 import { readPng } from "./images.mjs";
 import { materialColorAt, materialRenderClass } from "./colorize.mjs"; // C185: the cell colour law
+import { warpedPoint } from "./caves-field.mjs";
 import { ensureBiomeBackdrop, ensureSurfaceTable, noisePixelFor } from "./noise-terrain.mjs";
 
 // Bin-air backdrop memo (per def.filename): the wang bands' AIR cells
@@ -195,6 +196,35 @@ export const binAnchor = (a) => ({ x: 5 + ((a.area.x1 * 512) % 10), y: 5 + ((a.a
 // the cell colour law (C185) samples the material texture at the world pixel.
 export const DISPLAY_X0 = 35 * CHUNK, DISPLAY_Y0 = (SKY_ROWS + 14) * CHUNK;
 
+
+// FLAGGED EXPERIMENT (MAPGEN_SMOOTH_GATE=1; ISSUES I16 rounds 13-14): the kind-2 driver arm 0x9091c6..0x909360 for the wang bin lane. The float plane is
+// BitmapNoise::LoadFromImageData's (0x8f9ab0): black 0, a known material colour -1 (air) / +1, an unknown colour (G + 2B) / 765; the pixel's displaced point
+// (warp 0x908cb0, flip 1.0, true world x = display x + pwDx) is read through 0x8fa9b0 (smoothstep bilinear of 4 corners) and gated at 0.5.
+// Returns null = AIR, else the area-local cell (ax, ay) of the displaced pick. Default flip / threshold only (per-material wang_noise_* = open).
+const smoothOn = () => process.env.MAPGEN_SMOOTH_GATE === "1";
+const planeV = (world, a, m, cx, cy) => {
+  const ax = cx - Math.trunc(a.area.x1 * 51.2), ay = cy - Math.trunc(a.area.y1 * 51.2);
+  if (ax < 0 || ay < 0 || ax >= m.w || ay >= m.h) return 0;
+  const q = 3 * (ay * m.w + ax), r = m.rgb[q], g = m.rgb[q + 1], b = m.rgb[q + 2];
+  if (r + g + b === 0) return 0;
+  const n = (world.workMaterials ??= loadMaterials(world.dataDir)).get(((r << 16) | (g << 8) | b).toString(16).padStart(6, "0"));
+  if (n) return n === "air" ? -1 : 1;
+  return (g + 2 * b) / 765;
+};
+function smoothGate(world, a, wx, wy) {
+  const m = rawAreaMap(world, a);
+  if (!m || !a?.area) return undefined;
+  const { x, y } = warpedPoint(wx + (world.pwDx ?? 0), wy - SKY_ROWS * CHUNK);
+  const f0 = Math.floor(x), f1 = Math.floor(y);
+  const u = (3 - 2 * (x - f0)) * (x - f0) * (x - f0), v = (3 - 2 * (y - f1)) * (y - f1) * (y - f1);
+  const sh = Math.round((world.pwDx ?? 0) / 10); // the parallel world's cell shift: the plane is the generator-frame P
+  const P = (i, j) => planeV(world, a, m, i - sh, j);
+  const val = (P(f0, f1) * (1 - u) + P(f0 + 1, f1) * u) * (1 - v) + (P(f0, f1 + 1) * (1 - u) + P(f0 + 1, f1 + 1) * u) * v;
+  if (!(val >= 0.5)) return null;
+  const cx = Math.round(x), cy = Math.round(y);
+  return { ax: cx - Math.trunc(a.area.x1 * 51.2) - sh, ay: cy - Math.trunc(a.area.y1 * 51.2) };
+}
+
 export function worldColorAt(world, wx, wy) {
   if (wx < 0 || wy < 0 || wx >= WORLD_W || wy >= WORLD_H) return null;
   let gx = wx + L3_ANCHOR.x, gy = wy + L3_ANCHOR.y;
@@ -345,7 +375,13 @@ export function worldColorAt(world, wx, wy) {
       const { lx, ly } = binLocal(a, m, bx, by, binHit);
       // area maps are in atlas px: 1 atlas px = 10 world px
       if (lx >= 0 && ly >= 0 && lx < m.w * 10 && ly < m.h * 10) {
-        const ax = Math.floor(lx / 10), ay = Math.floor(ly / 10);
+        let ax = Math.floor(lx / 10), ay = Math.floor(ly / 10);
+        let gateAir = false;
+        if (smoothOn()) {
+          const gt = smoothGate(world, a, wx, wy);
+          if (gt === null) gateAir = true;
+          else if (gt) { ax = Math.min(Math.max(gt.ax, 0), m.w - 1); ay = Math.min(Math.max(gt.ay, 0), m.h - 1); }
+        }
         const p = 3 * (ay * m.w + ax);
         // Bin-air backdrop (C109/C110 applied to the bin lane): the wang
         // bands' AIR cells (colorize airDark family) show the area biome's
@@ -355,8 +391,8 @@ export function worldColorAt(world, wx, wy) {
           || (r === 16 && g === 16 && b === 18) || (r === 21 && g === 23 && b === 30);
         // per-pixel cell law (explicit solids = C185; grey placeholders =
         // the P-empty classify, which may also yield AIR)
-        const pxc = airDark ? null : solidCellPx(world, a, ax, ay, wx, wy);
-        if (airDark || pxc === AIR_CELL) {
+        const pxc = airDark || gateAir ? null : solidCellPx(world, a, ax, ay, wx, wy);
+        if (airDark || gateAir || pxc === AIR_CELL) {
           const sbg = wangSceneBgAt(world, bx, by); // a loaded scene's background_file
           if (sbg) return sbg;
           const bd = staticBgMasked(a.def, world.dataDir, ax, ay) ? null : biomeBackdrop(a.def, world.dataDir); // static tile mask

@@ -872,6 +872,13 @@ export function cavesCellAt(field, w, h, wx, wy) {
 //   [+0x40]→G1 @0x907147, logged "Wang offset: " 0x1174b1c); the warp adds
 //   them at its head (@0x908CC9 adjY = inY+G1, @0x908CD6 adjX = inX+G2).
 // OPEN (A15 gap 3): the [world-grid+0x90] material-lookup arm.
+// The warp's displaced sample point (0x908cb0, flip 1.0) in the 10-px cell unit: xin / yin = the wang-frame px (world px + G2 / + G1). C167 / C170.
+export function warpedPoint(xin, yin) {
+  const nx = 0.45 * simplex2d(xin * 0.13715, yin * 0.13717) + 0.1;
+  const L = latticeGrad2d(yin / 9, xin / 9), m = latticeVal2d(xin / 9, yin / 9);
+  const wgt = (1 - nx) * 0.33 + 0.111;
+  return { x: (xin + 0.5) * 0.1 + nx * m, y: (yin + 0.5) * 0.1 + wgt * L };
+}
 export function cavesShapedCellAt(field, w, h, wx, wy) {
   // The wang offset (C170, X208):
   //   G2 = 17920.0 = ProceduralTerrain[+0x38] = w·256, w = biome-map image
