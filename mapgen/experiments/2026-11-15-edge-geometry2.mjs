@@ -5,6 +5,7 @@
 import fs from "node:fs"; import path from "node:path";
 import { repoRoot, captureTilesources, findNoitaDataDir } from "../lib/paths.mjs";
 import { ensureWorld, binSampleAt, rawAreaMap } from "../lib/world-gen.mjs";
+import { loadMaterials } from "../lib/colorize.mjs";
 import { loadBiomeConfig, biomeAt } from "../lib/biomes.mjs";
 import { simplex2d, latticeGrad2d, latticeVal2d } from "../lib/noise-proto.mjs";
 import { GEN_CACHE_DIR } from "../server/gen-cache.mjs";
@@ -18,9 +19,12 @@ const win = JSON.parse(fs.readFileSync(path.join(repoRoot, "mapgen/out/pw-captur
 const world = ensureWorld(78633191, dataDir, { cacheDir: GEN_CACHE_DIR }); await world.ready;
 const warp = (xin, yin) => { const nx = 0.45 * simplex2d(xin * 0.13715, yin * 0.13717) + 0.1, L = latticeGrad2d(yin / 9, xin / 9), m = latticeVal2d(xin / 9, yin / 9), wgt = (1 - nx) * 0.33 + 0.111;
   return [(xin + 0.5) * 0.1 + FLIP * nx * m, (yin + 0.5) * 0.1 + FLIP * wgt * L]; };
+const mats = loadMaterials(dataDir);
 const sm = (f) => (3 - 2 * f) * f * f;
+// the plane = BitmapNoise::LoadFromImageData (0x8f9ab0, this session): black / alpha-0 skipped (0.0); a colour the cell factory knows → -1.0 for air (id 1),
+// +1.0 otherwise; an unknown colour (the grey placeholder ramp) → (G + 2B) / 765 (grey: its value).
 const val = (m, a, cx, cy) => { const ax = cx - Math.trunc(a.area.x1 * 51.2), ay = cy - Math.trunc(a.area.y1 * 51.2); if (ax < 0 || ay < 0 || ax >= m.w || ay >= m.h) return 0; const p = 3 * (ay * m.w + ax), r = m.rgb[p], g = m.rgb[p + 1], b = m.rgb[p + 2];
-  if (r === g && g === b) return r / 255; if (r + g + b === 0) return 0; return 1; };
+  if (r + g + b === 0) return 0; const n = mats.get(((r << 16) | (g << 8) | b).toString(16).padStart(6, "0")); if (n) return n === "air" ? -1 : 1; return (g + 2 * b) / 765; };
 const dil = (e, R) => { const o = new Uint8Array(512 * 512); for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) if (e[y * 512 + x]) for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < 512 && Y < 512) o[Y * 512 + X] = 1; } return o; };
 const tiles = win.filter((r) => biomeAt(cfg, r.i, r.ty)?.biome?.templateFile && (r.i + r.ty) % step === 0);
 const data = [];
