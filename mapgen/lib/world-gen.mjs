@@ -772,7 +772,7 @@ function edgePixelAt(world, gx, gy, wx, wy) {
   const laneDef = biomeChunkDef(world.config, gcx, gcy - SKY_ROWS);
   const pix = biomeAtPixel(world.config, wx, Y);
   if (!pix || pix === laneDef) return undefined;
-  const r = noisePixelFor(world.config, pix, world.seed ?? 0, gx, gy, world.dataDir);
+  const r = noisePixelFor(world.config, pix, world.seed ?? 0, gx + (world.pwDx ?? 0), gy, world.dataDir);
   if (!r) return undefined;
   const tbuf = biomeChunkDef(world.config, ccx, ccy - SKY_ROWS) === pix ? null : world.templates?.get(`${ccx},${ccy}`);
   let edgeAir = false;

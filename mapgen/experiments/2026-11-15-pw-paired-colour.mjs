@@ -1,6 +1,6 @@
 // Paired E1 test of the parallel-world term in the smooth gate: render the WEST world (pw -1) twice (MAPGEN_SMOOTH_GATE=1), warp at the true x (mode "true") and at the
 // main-world x (mode "nopw"); on the px where the two renders differ, which one is closer (L1 colour) to the west capture? Two processes: `dump <mode>` then `cmp`.
-// PREDICTION: true-x wins >= 60 % of the differing px; FALSIFIED at <= 52 %. METER-CLASS: E1.
+// KIND=other: the noise-biome tiles. PREDICTION: true-x wins >= 60 % of the differing px; FALSIFIED at <= 52 %. METER-CLASS: E1.
 import fs from "node:fs"; import path from "node:path";
 import { repoRoot, captureTilesources, findNoitaDataDir } from "../lib/paths.mjs";
 import { setTexPhaseX } from "../lib/colorize.mjs";
@@ -12,10 +12,12 @@ const CONTROL = process.env.CONTROL === "1"; // control: the MAIN world vs the M
 const mode = process.argv[2], PW = CONTROL ? 0 : -1, step = 2;
 const out = (m) => path.join(repoRoot, `mapgen/out/pw-paired-${m}.bin`);
 const win = JSON.parse(fs.readFileSync(path.join(repoRoot, "mapgen/out/pw-capture-win.json"))); const dataDir = findNoitaDataDir(); const cfg = loadBiomeConfig(dataDir);
-const tiles = win.filter((r) => biomeAt(cfg, r.i, r.ty)?.biome?.templateFile && (r.i + r.ty) % step === 0);
+const KIND = process.env.KIND ?? "wang"; // wang | other (noise biomes)
+const tiles = win.filter((r) => !!biomeAt(cfg, r.i, r.ty)?.biome && !!biomeAt(cfg, r.i, r.ty).biome.templateFile === (KIND === "wang") && (r.i + r.ty) % (KIND === "wang" ? step : 1) === 0);
 if (mode === "dump" || mode === "dump0") {
   const world = ensureWorld(78633191, dataDir, { cacheDir: GEN_CACHE_DIR, pw: PW }); await world.ready;
   if (mode === "dump0") world.pwDx = 0;
+  if (CONTROL && mode === "dump") world.pwDx = -70 * 512; // control: shift the MAIN world by -W (noise / texture lanes)
   if (process.env.TEX_PW === "1" && mode === "dump") setTexPhaseX(CONTROL ? -70 * 512 : world.pwDx); // texture phase at the true x (mode dump only)
   const buf = Buffer.alloc(tiles.length * 512 * 512 * 3);
   tiles.forEach(({ i, ty }, k) => { for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) { const c = worldColorComposedAt(world, -1, false, i * 512 + x, (ty + 48) * 512 + y) ?? [0, 0, 0]; const o = (k * 512 * 512 + y * 512 + x) * 3; buf[o] = c[0]; buf[o + 1] = c[1]; buf[o + 2] = c[2]; } });

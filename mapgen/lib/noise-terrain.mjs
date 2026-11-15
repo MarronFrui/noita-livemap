@@ -394,7 +394,7 @@ export function makeGradAtFromTopology(dataDir, def) {
 // the XML knobs — replacing the injected gradAt ramp for those biomes.
 // The field is (seed, name)-deterministic per the binary's name-keyed
 // cache (C49's byte-identical-grids proof), cached per (name, seed).
-export function noiseChunkMask(config, tx, ty, seed = 0) {
+export function noiseChunkMask(config, tx, ty, seed = 0, xShift = 0) { // xShift = a parallel world's pw·W: the field runs at the TRUE world x (non-periodic noise)
   const SKY_ROWS = 48;
   const at = biomeAt(config, tx, ty - SKY_ROWS);
   const def = at?.biome;
@@ -620,7 +620,7 @@ export function noiseChunkMask(config, tx, ty, seed = 0) {
       // (0 = surface-band top; +5 = cell center). Game classifies per
       // pixel (counters step 1 px); we sample one px per cell —
       // deviation tagged in C76.
-      const x = tx * CHUNK + cx * 10 + 5;
+      const x = tx * CHUNK + cx * 10 + 5 + xShift;
       const y = ty * CHUNK + cy * 10 + 5 - bandTopPx;
       // field build — world px per C80 (canvas py = y + 24576)
       const wx = x - worldX0;
@@ -802,7 +802,7 @@ export function attachNoiseTerrain(world, dataDir, seed = 0) {
     if (cache.has(key)) return cache.get(key);
     let r = null;
     try {
-      r = noiseChunkMask(world.config, tx, ty, seed);
+      r = noiseChunkMask(world.config, tx, ty, seed, world.pwDx ?? 0);
     } catch {
       r = null;
     }
