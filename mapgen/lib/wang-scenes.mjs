@@ -193,22 +193,28 @@ export class WangLuaHost {
       if (n === 1) return this.rng.randomK(0, this.roundArg(argNum(Ls, 1)));
       return this.rng.randomK(this.roundArg(argNum(Ls, 1)), this.roundArg(argNum(Ls, 2)));
     });
+    // I68 / C205 (bindings 0x833420 Randomf, 0x834170 ProceduralRandom, 0x834840 ProceduralRandomf, read dig-round-3): every draw = poro Next()
+    // (0x10098c0, the K scale = nextK); the float forms compute in float32 (mulss / subss / addss on cvtsd2ss'd operands) and push the float as a double;
+    // 0 / 2 args of the Procedural pair push the raw double u. ProceduralRandom keeps its pre-round float semantics (the int pick reading was UNPROVEN; ProceduralRandomi is the int form);
+    // ProceduralRandomf 3 args = float u·a. Both Procedural seed = SetRandomSeed(worldSeed + NG, x, y) (0x9119d0 + [0x1328010], x / y f64).
+    const f = Math.fround;
+    const flerp = (u, a, b) => f(f(f(u) * f(f(b) - f(a))) + f(a)); // (float)u * (b - a) + a
     reg("Randomf", (Ls, n) => {
       this.rng ??= seededPrng(this.seed, 0, 0);
-      const v = this.rng.next();
-      if (n === 0) return v;
-      if (n === 1) return v * argNum(Ls, 1);
-      const a = argNum(Ls, 1), b = argNum(Ls, 2);
-      return a + (b - a) * v;
+      const u = this.rng.nextK();
+      if (n === 0) return f(u);
+      if (n === 1) return flerp(u, 0, argNum(Ls, 1));
+      return flerp(u, argNum(Ls, 1), argNum(Ls, 2));
     });
     const proc = (asInt) => (Ls, n) => {
       const g = seededPrng(this.seed, argNum(Ls, 1), argNum(Ls, 2));
-      if (n <= 2) return asInt ? g.random(0, 1) : g.next();
-      if (n === 3) return g.random(0, Math.trunc(argNum(Ls, 3)));
-      const a = argNum(Ls, 3), b = argNum(Ls, 4);
-      return asInt ? g.random(Math.round(a), Math.round(b)) : a + (b - a) * g.next();
+      const u = g.nextK();
+      if (n <= 2) return u;
+      if (n === 3) return asInt ? Math.trunc(u * (Math.trunc(argNum(Ls, 3)) + 1)) : flerp(u, 0, argNum(Ls, 3));
+      if (asInt) { const a = Math.round(argNum(Ls, 3)), b = Math.round(argNum(Ls, 4)); return a + Math.trunc(u * (b - a + 1)); }
+      return flerp(u, argNum(Ls, 3), argNum(Ls, 4));
     };
-    reg("ProceduralRandom", proc(false));
+    reg("ProceduralRandom", proc(false)); // float semantics as before (int reading unproven); only the K scale changed
     reg("ProceduralRandomf", proc(false));
     reg("ProceduralRandomi", proc(true));
     // the world index of x (0 = main, ±1 = east / west): the main world spans [-W/2, W/2)
