@@ -214,7 +214,13 @@ export class WangLuaHost {
       if (asInt) { const a = Math.round(argNum(Ls, 3)), b = Math.round(argNum(Ls, 4)); return a + Math.trunc(u * (b - a + 1)); }
       return flerp(u, argNum(Ls, 3), argNum(Ls, 4));
     };
-    reg("ProceduralRandom", proc(false)); // float semantics as before (int reading unproven); only the K scale changed
+    // 0x834170 (byte-read round 4: 3 args = lua_tointeger(a) → trunc(u·(a+1)) pushed as an INTEGER @0x83460b..0x834629; 4 args = lua_tonumber a, b → float32 (u·(b−a)+a) @0x8347df..0x8347eb)
+    const procPlain = proc(false);
+    reg("ProceduralRandom", (Ls, n) => {
+      if (n !== 3) return procPlain(Ls, n);
+      const g = seededPrng(this.seed, argNum(Ls, 1), argNum(Ls, 2));
+      return Math.trunc(g.nextK() * (Math.trunc(argNum(Ls, 3)) + 1));
+    });
     reg("ProceduralRandomf", proc(false));
     reg("ProceduralRandomi", proc(true));
     // the world index of x (0 = main, ±1 = east / west): the main world spans [-W/2, W/2)
