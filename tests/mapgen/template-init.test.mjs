@@ -107,6 +107,19 @@ describe.skipIf(!hasNoitaData())("dig #226 — air-keyed px are empty in blitFix
     expect(blitFixedArt(buffers, dir, "data/biome_impl/t.png", null, 0, 0)).toBe(1);
     fs.rmSync(dir, { recursive: true, force: true });
   });
+  test("blitFixedArt: an unmatched pure-white px is not painted (the heaven shop's white shape; old law: raw (255,255,255))", async () => {
+    const fs = await import("node:fs");
+    const os = await import("node:os");
+    const path = await import("node:path");
+    const { writePng } = await import("../../mapgen/lib/images.mjs");
+    const { blitFixedArt } = await import("../../mapgen/lib/template-render.mjs");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "white-"));
+    fs.mkdirSync(path.join(dir, "biome_impl"), { recursive: true });
+    fs.copyFileSync(path.join(dataDir, "materials.xml"), path.join(dir, "materials.xml"));
+    writePng(path.join(dir, "biome_impl", "w.png"), 3, 1, Uint8Array.from([255, 255, 255, 255, 120, 108, 66, 255, 255, 255, 255, 255]));
+    expect(blitFixedArt(new Map(), dir, "data/biome_impl/w.png", null, 0, 0)).toBe(1);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
   test("colorizeArea: an air-keyed bin cell = the bin-air shade (old law: air's colour (0,0,66))", async () => {
     const { colorizeArea, SHADES } = await import("../../mapgen/lib/colorize.mjs");
     const m = Buffer.from([0, 0, 66, 0, 0, 66, 0, 0, 66, 0, 0, 66]);

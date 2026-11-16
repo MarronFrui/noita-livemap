@@ -259,7 +259,7 @@ of these mechanisms, cite the row instead of re-running it.
 
 ## 9. Open frontier (ranked)
 
-The single ranked work list (ISSUES.md §0 points here). Item 1 was last
+**STALE NOTE (2026-11-16 audit, ISSUES I72): items 1–3 below were last ranked 2026-11-09 and predate the spawn / NG+ / parallel-world campaign; the live direction = the user's 2026-11-15 order (reverse the MAIN world first, parallel worlds follow).** The single ranked work list (ISSUES.md §0 points here). Item 1 was last
 re-ranked at dig #212 (2026-11-08, sources read then); item 0 carries the user
 queue through 2026-11-09.
 

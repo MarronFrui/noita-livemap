@@ -610,6 +610,7 @@ export function blitFixedArt(buffers, dataDir, matFile, visFile, sx, sy) {
       const hex = `${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`;
       const mname = materials.get(hex);
       if (mname === "air") { n += clearWorldPx(buffers, sx + i, sy + j); continue; } // C143's air arm (C196): the cell becomes air
+      if (!mname && r === 255 && g === 255 && b === 255 && !vis) continue; // I40(a): an UNMATCHED pure-white px (no material owns ffffff) is not painted — the heaven shop's 23,288 white px drew a cloud-white shape the game does not show (user, 2026-11-16)
       let color;
       if (mname) {
         color = materialPx(dataDir, mname, sx + i, sy + j, 0x51ce3f);
