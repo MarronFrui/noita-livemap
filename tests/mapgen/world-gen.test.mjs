@@ -489,6 +489,23 @@ describe.skipIf(!hasNoitaData())("ensureWorld — cached generation (repo gen-ca
     expect(win(1800, 1814, 34199, 34201)).toBe(45);
   });
 
+  test("I53 (a): a wall pixel displaced INTO a wang biome renders empty (P is zero outside wang cells), not rock", async () => {
+    if (!cacheDir || !world) return;
+    const isRock = (c) => !!c && c[0] >= 35 && c[0] > c[1];
+    // the solid_wall | wang line at x 28672 (chunk col 56, map row 26): the window ±45 px around it at display y 38144
+    const count = () => {
+      let n = 0;
+      for (let x = 28627; x <= 28717; x++) if (isRock(worldColorAt(world, x, 38144))) n++;
+      return n;
+    };
+    const on = count();
+    process.env.MAPGEN_WANG_INTO_WALL = "0";
+    let off;
+    try { off = count(); } finally { delete process.env.MAPGEN_WANG_INTO_WALL; }
+    expect(off).toBeGreaterThanOrEqual(55); // the old law: the wall persists into the displaced cave
+    expect(on).toBeLessThanOrEqual(35); // the byte law: the cave cut into it (E1: edge median 7 → 4 px vs C187)
+  });
+
   test("per-area .bin cache format: u32 w | u32 h | u32 attempt | rgb", async () => {
     if (!cacheDir || !world) return;
     const [key, m] = world.maps.entries().next().value;

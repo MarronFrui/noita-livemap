@@ -772,7 +772,11 @@ function edgePixelAt(world, gx, gy, wx, wy) {
   const laneDef = biomeChunkDef(world.config, gcx, gcy - SKY_ROWS);
   const pix = biomeAtPixel(world.config, wx + (world.pwDx ?? 0), Y); // C187's noise reads the TRUE x (GetBiomeAt 0x909da0 adds [0x38] to the unwrapped x; only the chunk index wraps)
   if (!pix || pix === laneDef) return undefined;
-  const r = noisePixelFor(world.config, pix, world.seed ?? 0, gx + (world.pwDx ?? 0), gy, world.dataDir);
+  let r = noisePixelFor(world.config, pix, world.seed ?? 0, gx + (world.pwDx ?? 0), gy, world.dataDir);
+  // I53 (a): a pixel displaced INTO a wang biome out of a NOISE chunk (the cave bulging into the wall) reads the global wang image P (driver
+  // kind 2, C186) where the chunk has no wang cells: P is memset(0) at Init (SetSize 0x8f95c0 → 0x1033a5e memset), field 0 ≤ 0.5 ⇒ the sampler
+  // (0x90e02b) writes no material (the cell stays empty) ⇒ the pixel is the biome backdrop, never the wall.
+  if (!r && pix.templateFile && !laneDef?.templateFile && process.env.MAPGEN_WANG_INTO_WALL !== "0") r = { solid: false };
   if (!r) return undefined;
   const tbuf = biomeChunkDef(world.config, ccx, ccy - SKY_ROWS) === pix ? null : world.templates?.get(`${ccx},${ccy}`);
   let edgeAir = false;
