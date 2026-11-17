@@ -66,4 +66,11 @@ describe.skipIf(!exe)("A27 — the writers of DAT_01327ffc (world seed)", () => 
     expect(hex(0x6e1dbd, 5)).toBe("e8fe220000"); // call 0x6e40c0; mov bl,al
     expect(hex(0x6e40e9, 7)).toBe("6a15684c7e1901");
   });
+
+  it("the preset seed [0x13276a0] = the launch argument `WORLD_SEED` (argv parser 0x45ed80: compare token @0x45fc33, parse into 0x13276a0 via 0x9c4df0 @0x45fc43..0x45fc4a)", () => {
+    expect(hex(0x116c8ac, 11)).toBe(Buffer.from("WORLD_SEED\0").toString("hex"));
+    expect(hex(0x45fc33, 5)).toBe("baacc81601");
+    expect(hex(0x45fc43, 5)).toBe("68a0763201");
+    expect(hex(0x45fc4a, 5)).toBe("e8a1515600");
+  });
 });
