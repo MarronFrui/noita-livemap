@@ -60,4 +60,10 @@ describe.skipIf(!exe)("A27 — the writers of DAT_01327ffc (world seed)", () => 
     expect(hex(0x6e1ec1, 7)).toBe("8d8c24a0020000");
     expect(hex(0x6e1ec8, 5)).toBe("e863e9ffff"); // call 0x6e0830
   });
+
+  it("0x6e1c50's selector BL = 0x6e40c0() = whether the save file `??SAV/world_state.xml` exists (string @0x1197e4c, handed to the file-exists vtable call): a saved world takes its seed from the slot record, a fresh game from 0x9118b0", () => {
+    expect(hex(0x1197e4c, 0x15)).toBe(Buffer.from("??SAV/world_state.xml").toString("hex"));
+    expect(hex(0x6e1dbd, 5)).toBe("e8fe220000"); // call 0x6e40c0; mov bl,al
+    expect(hex(0x6e40e9, 7)).toBe("6a15684c7e1901");
+  });
 });
