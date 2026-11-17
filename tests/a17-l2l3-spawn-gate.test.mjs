@@ -78,3 +78,16 @@ describe.skipIf(!exe)("A17 walk draw-site census (exe-gated)", () => {
     for (const va of [0x8ef258, 0x8ef306, 0x8ef440, 0x8ef4e8, 0x8ef5aa, 0x8ef677, 0x8ef72b]) expect(hex(va, 6)).toBe("69c9a7410000");
   });
 });
+
+// A17 step 4b: the caller's walk section (0x8eff39..0x8f0663 in 0x8efdd0): 31 draw sites in bytes; the lane select = 3 − trunc(−3u) ∈ {3,4,5}
+// (K = −3.0 @0x11e05f8) so the jump table's arms 0..2 (@0x8f02e7 / 0x8f0307 / 0x8f0324, 3 sites) are UNREACHABLE ⇒ 28 reachable sites = the port's
+// 28 (cursor 1, case A 2, case B 2, switch 7 [2 jitter + Y0 + lane + 3 arms], budget section 9, flag=1 section 5, two 50/101 gates 2).
+describe.skipIf(!exe)("A17 caller walk-section census (exe-gated)", () => {
+  it("lane select constants and jump table: only arms 3,4,5 reachable", () => {
+    expect(hex(0x11e05f8, 8)).toBe("00000000000008c0"); // -3.0
+    expect(hex(0x11dfef0, 8)).toBe("0000000000001840"); // 6.0 (Y0 = trunc(6u))
+    const t = hex(0x8f2fd0, 24).match(/.{8}/g).map((w) => Buffer.from(w, "hex").readUInt32LE(0));
+    expect(t).toEqual([0x8f02e7, 0x8f0307, 0x8f0324, 0x8f0341, 0x8f035e, 0x8f037b]);
+    expect(hex(0x8f02d5, 5)).toBe("2bc883f905"); // sub ecx,eax ; cmp ecx,5
+  });
+});
