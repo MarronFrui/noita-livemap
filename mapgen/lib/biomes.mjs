@@ -215,6 +215,8 @@ function parseBiomeDefinition(dataDir, filename) {
         blobCavesStrengthMax: num(head, "blob_caves_strength_max"),
         caveChildsMin: num(head, "cave_childs_min"),
         caveChildsMax: num(head, "cave_childs_max"),
+        // A17 d1b: the CavesSetup ctor 0x4ae580 defaults spawn_percent = 0.05f (@0x4ae648); 37 shipped files write "0"
+        spawnPercent: Math.fround(num(head, "spawn_percent") ?? 0.05),
         caveCountMin: num(head, "cave_count_min"),
         caveCountMax: num(head, "cave_count_max"),
         caveStrengthMin: num(head, "cave_strength_min"),

@@ -300,14 +300,16 @@ describe.skipIf(!hasData)("composed-content laws (dig #144, I34/I33)", () => {
   //   (2) desert has zero CaveStructure records and keeps 0.00%, so the
   //       record lane is not the plane's sole writer (the capture shows
   //       65.19% solid there);
-  //   (3) field parity: the record lane is field-inert (spawn_percent="0"
-  //       across all 55 biomes).
+  //   (3) field parity: the record lane is field-inert; the field-solid pins
+  //       move only with the stream (A17 d1b: 20 shipped biomes omit
+  //       spawn_percent ⇒ the walk's chain runs at the 0.05 default).
   test("dig #164 byte-plane count: the record lane stamps nonzero bytes (FAILS old 0.00%), desert 0-records stays 0 (the writer-hunt evidence), field parity holds", async () => {
     const { buildCavesField } = await import("../../mapgen/lib/caves-field.mjs");
     const { loadBiomeConfig } = await import("../../mapgen/lib/biomes.mjs");
     const cfg = loadBiomeConfig(DATA_DIR);
     // field-solid % under the MINSTD seed lane (C177)
-    const pins = { _EMPTY_: 94.29, desert: 98.07, winter: 94.29 };
+    // A17 d1b: pins re-measured with the walk's spawn chain ported (spawn_percent default 0.05 ⇒ the chain's draws shift the stream); pre-d1b = 94.29 / 98.07 / 94.29
+    const pins = { _EMPTY_: 94.74, desert: 99.13, winter: 94.52 };
     const coverage = { _EMPTY_: NaN, desert: 0, winter: NaN }; // desert's XML census: 0 records
     for (const defName of Object.keys(pins)) {
       const def = [...cfg.biomes.values()].find((d) => d.name === defName);

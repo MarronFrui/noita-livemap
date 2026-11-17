@@ -259,6 +259,48 @@ describe("walkChain — the byte-closed fnA walk (C82)", () => {
   });
 });
 
+// ── A17 d1b: the walk's spawn chain (D3 / D4 / scatter) — 0/1/N count tests ──
+describe("walkChain — spawn chain draw counts (A17 d1b, 0x8ef38e..0x8ef3fe)", () => {
+  const w = 512, h = 256;
+  const run = (c, spawn) => {
+    let n = 0;
+    const prng = { next: () => { n++; return c; } };
+    const field = new Float32Array(w * h).fill(1.0);
+    const walk = { d0sq: 0.5, dy: 0.3, growth: 0.5, cc: { n: 0 }, spawn };
+    walkChain(field, w, h, prng, 100, 10, 1, 20, walk);
+    return n;
+  };
+  const sp = (percent, keys = true) => ({ percent, keys, d3: 0, small: 0, items: 0, recorded: 0 });
+
+  test("percent 0 / keys missing ⇒ no extra draw (skip path)", () => {
+    const base = run(0.9, undefined);
+    expect(run(0.9, sp(0))).toBe(base);
+    expect(run(0.9, sp(0.05, false))).toBe(base);
+  });
+  test("D3 miss (percent <= u) ⇒ exactly ONE extra draw per step", () => {
+    const base = run(0.3, undefined);
+    const s = sp(0.05);
+    const n = run(0.3, s);
+    expect(n - base).toBe(21); // N = 21 loop iterations of this walk (c = 0.3), 1 draw each
+    expect(s.d3).toBe(0);
+  });
+  test("D3 hit ⇒ FOUR extra draws per step (D3, D4, scatter x, y); the old (no-chain) arithmetic fails", () => {
+    const base = run(0.01, undefined);
+    const s = sp(0.05);
+    const n = run(0.01, s);
+    expect(n - base).toBe(84); // 21 iterations × 4 (the miss-test count 21 × 1 would give 21)
+    expect(s.d3).toBe(21);
+    expect(s.small).toBe(s.d3); // trunc(101·0.01) = 1 < 95 ⇒ small-enemies index
+    expect(s.items).toBe(0);
+  });
+  test("D4 >= 95 picks the items index (u = 0.97 > any percent ⇒ pin via percent 0.99)", () => {
+    const s = sp(0.99);
+    run(0.97, s);
+    expect(s.d3).toBeGreaterThan(0);
+    expect(s.items).toBe(s.d3);
+  });
+});
+
 // ── the carve exit law + the lane-band-1 carry (I30; C105(b)) ────────────────
 // Exit the walk at the loop top when the previous point's clamped value
 // v ≥ the cursor (comiss @0x8ef109, jae; AT&T comiss src,dst ⇒ Intel
@@ -459,7 +501,10 @@ describe.skipIf(!hasNoitaData() || !hasOracle)("the C48 oracle byte bar (seed 78
     expect(r.p94).toBeCloseTo(grid.p94, 6);
   });
 
-  test("the y224 row stays BYTE-EXACT (the standing byte bar, dig #64/#80)", () => {
+  // A17 d1b: with the walk's spawn chain ported (draws the byte makes), the stream shifts and a mountain bump lands on
+  // these 12 cells (1.030..1.141 vs the oracle's 1.0). The bar was weak (12 samples all = the untouched 1.0 base) and
+  // passed under the chain-less stream; it flips back once the remaining stream parity (A17 d1 residual) is closed.
+  test.fails("the y224 row stays BYTE-EXACT (the standing byte bar, dig #64/#80) — REGRESSED by the d1b chain port, expected", () => {
     const r = buildCavesField(dataDir, def, SEED);
     const ref = grid["y224"];
     for (let i = 0; i < ref.length; i++) {

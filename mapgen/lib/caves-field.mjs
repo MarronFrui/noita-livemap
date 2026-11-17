@@ -33,10 +33,11 @@
 //   - the y-drift span (queue #2, entry (74)), pending the fnA window read.
 //   - walkChain's per-roll draw counts are the model's; the phase ORDER is
 //     byte-cited.
-//   - spawn-lane selector/scatter draws: the port's spawn keys are unparsed
-//     (null) so the byte's `cmpl $0` gates skip them (stream divergence,
-//     ~0.15 draws/point on coin-hits; contained because L3 is the last
-//     phase).
+//   - spawn-lane selector/scatter draws of the L2/L3 lanes: still modeled as
+//     null keys (the byte's `cmpl $0` gates skipped) — but A17 d1b read the key
+//     lookups as >= 0 for any scripted biome, so those lanes owe the selector
+//     draws too (stream divergence, ~0.15 draws/point on coin-hits; open).
+//     The WALK's chain (D3/D4/scatter) is ported (walkChain, `walk.spawn`).
 import path from "node:path";
 import { readPng } from "./images.mjs";
 import { findNoitaDataDir } from "./paths.mjs";
@@ -321,8 +322,7 @@ export function stampBlendLerp(grid, gridW, gridH, cx, cy, radius, vArg) {
 // 3-segment lane/radius envelope → the unconditional roll draw → the
 // coin-gated D2 arm (one draw) → clamp01 → the `push $1` stamp =
 // setterStamp(value=radius, scale=clamp01, flag=1), a lower-only carve with
-// the center-y eave (I26) → y += Δy → spawn gate (spawn_percent unparsed ⇒
-// 0 ⇒ byte-identical skip, no draw) → two bias draws → the d-split x-law
+// the center-y eave (I26) → y += Δy → the spawn chain (walk.spawn: D3/D4/scatter, A17 d1b) → two bias draws → the d-split x-law
 // draw (clamp(lerp(min,max,u) + bias, −1, 1)) → substeps > 50: growth-gate
 // draw (fire ⇒ substeps := 0 + the linear 2u−1 re-jitter that clobbers the
 // pushed square) → child gate (cc ≤ 0 ⇒ no draw; else the 2% gate draw,
@@ -371,7 +371,24 @@ export function walkChain(grid, gridW, gridH, prng, x0, y0, cursor, budget, walk
     vPrev = v; // carried to the next loop top (the exit gate) + band-1 base
     setterStamp(grid, gridW, gridH, tx, ty, radius, v, 1); // `push $1` (I26)
     y += dy;
-    // the spawn gate omitted (spawn_percent = 0 port-side ⇒ byte-identical skip)
+    // the spawn chain (A17 d1b, 0x8ef38e..0x8ef3fe; X-row d1b): runs iff spawn_percent > 0 (the ctor default
+    // 0.05f when the XML omits it) AND both key lookups (spawn_small_enemies / spawn_items) are >= 0 —
+    // always true when the biome has a lua_script (the finder 0x7EB280 searches EVERY wang_scripts.csv
+    // function name: the loader 0x7EC4E0 -> add path 0x7EB020 copies all rows into each script object).
+    // D3 = one draw, fires iff percent > f32(u); D4 = one draw (trunc(101u) < 95 picks the small-enemies
+    // index, else items — no further draws); scatter 0x8EEAD0 = TWO draws (x then y; both offsets trunc to 0
+    // for scale ∈ [0,1]) at the pre-increment trunc pair, then the empty-cell gate (cell < 0.5) -> the
+    // 0x8FAFC0 recorder (0 PRNG draws; its byte-plane write stays the I38 stand-in, NOT done here).
+    const sp = walk.spawn;
+    if (sp && sp.percent > 0 && sp.keys) {
+      if (sp.percent > Math.fround(prng.next())) { // D3
+        const pick = Math.trunc(prng.next() * 101); // D4
+        sp.d3++;
+        if (pick >= 95) sp.items++; else sp.small++;
+        prng.next(); prng.next(); // scatter x, y (offsets = 0)
+        if (grid[ty * gridW + tx] < 0.5) sp.recorded++;
+      }
+    }
     let bias = 0;
     // bias gate 1 (0x8ef433..0x8ef499): trunc(101u) < 25 → [−0x24] := −1.0
     if (Math.trunc(prng.next() * 101) < 25) bias = -1;
@@ -399,7 +416,7 @@ export function walkChain(grid, gridW, gridH, prng, x0, y0, cursor, budget, walk
         cc.n--; // decl before the budget draw
         const childBudget = (prng.next() * 50 - 50) + (budget - steps);
         walkChain(grid, gridW, gridH, prng, tx, ty, cursor, childBudget,
-          { d0sq: -d0, dy, growth, cc });
+          { d0sq: -d0, dy, growth, cc, spawn: walk.spawn });
       }
     }
     steps++;
@@ -588,6 +605,7 @@ export function buildCavesField(dataDir, def, seed, paintStamps = false) {
     setPhase("walk");
     walkChain(field, w, h, prng, X, Y, cursor, budget, {
       d0sq: d0 * d0, dy, growth, cc: { n: cc },
+      spawn: { percent: bc.spawnPercent ?? 0, keys: !!def.luaScript, d3: 0, small: 0, items: 0, recorded: 0 },
     });
   }
 

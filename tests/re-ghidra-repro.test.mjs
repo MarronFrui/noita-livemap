@@ -20,6 +20,8 @@ const row = (id) => md.split("\n").find((l) => l.startsWith(`| ${id} |`)) ?? "";
 const md5Of = (dir, names) => { const h = crypto.createHash("md5"); for (const n of [...names].sort()) h.update(fs.readFileSync(path.join(dir, n))); return h.digest("hex"); };
 // X235's VAs are listed in its row; X234 = every other ghidra-full file
 const x235 = (/WHOLE Ghidra functions[^(]*\(([^)]*)\)/.exec(row("X235"))?.[1].match(/\b[0-9a-f]{6,7}\b/g) ?? []);
+// X236's VAs are listed in its row's file cell (7 functions: the A17 d1b key-hit chain)
+const x236 = (/\(7 files[^)]*\)/.exec(row("X236"))?.[0].match(/\b[0-9a-f]{6,7}\b/g) ?? []);
 const name = (va) => `ghidra-full-${va}.asm`;
 
 describe("manifest rows (data-free)", () => {
@@ -38,7 +40,10 @@ describe.skipIf(!ready)("X234/X235 regenerate byte-identically through scripts/r
       execFileSync("scripts/re-ghidra.sh", ["asm", tmp, vas.join(",")], { stdio: "pipe", timeout: 600000 });
       for (const f of all) expect(fs.readFileSync(path.join(tmp, f)).equals(fs.readFileSync(path.join(GF, f))), f).toBe(true);
       const s235 = new Set(x235.map(name));
-      const a = all.filter((f) => !s235.has(f)), b = all.filter((f) => s235.has(f));
+      const s236 = new Set(x236.map(name));
+      const a = all.filter((f) => !s235.has(f) && !s236.has(f)), b = all.filter((f) => s235.has(f)), c = all.filter((f) => s236.has(f));
+      expect(c.length).toBe(7);
+      expect(md5Of(tmp, c)).toBe(/`([0-9a-f]{32})`/.exec(row("X236"))[1]);
       expect(md5Of(tmp, b)).toBe(/`([0-9a-f]{32})`/.exec(row("X235"))[1]);
       expect(md5Of(tmp, a)).toBe(/`([0-9a-f]{32})`/.exec(row("X234"))[1]);
     } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
