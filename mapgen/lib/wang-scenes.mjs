@@ -195,7 +195,7 @@ export class WangLuaHost {
     });
     // I68 / C205 (bindings 0x833420 Randomf, 0x834170 ProceduralRandom, 0x834840 ProceduralRandomf, read dig-round-3): every draw = poro Next()
     // (0x10098c0, the K scale = nextK); the float forms compute in float32 (mulss / subss / addss on cvtsd2ss'd operands) and push the float as a double;
-    // 0 / 2 args of the Procedural pair push the raw double u. ProceduralRandom keeps its pre-round float semantics (the int pick reading was UNPROVEN; ProceduralRandomi is the int form);
+    // 0 / 2 args of the Procedural pair push the raw double u. all arms byte-read (I68 round 5, tests/i68-procedural-bytes.test.mjs);
     // ProceduralRandomf 3 args = float u·a. Both Procedural seed = SetRandomSeed(worldSeed + NG, x, y) (0x9119d0 + [0x1328010], x / y f64).
     const f = Math.fround;
     const flerp = (u, a, b) => f(f(f(u) * f(f(b) - f(a))) + f(a)); // (float)u * (b - a) + a
@@ -209,9 +209,10 @@ export class WangLuaHost {
     const proc = (asInt) => (Ls, n) => {
       const g = seededPrng(this.seed, argNum(Ls, 1), argNum(Ls, 2));
       const u = g.nextK();
-      if (n <= 2) return u;
+      // 0x834ef0 ProceduralRandomi, 2 args (byte-read, I68 round 5): r = u<0 ? u-0.5 : u+0.5 (0.5 = f64 @0x11dfdd8), pushed as an INTEGER via ftol (= trunc, so 0 / 1)
+      if (n <= 2) return asInt ? Math.trunc(u < 0 ? u - 0.5 : u + 0.5) : u;
       if (n === 3) return asInt ? Math.trunc(u * (Math.trunc(argNum(Ls, 3)) + 1)) : flerp(u, 0, argNum(Ls, 3));
-      if (asInt) { const a = Math.round(argNum(Ls, 3)), b = Math.round(argNum(Ls, 4)); return a + Math.trunc(u * (b - a + 1)); }
+      if (asInt) { const a = Math.trunc(argNum(Ls, 3)), b = Math.trunc(argNum(Ls, 4)); /* lua_tointeger = trunc */ return a + Math.trunc(u * (b - a + 1)); }
       return flerp(u, argNum(Ls, 3), argNum(Ls, 4));
     };
     // 0x834170 (byte-read round 4: 3 args = lua_tointeger(a) → trunc(u·(a+1)) pushed as an INTEGER @0x83460b..0x834629; 4 args = lua_tonumber a, b → float32 (u·(b−a)+a) @0x8347df..0x8347eb)
