@@ -40,7 +40,7 @@
 import path from "node:path";
 import { readPng } from "./images.mjs";
 import { findNoitaDataDir } from "./paths.mjs";
-import { NollaPrng } from "./wang-js.mjs";
+import { NollaPrng, GAME_K } from "./wang-js.mjs";
 import { simplex2d, latticeGrad2d, latticeVal2d } from "./noise-proto.mjs";
 
 export const CAVES_FIELD_VER = "caves-field v6 walk-exit (2026-10-13, dig #127 I30: the walk's loop-top carve EXIT gate v_prev >= cursor @0x8ef109 (C105(b), comiss mapping byte-verified in dig #126) + the t<0.2 lane band's base = the carried v_prev (@0x8ef12b..0x8ef13d, not 0); the walk-length distribution = byte-BIMODAL (count-test census)); v5 composition (2026-10-10, dig #120: loop-B top-band runs, blob y ∈ [25,h−5], L2 2-pass chains, L3 do_beginning_down chains, the t² blend + setterStamp carve arm; dig #122 I26: the walk stamp = setterStamp flag=1 (lower-only carve + the center-y q⁸ eave), the record stamp = the 0x8EF870 two-sided template lerp, carveCircle retired to the legacy model; 2026-10-11 dig #123 I28: the record lane = a draws-ONLY consumer (count up-from-min + the ctor-seed/resolver-iff-$[lo-hi]/X/Y/strength per-stamp budget; the engines no-op on the ctor-empty template); 2026-09-21 dig #55/#61/#64/#65/#68 byte-order swap; 2026-09-22 dig #81: phase 1 = mountain_count)";
@@ -424,7 +424,7 @@ function isSolidCell(v) {
 // 0x834e0b5f/2^48 signed-division magic). State = f64 seeded
 // f64(uint32(seed)) + the sign-table correction (0x11E0BA0, ctor 0x8F9470
 // head), persisted on P+0 across all fnB phases. next() steps the state and
-// returns state × 1/2³¹ (0x11DF988); the ≤0 ⇒ +0x7FFFFFFF correction keeps
+// returns state × K, K = the double 4.656612875e-10 @0x11DF988 (NOT 2⁻³¹ = 4.656612873077e-10: 4.1e-10 relative apart; the inline draws @0x8f130e.. are `mulsd [0x11df988]`); the ≤0 ⇒ +0x7FFFFFFF correction keeps
 // the state positive, so u ∈ (0,1).
 export function makeMinstd(seed) {
   let state = seed | 0; // the signed-32 wrap = the ctor's cvttsd2si trunc
@@ -436,7 +436,7 @@ export function makeMinstd(seed) {
       let t = 16807 * lo - 2836 * hi;
       if (t <= 0) t += 0x7fffffff;
       state = t;
-      return t * (1 / 2 ** 31);
+      return t * GAME_K;
     },
     get state() {
       return state;
