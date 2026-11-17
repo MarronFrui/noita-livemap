@@ -259,62 +259,49 @@ of these mechanisms, cite the row instead of re-running it.
 
 ## 9. Open frontier (ranked)
 
-**STALE NOTE (2026-11-16 audit, ISSUES I72): items 1–3 below were last ranked 2026-11-09 and predate the spawn / NG+ / parallel-world campaign; the live direction = the user's 2026-11-15 order (reverse the MAIN world first, parallel worlds follow).** The single ranked work list (ISSUES.md §0 points here). Item 1 was last
-re-ranked at dig #212 (2026-11-08, sources read then); item 0 carries the user
-queue through 2026-11-09.
+Re-ranked 2026-11-17 (synthesis; replaces the 2026-11-09 'surface band = the only
+objective' list). Live direction = the user's 2026-11-15 order: the MAIN world,
+terrain AND objects, byte-exact; parallel worlds / NG+ render follow. The single
+ranked work list (ISSUES.md §0 points here). Blocked until the user can run them:
+new seed captures and the Cheat Engine band-matrix dump (`experiments/ce-dump-bandmatrix.lua`).
 
-0. **User queue (2026-11-09):** I62 FIXED (rooms filled with rock: the air state, the image-spawn lane, A24). I63 FIXED (splice placeholders = the P-empty arm). I64 FIXED (cursed rock = rock_static_cursed C185 + the edge law). I66 FIXED (2-px chunk-edge seams: the noise mask cell 51 + the bin edge strip, A25). Open: I65 (the Cauldron room at 42_24 is NATIVE — built by exe code, not data; the next step is an REA dig for the room builder).
-1. **Surface band — the only objective (user mandate; ISSUES §0).** The band's
-   shape = the Topology lane (§8 row 75, C178); the cell law = classify-or-air
-   (C180, C183). The left-to-right meter (E1) =
-   `mapgen/experiments/2026-11-03-dig211-surface-line.mjs` (+ the winter
-   per-column profile `mapgen/experiments/dig212-winter-profile.mjs`).
-   Remaining, in order:
-   - **a. The winter band's placement class (I48 / the A4 residual):** the
-     ±100–260 px medians (tiles 17/27/18/14/12/21). The former "tile-15
-     hole" is closed: it was the backdrop clip (C184, dig #212), not terrain. The static arms (bandParams,
-     insidePerlin, the band-matrix fill + resolve, the region grower) are
-     port-correct (dig #212 part 1, commit `32b0282`); the open half = the
-     runtime band-matrix RESOLUTION. Arbiter = a game-side capture via
-     `mapgen/experiments/ce-dump-bandmatrix.lua` →
-     `mapgen/experiments/parse-bandmatrix.mjs`. The insidePerlin case arms
-     are NOISE and cannot move the surface line (ISSUES Notes 2026-11-03).
-   - **b. The structure-tiles colour law (I43 + I51):** the colour law
-     itself is CLOSED (C185, dig #213: material textures at the world
-     pixel). Remaining: blitScene still paints the mountain art's material
-     keys through its placeholder fill (I43); the wang-bin lane's `SHADES`
-     → C185; the family MIX at 38_14 (I51(b)).
-   - **c. The user's obs queue:** the lake-top island → the lavalake walls /
-     the dark-blue-at-predictable-spawns class (ABOUT (210)). (The wang
-     missing chunks = CLOSED, I54: the wang spawn-scene lane.)
-   - **d. The surface line (I57, dig #217):** the hills' surface = the band
-     ramp's r = 0.51 contour (C188) and its phase (xBase) is confirmed
-     (§8 row 81). Remaining: the positional residual at game chunks x 8–9
-     (every seed; the seed-…192 cliff + y ≈ 0 plateau), and the vegetation
-     lane (I44) that the capture's top pixels mostly show.
-2. **Below the surface band (queued behind it, ISSUES §0):** the deep-band
-   soil/rock writer (I45), the splice-scene floor (I39), The Work bands
-   (I3/I6; I5 closed dig #214). The Work's interior = the main band re-read
-   through P's wrap (C186, dig #215, §8 row 79) — its residual rides on the
-   main band's own content error. The side walls' sinusoid = the biome-edge
-   law (C187, dig #216, §8 row 80); open: the wall interior (solid_wall's
-   classify, I6) and the main band's cave-into-wall edge side
-   (I53 (a); the noise side landed dig #218, C189). Parallel worlds parked (I16).
-3. **Parked, pre-surface-era items:**
-   - Cascade-class spawn offsets (potions/wands from the wand_altar art + RNG
-     gate) — needed to extend the spawn judge beyond direct triggers.
-   - **12 border-zone key mismatches** (lab-scope, §4): systematic across
-     seeds; do not chase until the lab scope needs it. ABOUT_MATH §7.9.
-   - **Small-variant-pool content:** the 17.9% two-agree-one-differs capture
-     class (mapcap/README).
-   - **Post-wang finalize layers** (`fillMainPath`, `fillBlockedRooms`,
-     `fillC0ffee`, `ClearPath`, random-material fills): re-derive from the
-     binary, never from noitool. The `<RandomColor>` consumer chain is read
-     (§8 row 35, C94); remaining = the resolver bodies + residuals (I24).
+0. **Objects — closed lanes (do not re-open without a falsifier):** wands / spells /
+   perks / chests / potions / pouches / boss drops run the game's own Lua on
+   `lib/entity-runtime.mjs` (digs #234–#238, C200–C204; Telescope agreement:
+   5,000/5,000 wands, 45/45 perks + 11/11 orbs, 110/110 shop spells, 1,191/1,200
+   chests, 1,600/1,600 potions).
+1. **Objects — remaining reads (no new capture needed):**
+   - A28: the position law of a spawn trigger inside a placed scene (the scene
+     spawn pass after `0x90c1f0`) + A20 (chunk-streaming order for `is_unique`).
+   - A27: the meaning of `0x663a90` (the game-mode predicate gating the spell
+     lists) + the writers of `DAT_01327ffc`.
+   - I68: the Lua RNG bindings' unread arms (ProceduralRandom 0-/2-arg returns,
+     ProceduralRandomf 3-arg, ProceduralRandomi) + the `NollaPrng.next()` scale audit.
+   - A30 / A31: the other item scripts, `ComponentGetValue` float formatting, the
+     material loader (id order, centered physics bodies) — M-grade today.
+   - I24: the `<RandomColor>` resolvers (reachability byte-verified 2026-11-16).
+   - I69 open: rare / conditional bosses (secret_altar book boss, boss_sky,
+     wizardcave_gate spawners).
+2. **Terrain content (main world):**
+   - I57 residual at game chunks x 8–9 (every seed) + the vegetation lane (I44→I31(d)).
+   - I53(a): the cave-into-wall side of the biome-edge law in the main band.
+   - I50a: the winter band's runtime band-matrix resolution (CE-blocked).
+   - I56: sky-band wang shapes; I61 / I2: the pyramid scenes (worst 52_14);
+     I11 / I14: the Holy Mountain tiles; I71: the lava-lake top (column-dependent).
+   - I65: the Cauldron room (native, built by exe code — REA dig for its builder).
+   - I6 / I43 / I51(b): wall interior classify, blitScene's fill, the family mix.
+   - Render laws A22 (terrain probe for RaytracePlatforms), A23 (liquid / gas colour).
+3. **Underground caves lane (I31):** presence / carve, the byte-plane role, the
+   deep-band soil/rock writer — opt-in (`SURFACE_V3`), behind the main-band items.
+4. **Parallel worlds + NG+ render (I16, I70, A32):** after the main world is
+   byte-exact; the NG+ render needs an NG+ capture or Telescope run headless.
+5. **Housekeeping:** I29 (canon audit stages 2–3), I72 (audit the next stale group).
 
 Closed: the fill sub-seed chain + hasPath (§4, §5; 12/12 spawn constraints,
 8/8 accept/reject, `lib/generate-exact.mjs`) and the port read-offset
 convention (real-area fills anchor at ~(3,3) px) — ABOUT_MATH §6 (2026-09-08).
+Closed surface-band items (the Topology lane C178, classify-or-air C180/C183,
+the backdrop clip C184, the cell colour law C185, the biome-edge law C187) live in §8 / §12.
 
 ## 10. Working principles
 
