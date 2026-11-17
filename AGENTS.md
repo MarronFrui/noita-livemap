@@ -96,6 +96,12 @@ The byte side of every dig reads `noita_dev.exe` through the REA MCP server
   `close_binary` at session end. REA's Ghidra project is per-session (it
   is deleted on close), so the evidence bundle is the durable artifact.
 
+- **Cite gate (Ghidra full functions).** `tests/re-cites.test.mjs` refuses a
+  MANIFEST row whose cited VA range is not WHOLE Ghidra function(s) per
+  `mapgen/re/function-bounds.tsv` (regen: `scripts/re-ghidra.sh bounds <file>`);
+  `mapgen/re/cites-grandfathered.txt` = the pre-gate rows (shrink-only, never
+  add). Export a function with `scripts/re-ghidra.sh asm <dir> <va,...>` (or REA
+  `analyze_function`); the same test checks every `.asm` byte-equals the pinned exe.
 - Tests: vitest battery in `tests/` (`npm test`); data-dependent suites
   auto-skip without extracted data.
 - No linter/formatter is configured at the repo root; there is no root
