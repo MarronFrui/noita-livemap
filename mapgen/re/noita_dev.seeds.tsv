@@ -133,3 +133,8 @@
 0x720e10	function	World_Teardown
 0x6e1c50	function	World_LoadStart
 0x6e0830	function	Record70_CopyCtor
+0x79d0c0	function	SlotTable_Init
+0x79d090	function	SlotRecord_Default
+0x79ccb0	function	SlotRecord_Load
+0x790f50	function	WorldHeader_Serialize
+0x6e3560	function	SlotRecord_Copy
