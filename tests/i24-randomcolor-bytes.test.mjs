@@ -36,4 +36,16 @@ describe.skipIf(!exe)("I24 — RandomColor consumer chain bytes (C94, §8 row 35
     expect(exe.readDoubleLE(f.offset)).toBeCloseTo(-4.656612875e-10, 18);
   });
   it("ret @0x905faa = c3", () => { expect(hex(0x905faa, 1)).toBe("c3"); });
+  it("the resolver the consumer installs (0x905acd: movl $0x8ee1b0,0x140(%eax)) is the CellFactory colour→index thunk 0x8ee1b0", () => {
+    expect(hex(0x905acd, 10)).toBe("c780400100" + "00b0e18e00");
+    // singleton @0x134632c (new 0x1a0 B, ctor 0x65f480), then ecx=[obj+0x18]; call 0x741a50(colour)
+    expect(hex(0x8ee1d3, 5)).toBe("a12c63340" + "1");
+  });
+  it("0x741a50 = colour (24-bit) → material index: == [+0x2c] colour → 0; else record i (stride 0x290, colour at rec+0x40 from base [+0x1c]+0x2d0 for i = 1..[+0x28]-1); miss → -1", () => {
+    expect(hex(0x741a59, 6)).toBe("81e6ffffff00");
+    expect(hex(0x741a5f, 3)).toBe("8b422c");
+    expect(hex(0x741a82, 6)).toBe("81c2d0020000");
+    expect(hex(0x741a9c, 6)).toBe("81c290020000");
+    expect(hex(0x741aa7, 3)).toBe("83c8ff");
+  });
 });
