@@ -99,8 +99,9 @@ The byte side of every dig reads `noita_dev.exe` through the REA MCP server
 - **Cite gate (Ghidra full functions).** `tests/re-cites.test.mjs` refuses a
   MANIFEST row whose cited VA range is not WHOLE Ghidra function(s) per
   `mapgen/re/function-bounds.tsv` (regen: `scripts/re-ghidra.sh bounds <file>`);
-  `mapgen/re/cites-grandfathered.txt` = the pre-gate rows (shrink-only, never
-  add). Export a function with `scripts/re-ghidra.sh asm <dir> <va,...>` (or REA
+  a sub-range is cited as `0xA..0xB ⊂ 0xE..0xF` (the ⊂ range = whole function(s), each
+  exported whole under `mapgen/extractions/`); `mapgen/re/cites-grandfathered.txt` = pre-gate
+  rows (now empty; never add). Export a function with `scripts/re-ghidra.sh asm <dir> <va,...>` (or REA
   `analyze_function`); the same test checks every `.asm` byte-equals the pinned exe.
 - Tests: vitest battery in `tests/` (`npm test`); data-dependent suites
   auto-skip without extracted data.

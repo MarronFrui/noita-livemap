@@ -24,15 +24,26 @@ export function checkRange(F, a, b) {
   if (b < last[2] - PAD || b > last[2] + PAD * 4) return { ok: false, why: `ends ${b < last[2] ? 'inside' : 'past'} function ${last[0].toString(16)}..${last[2].toString(16)}` };
   return { ok: true };
 }
+/** -> { ok, why } for one parsed MANIFEST range: whole function(s), OR a sub-range written
+ *  `0xA..0xB ⊂ 0xE..0xF` where the OUTER range is whole function(s) and contains it. */
+export function checkCite(F, r) {
+  if (!r.outer) return checkRange(F, r.a, r.b);
+  const [e, f] = r.outer;
+  if (r.a < e || r.b > f + PAD * 4) return { ok: false, why: `sub-range not inside its ⊂ range 0x${e.toString(16)}..0x${f.toString(16)}` };
+  const c = checkRange(F, e, f);
+  return c.ok ? c : { ok: false, why: `⊂ range: ${c.why}` };
+}
+export const RANGE_RE = /0x([0-9A-Fa-f]{6,8})\s*(?:\.\.|–|-)\s*0x([0-9A-Fa-f]{6,8})(?:\s*⊂\s*0x([0-9A-Fa-f]{6,8})\s*(?:\.\.|–|-)\s*0x([0-9A-Fa-f]{6,8}))?/g;
 export function manifestRanges(md = fs.readFileSync('mapgen/extractions/MANIFEST.md', 'utf8')) {
   const out = [];
   for (const l of md.split('\n')) {
     if (!l.startsWith('| X')) continue;
     const c = l.split('|').map((s) => s.trim());
     const slab = /SLAB|old convention|PRE-111/.test(c[3]);
-    for (const m of c[3].matchAll(/0x([0-9A-Fa-f]{6,8})\s*(?:\.\.|–|-)\s*0x([0-9A-Fa-f]{6,8})/g)) {
+    for (const m of c[3].matchAll(RANGE_RE)) {
       const a = parseInt(m[1], 16), b = parseInt(m[2], 16);
-      if (a >= 0x401000 && b > a && b <= 0x1100000 && b - a < 0x20000) out.push({ id: c[1], a, b, slab });
+      const outer = m[3] ? [parseInt(m[3], 16), parseInt(m[4], 16)] : null;
+      if (a >= 0x401000 && b > a && b <= 0x1100000 && b - a < 0x20000) out.push({ id: c[1], a, b, slab, outer });
     }
   }
   return out;

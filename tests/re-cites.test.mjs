@@ -5,7 +5,7 @@
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { loadBounds, checkRange, manifestRanges } from "../scripts/re-cites-lib.mjs";
+import { loadBounds, checkRange, checkCite, manifestRanges, PAD } from "../scripts/re-cites-lib.mjs";
 import { loadPE, LINE } from "../scripts/re-bytecheck-lib.mjs";
 import { TARGET, PINNED_SHA256, sha256 } from "../scripts/rea-lib.mjs";
 
@@ -25,20 +25,56 @@ describe("cite gate — logic (data-free)", () => {
     expect(checkRange(syn, 0x1000, 0x10c0).ok).toBe(false);
     expect(checkRange(syn, 0x2000, 0x2010).ok).toBe(false);
   });
+  it("a sub-range may be cited only as `0xA..0xB ⊂ 0xE..0xF` with the ⊂ range whole and containing it", () => {
+    expect(checkCite(syn, { a: 0x1010, b: 0x1020, outer: [0x1000, 0x10ef] }).ok).toBe(true);
+    expect(checkCite(syn, { a: 0x1010, b: 0x1020, outer: [0x1000, 0x11ff] }).ok).toBe(true); // union of whole fns
+    expect(checkCite(syn, { a: 0x1010, b: 0x1020 }).ok).toBe(false); // bare sub-range
+    expect(checkCite(syn, { a: 0x1010, b: 0x1020, outer: [0x1000, 0x10c0] }).ok).toBe(false); // outer is itself a window
+    expect(checkCite(syn, { a: 0x1010, b: 0x1200, outer: [0x1000, 0x10ef] }).ok).toBe(false); // not contained
+  });
+  it("manifestRanges parses the ⊂ notation as one range with .outer", () => {
+    const r = manifestRanges("| X9 | `f.asm` | 0x501010..0x501020 ⊂ 0x501000..0x5010ef | x | d | m | c | n |");
+    expect(r).toEqual([{ id: "X9", a: 0x501010, b: 0x501020, slab: false, outer: [0x501000, 0x5010ef] }]);
+  });
   it("the bounds table is the full function set", () => { expect(F.length).toBeGreaterThan(90000); });
 });
 
 describe("cite gate — MANIFEST", () => {
   it("every non-grandfathered row cites only whole Ghidra functions", () => {
-    const bad = ranges.filter((r) => !r.slab && !grand.has(r.id)).map((r) => ({ r, c: checkRange(F, r.a, r.b) })).filter((x) => !x.c.ok)
+    const bad = ranges.filter((r) => !r.slab && !grand.has(r.id)).map((r) => ({ r, c: checkCite(F, r) })).filter((x) => !x.c.ok)
       .map((x) => `${x.r.id} 0x${x.r.a.toString(16)}..0x${x.r.b.toString(16)}: ${x.c.why}`);
     expect(bad, "cite whole functions (scripts/re-ghidra.sh asm) or fix the range").toEqual([]);
   });
   it("the grandfather list only shrinks: every listed row still fails (remove fixed rows)", () => {
     for (const id of grand) {
       const rs = ranges.filter((r) => r.id === id && !r.slab);
-      expect(rs.some((r) => !checkRange(F, r.a, r.b).ok), `${id} now passes — delete it from cites-grandfathered.txt`).toBe(true);
+      expect(rs.some((r) => !checkCite(F, r).ok), `${id} now passes — delete it from cites-grandfathered.txt`).toBe(true);
     }
+  });
+});
+
+// every ⊂ outer function must have a whole-function export on disk (gitignored dumps: skips without them)
+const GF = "mapgen/extractions/ghidra-full";
+describe.skipIf(!fs.existsSync(GF))("cite gate — ⊂ ranges are backed by whole-function exports (exe-gated dumps)", () => {
+  it("every function inside a ⊂ range is whole in some extraction .asm on disk", () => {
+    // coverage = any .asm under mapgen/extractions whose instruction lines span the function (Ghidra exports may have ranges>1 gaps: padding)
+    const cov = [], lines = new Map();
+    const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name);
+      if (e.isDirectory()) { walk(p); continue; }
+      if (!p.endsWith(".asm") || fs.statSync(p).size > 5e7 || e.name in SLAB) continue;
+      const txt = fs.readFileSync(p, "latin1").split("\n"); const gh = txt[0].startsWith("; Ghidra full-function export"); let lo = 1e12, hi = 0;
+      for (const l of txt) { const x = LINE.exec(l); if (!x) continue; const va = parseInt(x[1], 16), end = va + x[2].trim().split(/ +/).length;
+        lines.set(va, end); lo = Math.min(lo, va); hi = Math.max(hi, end); }
+      if (gh) cov.push([lo, hi]); } };
+    walk("mapgen/extractions");
+    for (const v of [...lines.keys()].sort((x, y) => x - y)) { const e = lines.get(v), t = cov.length && cov.__m; // merge contiguous/overlapping instruction runs across files
+      if (t && v <= t[1]) t[1] = Math.max(t[1], e); else { cov.__m = [v, e]; cov.push(cov.__m); } }
+    const have = { has: (entry) => { const f = F.find((g) => g[0] === entry); return cov.some(([a, b]) => a <= f[0] && b >= f[2] - PAD); } };
+    const bad = [];
+    for (const r of ranges.filter((x) => x.outer && !x.slab)) {
+      for (const f of F.filter((g) => g[2] >= r.outer[0] && g[1] <= r.outer[1])) if (!have.has(f[0])) bad.push(`${r.id} fn ${f[0].toString(16)}`);
+    }
+    expect(bad, "export with scripts/re-ghidra.sh asm mapgen/extractions/ghidra-full <va>").toEqual([]);
   });
 });
 
