@@ -33,11 +33,11 @@
 //   - the y-drift span (queue #2, entry (74)), pending the fnA window read.
 //   - walkChain's per-roll draw counts are the model's; the phase ORDER is
 //     byte-cited.
-//   - spawn-lane selector/scatter draws of the L2/L3 lanes: still modeled as
-//     null keys (the byte's `cmpl $0` gates skipped) — but A17 d1b read the key
-//     lookups as >= 0 for any scripted biome, so those lanes owe the selector
-//     draws too (stream divergence, ~0.15 draws/point on coin-hits; open).
-//     The WALK's chain (D3/D4/scatter) is ported (walkChain, `walk.spawn`).
+//   - spawn-lane selector/scatter draws of the L2/L3 lanes: BYTE-CORRECT as modeled
+//     (A17, tests/a17-l2l3-spawn-gate.test.mjs): the lookups are >= 0 but the L2/L3
+//     gates are `index > 0` (JLE) and spawn_items = index 0 (the smallest CSV color),
+//     so after the coin draw the lane skips. The WALK gates `>= 0` (JL), so its chain
+//     (D3/D4/scatter) runs and is ported (walkChain, `walk.spawn`).
 import path from "node:path";
 import { readPng } from "./images.mjs";
 import { findNoitaDataDir } from "./paths.mjs";
@@ -705,11 +705,10 @@ export function buildCavesField(dataDir, def, seed, paintStamps = false) {
   //     u_e: chain = clamp(chain·(0.5+u), 0.75, 4.0) (0x11dfb2c/0x11e005c);
   //     u_f: vel = clamp(vel + (0.5·u − 0.25), −2.5, 2.5) (0x11dff10/
   //       0x11e0618); count--; x += vel;
-  //     u_g: the spawn coin ⌊101·u⌋ < 5 → the spawn-item/small-enemy lookup
-  //       ptrs gate the selector draw (`cmpl $0` → skip); the port's spawn
-  //       keys are unparsed (null) ⇒ no selector/scatter draws (FLAGGED
-  //       stream divergence, ~0.15 draws/point on coin-hits — contained, L3
-  //       is the last phase).
+  //     u_g: the spawn coin ⌊101·u⌋ < 5 → the lookup indices gate the selector
+  //       draw: `small > 0` and `items > 0` (JLE @0x8f2474/0x8f2481); spawn_items
+  //       = vector index 0 (the smallest CSV color) ⇒ ALWAYS skipped ⇒ no
+  //       selector/scatter draws (byte-correct, A17 tests/a17-l2l3-spawn-gate).
   let l2Calls = 0;
   let armSign = 1; // the [−0x104] slot
   if (Math.trunc(101 * prng.next()) < 50) armSign = -1;
@@ -737,7 +736,7 @@ export function buildCavesField(dataDir, def, seed, paintStamps = false) {
       chain = Math.min(4.0, Math.max(0.75, chain * (prng.next() + 0.5)));
       vel = Math.min(2.5, Math.max(-2.5, vel + (0.5 * prng.next() - 0.25)));
       x += vel;
-      prng.next(); // the spawn coin — the null-key gates skip the rest
+      prng.next(); // the spawn coin — the items index 0 gate (JLE) skips the rest (A17)
       l2Calls++;
     }
   }
@@ -786,7 +785,7 @@ export function buildCavesField(dataDir, def, seed, paintStamps = false) {
       chain = Math.min(hi, Math.max(lo, chain * (prng.next() + 0.5)));
       vel = Math.min(1.0, Math.max(-1.0, vel + (0.3 * prng.next() - 0.15)));
       x += vel;
-      prng.next(); // the spawn coin — the null-key gates skip the rest
+      prng.next(); // the spawn coin — the items index 0 gate (JLE) skips the rest (A17)
       l3Calls++;
     }
   }
