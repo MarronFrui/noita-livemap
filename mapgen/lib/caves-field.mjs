@@ -912,17 +912,3 @@ export function cavesShapedCellAt(field, w, h, wx, wy) {
   const col = (((px % w) + w) % w), row = (((py % h) + h) % h);
   return field[row * w + col];
 }
-
-
-// The C32 fallback-grey bake (FLAGGED; the per-biome A-resolver = open),
-// for the biomes that carry a `bitmap_noise_file` topology PNG instead.
-export function makeFieldGridFromTopology(dataDir, relPath) {
-  const png = readPng(path.join(dataDir, relPath.replace(/^data\//, "")));
-  const w = png.width, h = png.height, data = png.data;
-  const grid = new Float32Array(w * h);
-  for (let i = 0; i < w * h; i++) {
-    const R = data[4 * i], G = data[4 * i + 1];
-    grid[i] = (R + 2 * G) / (3.0 * 255.0);
-  }
-  return { w, h, grid };
-}

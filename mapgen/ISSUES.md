@@ -195,7 +195,6 @@ resolved row collapses to one line here — the narrative lives in its
 | A3 | y-drift span | — | — | **RESOLVED dig #126** (C105(a)) → B; narrative = §6 entry (126) |
 | A4 | band-matrix producer | — | I21, I50 | **CLOSED dig #207** (C179): the port's biomeAt-based bandAt = the game's own resolution; narrative = §6 entry (207). The runtime-resolution residual lives under I50a, not here |
 | A5 | `template-render` seeded-fBm fill — the splice grey→band half RETIRED dig #172 | `lib/colorize.mjs`, `lib/template-render.mjs` | I43 | blitScene’s 10 call sites keep the fBm — the config-threading fix (I43) |
-| A6 | C32 fallback-grey bake | `caves-field.mjs` ~798 | — | staleness re-check (digs #87/#88 may already have retired it) |
 | A7 | walk per-value carve EXIT-law | — | — | **RESOLVED dig #127** (C105(b), I30 closed) → B; narrative = §6 entry (127) |
 | A8 | the polygon-lane GAME ORACLE (the loader semantics CLOSED dig #157, C132) | `surface-level.mjs` pointInPolygon; the cxml tokenizer | I35 | the lava_90percent mapcap capture (the game-side E0 oracle, user-side) |
 | A9 | dig-#164 record-stamp stand-ins: position rolls `min+trunc(N·u)`, byte value=1, template nonzero-rgb→1 | `caves-field.mjs` caveRecordStamp | I39/I42 | the fn950 roll-chain read (the X129 window) |
@@ -223,7 +222,7 @@ resolved row collapses to one line here — the narrative lives in its
 Locations are relative to `mapgen/lib/`. Maintained BY the digs; a stale
 row is a process bug.
 
-**Active D-rows: A2, A5, A6, A8, A9, A10, A16, A17, A25, A27, A29, A30, A31, A32 (14).** (A28 → B, 2026-11-17: the scene spawn pass `0x90e840` tail `0x910711..0x910744` calls `0x7ebf60(…, id, rec.x + area.x, rec.y + area.y, 1, 1, 0)` over records {x, y, id byte}, id 0xfe skipped (= the physics-joint marker); origin = `[area+4]`, `[area+8]`; pinned by `tests/a28-scene-spawn-bytes.test.mjs`; the trigger px's local (x, y) = its image px (1 px per px). Eliminated on the way: the `owner+0x154` list = physics joints; `0x904c20` tail = RandomColor.) (A26's three stand-ins → B, dig #234; A27 = the narrower residual it exposed.) Per-dig
+**Active D-rows: A2, A5, A8, A9, A10, A16, A17, A25, A27, A29, A30, A31, A32 (13).** (A28 → B, 2026-11-17: the scene spawn pass `0x90e840` tail `0x910711..0x910744` calls `0x7ebf60(…, id, rec.x + area.x, rec.y + area.y, 1, 1, 0)` over records {x, y, id byte}, id 0xfe skipped (= the physics-joint marker); origin = `[area+4]`, `[area+8]`; pinned by `tests/a28-scene-spawn-bytes.test.mjs`; the trigger px's local (x, y) = its image px (1 px per px). Eliminated on the way: the `owner+0x154` list = physics joints; `0x904c20` tail = RandomColor.) (A26's three stand-ins → B, dig #234; A27 = the narrower residual it exposed.) Per-dig
 started/ended tallies are not kept here — they live in each dig's §6
 entry and in git history (AGENTS.md Synthesis law).
 

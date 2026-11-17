@@ -18,7 +18,6 @@ import {
   scatterEmptyGate,
   buildCavesField,
   fieldSolidAt,
-  makeFieldGridFromTopology,
 } from "../../mapgen/lib/caves-field.mjs";
 import { loadBiomeConfig } from "../../mapgen/lib/biomes.mjs";
 import { NollaPrng } from "../../mapgen/lib/wang-js.mjs";
