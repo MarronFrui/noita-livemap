@@ -79,4 +79,20 @@ describe.skipIf(!exe)("A17 d1a — the draw sites in the pinned exe (exe-gated)"
     expect(hex(0x8f9592, 4)).toBe("8d4c2408");
     expect(hex(0x8f9596, 5)).toBe("e825037100");
   });
+  it("the ctor 0x8f9470 (whole fn re-read 2026-11-17) is on the TEMPLATE object, not P: [this+0]=0, [this+0x8c]=arg seed, local Random seeded sign-table(+2^32 if <0) then x0.5 if >= 2^31-1; [this+0x94] = f32(2nd draw)*200000-100000", () => {
+    expect(hex(0x8f9481, 6)).toBe("c70600000000");   // [esi+0] = 0
+    expect(hex(0x8f9529, 6)).toBe("8986" + "8c000000"); // [esi+0x8c] = seed arg
+    expect(hex(0x8f955c, 9)).toBe("f20f5804c5a00b1e01"); // addsd xmm0,[eax*8+0x11e0ba0] (sign table 0 / 2^32)
+    expect(hex(0x8f9571, 8)).toBe("660f2f0520021e01"); // comisd xmm0,[0x11e0220] (2^31-1)
+    expect(hex(0x8f95a1, 8)).toBe("f30f590504051e01"); // mulss [0x11e0504] (200000)
+    expect(hex(0x8f95a9, 8)).toBe("f30f5c05ec041e01"); // subss [0x11e04ec] (100000)
+    expect(hex(0x8f95b1, 8)).toBe("f30f118694000000"); // [esi+0x94] = result
+  });
+  it("fnB passes the ctor its seed arg = trunc(state'*K*(2^31-1)) of the 'ctor-seed' Schrage draw: movsd [edi],xmm0; mulsd [0x11df988]; mulsd [0x11e0220]; cvttsd2si; push; call 0x8f9470 @0x8f130a..0x8f1323", () => {
+    expect(hex(0x8f130a, 4)).toBe("f20f1107");
+    expect(hex(0x8f130e, 8)).toBe("f20f590588f91d01");
+    expect(hex(0x8f1316, 8)).toBe("f20f590520021e01");
+    expect(hex(0x8f131e, 5)).toBe("f20f2cc050");
+    expect(hex(0x8f1323, 5)).toBe("e848810000");
+  });
 });
