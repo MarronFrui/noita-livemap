@@ -1,0 +1,46 @@
+// X234/X235 reproducibility: regenerate the whole-function exports through scripts/re-ghidra.sh
+// and compare to the md5 recorded in MANIFEST (md5 of the files concatenated in name order).
+// Gated on the pinned exe + the Ghidra project + the dump dir; skips without them.
+import { describe, it, expect } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import crypto from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { TARGET, PINNED_SHA256, sha256 } from "../scripts/rea-lib.mjs";
+
+const GF = "mapgen/extractions/ghidra-full";
+const PROJ = process.env.REA_GHIDRA_PROJECT_DIR ?? path.join(os.homedir(), "work/ghidra-projects");
+const GH = process.env.REA_GHIDRA_DIR ?? path.join(os.homedir(), "tools/ghidra");
+const ready = fs.existsSync(TARGET) && sha256(fs.readFileSync(TARGET)) === PINNED_SHA256
+  && fs.existsSync(path.join(PROJ, "noita.gpr")) && fs.existsSync(path.join(GH, "support/analyzeHeadless")) && fs.existsSync(GF);
+
+const md = fs.readFileSync("mapgen/extractions/MANIFEST.md", "utf8");
+const row = (id) => md.split("\n").find((l) => l.startsWith(`| ${id} |`)) ?? "";
+const md5Of = (dir, names) => { const h = crypto.createHash("md5"); for (const n of [...names].sort()) h.update(fs.readFileSync(path.join(dir, n))); return h.digest("hex"); };
+// X235's VAs are listed in its row; X234 = every other ghidra-full file
+const x235 = (/WHOLE Ghidra functions[^(]*\(([^)]*)\)/.exec(row("X235"))?.[1].match(/\b[0-9a-f]{6,7}\b/g) ?? []);
+const name = (va) => `ghidra-full-${va}.asm`;
+
+describe("manifest rows (data-free)", () => {
+  it("X235 lists 37 function starts and an md5", () => {
+    expect(x235.length).toBe(37);
+    expect(/`[0-9a-f]{32}`/.test(row("X235"))).toBe(true);
+  });
+});
+
+describe.skipIf(!ready)("X234/X235 regenerate byte-identically through scripts/re-ghidra.sh (Ghidra-gated)", () => {
+  it("fresh export == on-disk dump, and md5 == the MANIFEST md5", () => {
+    const all = fs.readdirSync(GF).filter((f) => /^ghidra-full-[0-9a-f]+\.asm$/.test(f));
+    const vas = all.map((f) => /ghidra-full-([0-9a-f]+)\.asm/.exec(f)[1]);
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "re-repro-"));
+    try {
+      execFileSync("scripts/re-ghidra.sh", ["asm", tmp, vas.join(",")], { stdio: "pipe", timeout: 600000 });
+      for (const f of all) expect(fs.readFileSync(path.join(tmp, f)).equals(fs.readFileSync(path.join(GF, f))), f).toBe(true);
+      const s235 = new Set(x235.map(name));
+      const a = all.filter((f) => !s235.has(f)), b = all.filter((f) => s235.has(f));
+      expect(md5Of(tmp, b)).toBe(/`([0-9a-f]{32})`/.exec(row("X235"))[1]);
+      expect(md5Of(tmp, a)).toBe(/`([0-9a-f]{32})`/.exec(row("X234"))[1]);
+    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  }, 700000);
+});
