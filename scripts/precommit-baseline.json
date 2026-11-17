@@ -1,7 +1,7 @@
 {
   "comment": "the I36 count law's reference (dig #156, scripts/precommit-gates-lib.mjs): the full battery must report EXACTLY these vitest summary totals at every gated commit \u2014 any deficit = the silent-truncation class, refused with one retry allowed. Updated per dig when the committed test set changes (the dig's own battery run is the source).",
-  "filesTotal": 68,
-  "testsTotal": 753,
+  "filesTotal": 69,
+  "testsTotal": 756,
   "testsSkipped": 1,
-  "source": "npm test 2026-11-17 (a17 ctor pins +2): 68 files / 752 passed | 1 skipped (753)."
+  "source": "npm test 2026-11-17 (a17 spawn_percent default +3): expected 69 files / 755 passed | 1 skipped (756)."
 }
