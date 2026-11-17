@@ -47,3 +47,19 @@ describe.skipIf(!hasNoitaData())("A17 L2/L3 spawn gates — the CSV ranks (data 
     expect(names.indexOf("spawn_small_enemies")).toBe(22);
   });
 });
+
+// A17 step 3: the recorder 0x8FAFC0(x, y, idx) — byte plane value = idx + 1, record vector entry = (x, y, idx), in-place update on a repeat.
+describe.skipIf(!exe)("A17 recorder 0x8FAFC0 (exe-gated, X234 ghidra-full-8fafc0)", () => {
+  it("value arg incremented first (1..254 asserted), byte plane [P+0x58][y*w+x] := value", () => {
+    expect(hex(0x8fb022, 1)).toBe("40"); // inc eax
+    expect(hex(0x8fb032, 2)).toBe("85c0"); // test eax,eax (assert > 0)
+    expect(hex(0x8fb0fe, 5)).toBe("3dff000000"); // cmp eax,0xff (assert < 255)
+    expect(hex(0x8fb1be, 4)).toBe("0faf450c"); // imul eax,[ebp+0xc] (y * w)
+    expect(hex(0x8fb1d3, 2)).toBe("8808"); // mov [eax],cl  (the byte := idx + 1)
+  });
+  it("record vector (stride 0xc at P+0x80): existing (x,y) updated to idx (dec al), else pushed (x,y,idx)", () => {
+    expect(hex(0x8fb1f3, 2) + hex(0x8fb1fa, 3)).toBe("3906" + "394604"); // cmp [esi],eax ; cmp [esi+4],eax
+    expect(hex(0x8fb247, 2) + hex(0x8fb24a, 3)).toBe("fec8" + "884608"); // dec al ; mov [esi+8],al
+    expect(hex(0x8fb22d, 2)).toBe("fec8"); // the push path stores idx (dec al) too
+  });
+});

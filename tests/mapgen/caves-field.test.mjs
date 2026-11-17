@@ -301,6 +301,36 @@ describe("walkChain — spawn chain draw counts (A17 d1b, 0x8ef38e..0x8ef3fe)", 
   });
 });
 
+describe("walkChain — the recorder 0x8FAFC0 write (A17 step 3)", () => {
+  test("a chain hit on a carved cell writes byte = idx + 1 and ONE record per cell (in-place update on a repeat)", () => {
+    const w = 512, h = 256;
+    const bytes = new Uint8Array(w * h);
+    const records = [], recIndex = new Map();
+    const sp = { percent: 0.05, keys: true, d3: 0, small: 0, items: 0, recorded: 0, idxSmall: 22, idxItems: 0, bytes, records, recIndex };
+    const field = new Float32Array(w * h).fill(1.0);
+    walkChain(field, w, h, { next: () => 0.01 }, 100, 10, 1, 20, { d0sq: 0.5, dy: 0.3, growth: 0.5, cc: { n: 0 }, spawn: sp });
+    expect(sp.recorded).toBeGreaterThan(0);
+    for (const r of records) expect(bytes[r.y * w + r.x]).toBe(r.idx + 1); // small = 22 ⇒ byte 23 (never 0)
+    expect(new Set(records.map((r) => r.y * w + r.x)).size).toBe(records.length);
+    expect(records.length).toBeLessThanOrEqual(sp.recorded); // repeats update in place
+    expect(records.every((r) => r.idx === 22)).toBe(true); // trunc(101·0.01) = 1 < 95 ⇒ the small index
+  });
+  test("items pick (D4 >= 95) records idx 0 ⇒ byte 1; no recorder indices ⇒ no write, same draws", () => {
+    const w = 512, h = 256;
+    const mk = (extra) => { const bytes = new Uint8Array(w * h); let n = 0;
+      const sp = { percent: 0.99, keys: true, d3: 0, small: 0, items: 0, recorded: 0, bytes, records: [], recIndex: new Map(), ...extra };
+      const field = new Float32Array(w * h).fill(0.0); // pre-carved: the cell < 0.5 gate always passes (stamps are lower-only)
+      walkChain(field, w, h, { next: () => { n++; return 0.97; } }, 100, 10, 1, 20, { d0sq: 0.5, dy: 0.3, growth: 0.5, cc: { n: 0 }, spawn: sp });
+      return { bytes, sp, n }; };
+    const a = mk({ idxSmall: 22, idxItems: 0 });
+    expect(a.sp.records.every((r) => r.idx === 0) && a.sp.records.length > 0).toBe(true);
+    expect(a.bytes[a.sp.records[0].y * w + a.sp.records[0].x]).toBe(1);
+    const b = mk({ idxSmall: null, idxItems: null });
+    expect(b.sp.records.length).toBe(0);
+    expect(b.n).toBe(a.n);
+  });
+});
+
 // ── the carve exit law + the lane-band-1 carry (I30; C105(b)) ────────────────
 // Exit the walk at the loop top when the previous point's clamped value
 // v ≥ the cursor (comiss @0x8ef109, jae; AT&T comiss src,dst ⇒ Intel

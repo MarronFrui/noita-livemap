@@ -38,6 +38,7 @@
 //     gates are `index > 0` (JLE) and spawn_items = index 0 (the smallest CSV color),
 //     so after the coin draw the lane skips. The WALK gates `>= 0` (JL), so its chain
 //     (D3/D4/scatter) runs and is ported (walkChain, `walk.spawn`).
+import fs from "node:fs";
 import path from "node:path";
 import { readPng } from "./images.mjs";
 import { findNoitaDataDir } from "./paths.mjs";
@@ -384,9 +385,21 @@ export function walkChain(grid, gridW, gridH, prng, x0, y0, cursor, budget, walk
       if (sp.percent > Math.fround(prng.next())) { // D3
         const pick = Math.trunc(prng.next() * 101); // D4
         sp.d3++;
+        const idx = pick >= 95 ? sp.idxItems : sp.idxSmall; // cmovl: < 95 ⇒ the small-enemies index
         if (pick >= 95) sp.items++; else sp.small++;
         prng.next(); prng.next(); // scatter x, y (offsets = 0)
-        if (grid[ty * gridW + tx] < 0.5) sp.recorded++;
+        if (grid[ty * gridW + tx] < 0.5) {
+          sp.recorded++;
+          // the recorder 0x8FAFC0(x, y, idx) (A17 step 3, X-row 8fafc0): value := idx + 1 (@0x8fb022, must be in 1..254),
+          // byte plane [P+0x58][y·w + x] := idx + 1 (@0x8fb1d3); the 12-byte record (x, y, idx) in the vector at P+0x80 is
+          // updated in place when (x, y) exists (@0x8fb244) else pushed (0x92eb70). 0 PRNG draws.
+          if (sp.bytes && idx != null) sp.bytes[ty * gridW + tx] = idx + 1;
+          if (sp.records && idx != null) {
+            const k = ty * gridW + tx;
+            if (sp.recIndex.has(k)) sp.records[sp.recIndex.get(k)].idx = idx;
+            else { sp.recIndex.set(k, sp.records.length); sp.records.push({ x: tx, y: ty, idx }); }
+          }
+        }
       }
     }
     let bias = 0;
@@ -493,6 +506,24 @@ export function makeMinstd(seed) {
  * (and the field when paintStamps). Every scatter site lives inside a
  * chain's spawn lane (C46 call-site census).
  */
+// The wang_scripts.csv name-vector indices the walk's chain pushes to the recorder (A17 step 3): the vector = the unique CSV colors in
+// ASCENDING unsigned order (map 0x933fe0; loader 0x7EC4E0 -> add 0x7EB020 at index = size). spawn_items = 0, spawn_small_enemies = 22.
+const _wsi = new Map();
+export function wangScriptIndices(dataDir) {
+  if (!dataDir) return { idxSmall: null, idxItems: null };
+  if (_wsi.has(dataDir)) return _wsi.get(dataDir);
+  let r = { idxSmall: null, idxItems: null };
+  try {
+    const rows = fs.readFileSync(path.join(dataDir, "scripts/wang_scripts.csv"), "utf8").replace(/\r/g, "").split("\n").slice(1).filter((l) => l.includes(","));
+    const byColor = new Map();
+    for (const l of rows) { const [c, n] = l.split(","); const k = parseInt(c, 16) >>> 0; if (!byColor.has(k)) byColor.set(k, n); }
+    const names = [...byColor.keys()].sort((a, b) => a - b).map((k) => byColor.get(k));
+    r = { idxSmall: names.indexOf("spawn_small_enemies"), idxItems: names.indexOf("spawn_items") };
+  } catch { /* no data dir: the recorder write is skipped (draw counts unaffected) */ }
+  _wsi.set(dataDir, r);
+  return r;
+}
+
 export function buildCavesField(dataDir, def, seed, paintStamps = false) {
   const bc = def.bitmapCaves;
   if (!bc || !bc.sizeX || !bc.sizeY) return null;
@@ -521,6 +552,8 @@ export function buildCavesField(dataDir, def, seed, paintStamps = false) {
   const setPhase = (p) => { if (trace[p] != null) phase = p; };
 
   const field = new Float32Array(w * h).fill(1.0); // fn C1's bake
+  const spawnRecIndex = new Map();
+  const spawnRecords = []; // the recorder's (x, y, idx) vector at P+0x80 (0x8FAFC0)
   const bytes = new Uint8Array(w * h); // the [P+0x58] byte plane (0x8FAFC0 scatter recorder + the record stencil)
 
   // the byte roll form `min + trunc(draw·(max−min+1))` (also the record count roll)
@@ -605,7 +638,8 @@ export function buildCavesField(dataDir, def, seed, paintStamps = false) {
     setPhase("walk");
     walkChain(field, w, h, prng, X, Y, cursor, budget, {
       d0sq: d0 * d0, dy, growth, cc: { n: cc },
-      spawn: { percent: bc.spawnPercent ?? 0, keys: !!def.luaScript, d3: 0, small: 0, items: 0, recorded: 0 },
+      spawn: { percent: bc.spawnPercent ?? 0, keys: !!def.luaScript, d3: 0, small: 0, items: 0, recorded: 0,
+        ...wangScriptIndices(dataDir), bytes, records: spawnRecords, recIndex: spawnRecIndex },
     });
   }
 
@@ -796,6 +830,7 @@ export function buildCavesField(dataDir, def, seed, paintStamps = false) {
     prngState: prng.seed,
     isSolid: isSolidCell,
     meta: {
+      spawnRecords,
       blobCount, caveCount, blobPhase1, blobPhase2, l2Calls, l3Calls,
       def: def.name, structures: (bc.structures ?? []).length,
       streamTrace: trace,

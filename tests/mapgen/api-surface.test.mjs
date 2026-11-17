@@ -99,7 +99,7 @@ describe("caves-field.mjs", () => {
     expect(Object.keys(cavesField).sort()).toEqual([
       "CAVES_FIELD_VER", "buildCavesField", "carveCircle", "caveRecordStamp", "cavesCellAt", "cavesShapedCellAt",
       "fieldSolidAt", "makeMinstd", "recordPlacement", "scatterEmptyGate",
-      "stampBlendLerp", "toucherValue", "walkChain", "warpedPoint",
+      "stampBlendLerp", "toucherValue", "walkChain", "wangScriptIndices", "warpedPoint",
     ]);
     expect(cavesField.buildCavesField.length).toBe(3);
     expect(cavesField.cavesCellAt.length).toBe(5);

@@ -327,7 +327,8 @@ describe.skipIf(!hasData)("composed-content laws (dig #144, I34/I33)", () => {
         // writes nothing (0.00%); the capture's 65.19% solid comes from
         // another writer.
         expect((def.bitmapCaves.structures ?? []).length, "desert record census").toBe(0);
-        expect(cf.bytes.every((v) => v === 0), "desert byte plane untouched").toBe(true);
+        // A17 step 3: the walk chain's recorder (0x8FAFC0) is the only writer here: byte = idx + 1 ∈ {1 (items), 23 (small enemies)}
+        expect(cf.bytes.every((v) => v === 0 || v === 1 || v === 23), "desert byte plane: only recorder values").toBe(true);
         coverage.desert = pct;
       } else {
         expect(pct, `${defName} nonzero-byte coverage > 0.5% — FAILS the old constant-zero plane (0.00%)`).toBeGreaterThan(0.5);
