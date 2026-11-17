@@ -125,3 +125,10 @@
 0x832be0	function	Lua_SetRandomSeed
 0x832f00	function	Lua_Random
 0x668400	function	ImageFile_ResolveRange
+0x9118b0	function	WorldSeed_Init
+0x911730	function	WorldSeed_Random
+0x662750	function	WorldSeed_LoadOnce
+0x82c510	function	WorldSeed_FromArg
+0x720e10	function	World_Teardown
+0x6e1c50	function	World_LoadStart
+0x6e0830	function	Record70_CopyCtor
