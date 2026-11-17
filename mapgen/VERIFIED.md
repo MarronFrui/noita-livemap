@@ -273,8 +273,8 @@ new seed captures and the Cheat Engine band-matrix dump (`experiments/ce-dump-ba
 1. **Objects — remaining reads (no new capture needed):**
    - A28: the position law of a spawn trigger inside a placed scene (the scene
      spawn pass after `0x90c1f0`) + A20 (chunk-streaming order for `is_unique`).
-   - A27: the meaning of `0x663a90` (the game-mode predicate gating the spell
-     lists) + the writers of `DAT_01327ffc`.
+   - A27: `0x663a90` is READ (C205: `is_game_mode` mod / daily_practice; false for a
+     regular run); open: the writers of `DAT_01327ffc` (NG+ seed of the spell picks).
    - I68: the Lua RNG bindings' unread arms (ProceduralRandom 0-/2-arg returns,
      ProceduralRandomf 3-arg, ProceduralRandomi) + the `NollaPrng.next()` scale audit.
    - A30 / A31: the other item scripts, `ComponentGetValue` float formatting, the

@@ -557,7 +557,7 @@ export class EntityHost extends WangLuaHost {
   // The picker 0xca5f70 behind GetRandomActionWithType (A26):
   //   level lists = the actions that LIST that level, in registry (file) order; an action
   //   is kept when its spawn_requires_flag is empty, or HELD (FUN_008b89f0 = the persistent
-  //   flag lookup), or a game-mode predicate holds (FUN_00663a90, A27: not modelled = false);
+  //   flag lookup), or a game-mode predicate holds (FUN_00663a90, A27/C205: the active mod-list entry is an `is_game_mode` mod or daily_practice — false for a regular run, so not modelled);
   //   the lists are built once, on first use;
   //   SetRandomSeed(worldSeed + i, x, y) [x, y float32]; level clamped to [0, nLevels - 1];
   //   sum = float32 sum of the weights of entries of `type`; r = (float)(u * K) * sum;
