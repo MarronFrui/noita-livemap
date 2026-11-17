@@ -21,8 +21,11 @@ dig and report why instead of improvising (rules = AGENTS.md charter):
 2. **Predict-then-read**: write your expected law in 1–2 sentences
    BEFORE opening the disasm; label agree/refute after.
 3. **Full-window extraction**: dated-extract every enclosing
-   function prologue→ret into `mapgen/extractions/` and add a manifest
-   row (file, VA range, tool, exe md5 = C13). Re-derive EVERY number
+   function prologue→ret into `mapgen/extractions/` — by default
+   `scripts/re-ghidra.sh asm mapgen/extractions/ghidra-full <va,...>`
+   (whole min..max span, gap-filled; I73) or REA `analyze_function`, NOT
+   a hand-picked objdump window — and add a manifest row (the cite gate
+   `npm run re:cites` refuses partial windows) (file, VA range, tool, exe md5 = C13). Re-derive EVERY number
    this session; a prior cite is a search hint, not evidence.
 4. Derive the law; port it. Stream/budget laws get COUNT tests (0/1/N +
    the skip path). Register each new PE constant (CONSTANTS.md)
