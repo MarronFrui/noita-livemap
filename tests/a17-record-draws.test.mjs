@@ -1,12 +1,12 @@
 // A17 (d1a): the CaveStructure record stamp's per-cycle draw budget, port vs the pinned exe.
 // Byte read 2026-11-17 on the whole-function export ghidra-full-8efdd0 (X234/X235, gap-filled) + 0x668400.
-// Per stamp: 4 inline Schrage steps on P (ctor-seed @0x8f12c9, X-roll @0x8f14ba, Y-roll @0x8f1583,
+// Per stamp: 4 inline Schrage steps on P (ctor-seed @0x8f12c9, Y-roll @0x8f14ba, X-roll @0x8f1583,
 // strength @0x8f1651) + the resolver 0x668400(P) = 1 draw iff a well-formed $[lo-hi] group. The
 // ctor 0x8f9470 draws only on its stack-local Random. => 4 draws (plain), 5 (one group); the old "port = 6" is void.
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import { TARGET, PINNED_SHA256, sourceExe, sha256, peSections } from "../scripts/rea-lib.mjs";
-import { caveRecordStamp } from "../mapgen/lib/caves-field.mjs";
+import { caveRecordStamp, recordPlacement } from "../mapgen/lib/caves-field.mjs";
 
 function pinnedExe() {
   for (const p of [TARGET, sourceExe()]) {
@@ -28,6 +28,31 @@ describe("A17 d1a — port draw budget per record (data-free count tests)", () =
   it("N stamps, one $[lo-hi] group: 1 + 5 per stamp", () => { const p = counting(); caveRecordStamp(rec({ imageFile: "data/x/a$[0-999].png" }), p, null, 512, 512); expect(p.n).toBe(1 + 3 * 5); });
   it("1 stamp: 1 + 4", () => { const p = counting(); caveRecordStamp(rec({ countMin: 1, countMax: 1 }), p, null, 512, 512); expect(p.n).toBe(5); });
   it("0 stamps (count 0): only the count roll", () => { const p = counting(); expect(caveRecordStamp(rec({ countMin: 0, countMax: 0 }), p, null, 512, 512)).toBe(0); expect(p.n).toBe(1); });
+});
+
+describe("A9/A17 — the placement rolls: Y first (rec+0x28..0x30), then X (rec+0x24..0x2c)", () => {
+  const seq = (...u) => { let i = 0; return { next: () => u[i++] }; };
+  it("the first draw spans the Y range, the second the X range", () => {
+    expect(recordPlacement({ aabbMinX: 5, aabbMaxX: 507, aabbMinY: 0, aabbMaxY: 20 }, seq(0.5, 0.25))).toEqual({ X: 5 + Math.trunc(503 * 0.25), Y: Math.trunc(21 * 0.5) });
+    // the old X-first order would give X = 5 + trunc(503*0.5) = 256
+    expect(recordPlacement({ aabbMinX: 5, aabbMaxX: 507, aabbMinY: 0, aabbMaxY: 20 }, seq(0.5, 0.25)).X).not.toBe(256);
+  });
+  it("exactly 2 draws", () => { const p = counting(); recordPlacement(rec(), p); expect(p.n).toBe(2); });
+});
+
+describe.skipIf(!exe)("A9/A17 — the placement roll sites + slot map in the pinned exe (exe-gated)", () => {
+  it("roll 1 loads rec+0x30 then rec+0x28 (mov eax,[ecx+0x30] / mov eax,[ecx+0x28]) @0x8f1479; roll 2 loads +0x2c / +0x24 @0x8f153a", () => {
+    expect(hex(0x8f1479, 3)).toBe("8b4130"); expect(hex(0x8f1482, 3)).toBe("8b4128");
+    expect(hex(0x8f153a, 3)).toBe("8b412c"); expect(hex(0x8f1543, 3)).toBe("8b4124");
+  });
+  it("fnB pushes ys=[ebp-0x108] first, then xs=[ebp-0x154], then calls fn950 @0x8f16c8; roll 1 stores to [ebp-0x108] (rec+0x28 slot var), roll 2 to [ebp-0x154]", () => {
+    expect(hex(0x8f16c0, 1)).toBe("50"); expect(hex(0x8f16c1, 6)).toBe("8b85acfeffff"); expect(hex(0x8f16c7, 6)).toBe("50e883e2ffff");
+    expect(hex(0x8f1485, 6)).toBe("8985f8feffff"); expect(hex(0x8f15f5, 6)).toBe("898dacfeffff");
+  });
+  it("the dispatcher 0x4abd60 stores aabb_min_x/min_y/max_x/max_y at +0x24/+0x28/+0x2c/+0x30", () => {
+    expect(hex(0x4abe6a, 3)).toBe("894624"); expect(hex(0x4abe98, 3)).toBe("894628");
+    expect(hex(0x4abec6, 3)).toBe("89462c"); expect(hex(0x4abef4, 3)).toBe("894630");
+  });
 });
 
 describe.skipIf(!exe)("A17 d1a — the draw sites in the pinned exe (exe-gated)", () => {

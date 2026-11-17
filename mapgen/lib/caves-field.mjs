@@ -89,6 +89,16 @@ export function toucherValue(w) {
 // fn870 = dst' = dst + α·(v − dst) over the template's W×H at (xs,ys) with
 // dst-clip; fn950's +0x5c-gated stencil copies non-zero bytes. The y=0 bump
 // in the C48 oracle is this stamp family.
+// The record's position rolls, byte-read on the whole-function export 0x8efdd0 (A9/A17):
+// Y first = rec+0x28 + trunc(u·(rec+0x30 − rec+0x28 + 1)), then X = rec+0x24 + trunc(u·(rec+0x2c −
+// rec+0x24 + 1)) (the slot map = dispatcher 0x4abd60: +0x24 min_x, +0x28 min_y, +0x2c max_x, +0x30 max_y).
+export function recordPlacement({ aabbMinX, aabbMaxX, aabbMinY, aabbMaxY }, prng) {
+  const y0 = aabbMinY ?? 0;
+  const Y = y0 + Math.trunc(((aabbMaxY ?? 20) - y0 + 1) * prng.next());
+  const x0 = aabbMinX ?? 5;
+  const X = x0 + Math.trunc(((aabbMaxX ?? 507) - x0 + 1) * prng.next());
+  return { X, Y };
+}
 export function caveRecordStamp({ countMin, countMax, imageFile, aabbMinX, aabbMaxX, aabbMinY, aabbMaxY, strengthMin, strengthMax }, prng, bytes, gridW, gridH, field = null, paintField = false, overlays = null) {
   const lo = countMin ?? 0;
   const hi = countMax ?? 0;
@@ -97,9 +107,9 @@ export function caveRecordStamp({ countMin, countMax, imageFile, aabbMinX, aabbM
   // Per stamp the resolver substitutes its rolled index into image_file,
   // the template loads, and fn950's stencil writes its nonzero bytes to the
   // byte plane [P+0x58].
-  // D-STAND-INS (ISSUES §A): (d1) the position rolls — X then Y, lo +
-  // trunc(N·u) over the aabb (N = max−min+1); (d2) the byte value = 1 (the
-  // paint flag; the sampler's gate reads != 0).
+  // D-STAND-INS (ISSUES §A): the byte value written to the plane = the
+  // template's own byte (fn950 copies the source byte, @0x8efa11..0x8efa16);
+  // the template byte plane's producer (the C32 byte arm) = unread (A17 d2).
   if (bytes && imageFile) {
     for (let s = 0; s < count; s++) {
       prng.next(); // the ctor-seed draw (the seed arg feeds a local Random)
@@ -113,10 +123,10 @@ export function caveRecordStamp({ countMin, countMax, imageFile, aabbMinX, aabbM
           return String(Number(a) + Math.trunc((Number(b) - Number(a) + 1) * u));
         });
       }
-      // position rolls (d1); the record aabb Y range is 0..20, so the
-      // top-band placement comes from the data, not a clamp
-      const X = (aabbMinX ?? 5) + Math.trunc(((aabbMaxX ?? 507) - (aabbMinX ?? 5) + 1) * prng.next());
-      const Y = (aabbMinY ?? 0) + Math.trunc(((aabbMaxY ?? 20) - (aabbMinY ?? 0) + 1) * prng.next());
+      // position rolls: the game rolls Y FIRST (@0x8f14b6, rec+0x28..+0x30 =
+      // aabb_min_y..max_y, kept in [ebp-0x108] = fn950's ys), then X
+      // (@0x8f157f, rec+0x24..+0x2c; [ebp-0x154] = xs) — see recordPlacement
+      const { X, Y } = recordPlacement({ aabbMinX, aabbMaxX, aabbMinY, aabbMaxY }, prng);
       // strength roll = the fn870 blend target (see below); the paint
       // consumes no draws
       const su = prng.next(); // the strength roll

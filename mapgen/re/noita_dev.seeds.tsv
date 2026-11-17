@@ -74,6 +74,7 @@
 0x8ee930	function	Caves_BlendT2
 0x8eead0	function	Caves_Scatter
 0x8eec70	function	Caves_Walk
+0x4abd60	function	CaveStructure_XmlDispatcher
 0x8ef870	function	Caves_AlphaStamp
 0x8ef950	function	Caves_RecordStamp
 0x8f2ff0	function	BitmapCaves_fnC1
