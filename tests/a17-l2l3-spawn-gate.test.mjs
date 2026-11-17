@@ -63,3 +63,18 @@ describe.skipIf(!exe)("A17 recorder 0x8FAFC0 (exe-gated, X234 ghidra-full-8fafc0
     expect(hex(0x8fb22d, 2)).toBe("fec8"); // the push path stores idx (dec al) too
   });
 });
+
+// A17 step 4: the walk 0x8eec70's PRNG draw SITES (whole-function census, X236): 6 prologue calls of 0x10098c0 (@0x8eecc1, 0x8eef17, 0x8eef45,
+// 0x8eef69, 0x8eef8e, 0x8eefb3) + the loop's D3 / D4 (@0x8ef3b3 / 0x8ef3cf) + the growth re-jitter @0x8ef6c0 + the child budget @0x8ef7c6, and
+// 7 inline Schrage draws (imul 0x41a7: roll @0x8ef258, D2 arm @0x8ef306, bias1 @0x8ef440, bias2 @0x8ef4e8, x-law @0x8ef5aa, growth gate @0x8ef677,
+// child gate @0x8ef72b). In address order = the port's walkChain order: roll, D2, D3, D4, bias1, bias2, x-law, growth gate, re-jitter, child gate, child budget.
+describe.skipIf(!exe)("A17 walk draw-site census (exe-gated)", () => {
+  it("the 10 call sites of 0x10098c0 and the 7 inline Schrage draws are where the port models them", () => {
+    for (const va of [0x8eecc1, 0x8eef17, 0x8eef45, 0x8eef69, 0x8eef8e, 0x8eefb3, 0x8ef3b3, 0x8ef3cf, 0x8ef6c0, 0x8ef7c6]) {
+      const f = pe.toFile(va); expect(exe[f.offset], va.toString(16)).toBe(0xe8);
+      const rel = exe.readInt32LE(f.offset + 1);
+      expect((va + 5 + rel) >>> 0).toBe(0x10098c0);
+    }
+    for (const va of [0x8ef258, 0x8ef306, 0x8ef440, 0x8ef4e8, 0x8ef5aa, 0x8ef677, 0x8ef72b]) expect(hex(va, 6)).toBe("69c9a7410000");
+  });
+});
