@@ -64,4 +64,10 @@ describe.skipIf(!exe)("A27 — the game-mode predicate 0x663a90 (C200, I67)", ()
       expect((site + 5 + exe.readInt32LE(f.offset + 1)) >>> 0).toBe(0x663a90);
     }
   });
+  it("the +0x64 label is UNPROVEN: the entry ctor 0x663d60 zeroes +0x64 (@0x663dd0), and the mod.xml parser 0x8abcf0 stores is_game_mode (0x116aa10) at byte +0x91 of its target (@0x8ac81f), not +0x64", () => {
+    expect(hex(0x663dd0, 7)).toBe("c746640000000" + "0");
+    expect(hex(0x8ac768, 5)).toBe("68" + "10aa1601");
+    expect(hex(0x8ac81f, 6)).toBe("888791000000");
+    expect(cstr(0x116aa10)).toBe("is_game_mode");
+  });
 });
