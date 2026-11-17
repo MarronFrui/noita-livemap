@@ -4,7 +4,8 @@ import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import { TARGET, PINNED_SHA256, sourceExe, sha256, peSections } from "../scripts/rea-lib.mjs";
 import { makeMinstd } from "../mapgen/lib/caves-field.mjs";
-import { GAME_K } from "../mapgen/lib/wang-js.mjs";
+import { GAME_K, seededPrng } from "../mapgen/lib/wang-js.mjs";
+import { readFileSync as rf } from "node:fs";
 
 function pinnedExe() {
   for (const p of [TARGET, sourceExe()]) { if (!fs.existsSync(p)) continue; const b = fs.readFileSync(p); if (sha256(b) === PINNED_SHA256) return b; }
@@ -30,5 +31,21 @@ describe.skipIf(!exe)("the K double in the pinned exe (exe-gated)", () => {
     expect(exe.readDoubleLE(f.offset)).toBe(GAME_K);
     const g = pe.toFile(0x8f130e);
     expect(exe.subarray(g.offset, g.offset + 8).toString("hex")).toBe("f20f590588f91d01");
+  });
+});
+
+describe("I68 — template-render's temple Random(1,50) draws (temple_wall.lua init = the Lua Random binding 0x832f00 = randomK)", () => {
+  it("the four temple sites use randomK, not the 2^31-1-scaled random()", () => {
+    const src = rf("mapgen/lib/template-render.mjs", "utf8");
+    expect((src.match(/rng\.randomK\(1, 50\)/g) ?? []).length).toBe(4);
+    expect(/rng\.random\(/.test(src)).toBe(false);
+  });
+  it("E1 (METER-CLASS E1, 200k seeded draws): the scale change flips 0 results at range 50 (expected ~5e-4)", () => {
+    let flips = 0;
+    for (let i = 0; i < 200000; i++) {
+      const ws = 1 + (i % 400) * 7919, x = i, y = (i * 7) % 1000;
+      if (seededPrng(ws, x, y).random(1, 50) !== seededPrng(ws, x, y).randomK(1, 50)) flips++;
+    }
+    expect(flips).toBe(0);
   });
 });

@@ -826,7 +826,7 @@ export function renderTemplateChunk(buffers, dataDir, file, def, x, y, seed, con
   if (file === "temple_wall.xml") {
     // temple_wall.lua init -> spawn_altar_top(x, y, true)
     const rng = seededPrng(seed, x + pwDx, y); // the game seeds on the true world x (parallel worlds)
-    const randomtop = rng.random(1, 50);
+    const randomtop = rng.randomK(1, 50);
     const variant = randomtop === 5 ? "altar_top_water.png"
       : randomtop === 8 ? "altar_top_blood.png"
       : randomtop === 11 ? "altar_top_oil.png"
@@ -839,7 +839,7 @@ export function renderTemplateChunk(buffers, dataDir, file, def, x, y, seed, con
   } else if (file === "temple_altar.xml") {
     // temple_altar.lua: spawn_altar_top(x,y,false) + altar.png scene + bg
     const rng = seededPrng(seed, x + pwDx, y); // the game seeds on the true world x (parallel worlds)
-    const randomtop = rng.random(1, 50);
+    const randomtop = rng.randomK(1, 50);
     const variant = randomtop === 5 ? "altar_top_water.png"
       : randomtop === 8 ? "altar_top_blood.png"
       : randomtop === 11 ? "altar_top_oil.png"
@@ -853,7 +853,7 @@ export function renderTemplateChunk(buffers, dataDir, file, def, x, y, seed, con
     // shop_second_row item art deferred (item loop + seeded picks)
   } else if (file === "temple_altar_left.xml") {
     const rng = seededPrng(seed, x + pwDx, y); // the game seeds on the true world x (parallel worlds)
-    const randomtop = rng.random(1, 50);
+    const randomtop = rng.randomK(1, 50);
     const variant = randomtop === 5 ? "altar_top_water.png"
       : randomtop === 8 ? "altar_top_blood.png"
       : randomtop === 11 ? "altar_top_oil.png"
@@ -866,7 +866,7 @@ export function renderTemplateChunk(buffers, dataDir, file, def, x, y, seed, con
     blitScene(buffers, dataDir, def, T + "altar_left.png", T + "altar_left_visual.png", x, y - 40 + 300, "holymountain");
   } else if (file === "temple_altar_right.xml") {
     const rng = seededPrng(seed, x + pwDx, y); // the game seeds on the true world x (parallel worlds)
-    const randomtop = rng.random(1, 50);
+    const randomtop = rng.randomK(1, 50);
     const variant = randomtop === 5 ? "altar_top_water.png"
       : randomtop === 8 ? "altar_top_blood.png"
       : randomtop === 11 ? "altar_top_oil.png"
