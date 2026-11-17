@@ -91,3 +91,25 @@ describe.skipIf(!exe)("A17 caller walk-section census (exe-gated)", () => {
     expect(hex(0x8f02d5, 5)).toBe("2bc883f905"); // sub ecx,eax ; cmp ecx,5
   });
 });
+
+// A17 step 4c: the whole generator 0x8efdd0 has 79 inline/called draw sites (scan: `call 0x10098c0` + `imul r,r,0x41a7`); per phase by address
+// (walk-caller 0x8eff00..0x8f0700 = 33 incl. the 2 count rolls, loop B 0x8f0700..0x8f0d92 = 10, loop C ..0x8f117b = 5, records ..0x8f1a00 = 5, the L2/L3
+// region = the rest). Loop B / C / record-lane counts equal the port's site structure (B: count, base, X, R, Yend, 20 % gate, u6, then R / 50 % gate / v;
+// C: count, y, x, v, R; records: count + 4 inline per stamp).
+describe.skipIf(!exe)("A17 generator draw-site census (exe-gated)", () => {
+  it("79 sites total; per-phase counts", () => {
+    const sites = [];
+    const lo = 0x8efdd0, hi = 0x8f2fcc;
+    for (let va = lo; va < hi; va++) {
+      const f = pe.toFile(va);
+      if (exe[f.offset] === 0xe8 && ((va + 5 + exe.readInt32LE(f.offset + 1)) >>> 0) === 0x10098c0) sites.push(va);
+      else if (exe[f.offset] === 0x69 && exe.readUInt32LE(f.offset + 2) === 0x41a7 && (exe[f.offset + 1] & 0xc0) === 0xc0) sites.push(va);
+    }
+    const n = (a, b) => sites.filter((v) => v >= a && v < b).length;
+    expect(sites.length).toBe(79);
+    expect(n(0x8eff00, 0x8f0700)).toBe(33);
+    expect(n(0x8f0700, 0x8f0d92)).toBe(10); // loop B
+    expect(n(0x8f0d92, 0x8f117b)).toBe(5); // loop C
+    expect(n(0x8f117b, 0x8f1a00)).toBe(5); // record lane (count + 4 inline)
+  });
+});
