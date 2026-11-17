@@ -274,8 +274,7 @@ new seed captures and the Cheat Engine band-matrix dump (`experiments/ce-dump-ba
    - A20 (chunk-streaming order for `is_unique`). (A28 closed: scene spawn = origin + trigger px.)
    - A27: `0x663a90` is READ (C205: `is_game_mode` mod / daily_practice; false for a
      regular run); open: the producer of the world-start record's +0 seed (the writers of `DAT_01327ffc` are read — A27, X234; NG+ seed of the spell picks).
-   - I68: the Lua RNG bindings' unread arms (ProceduralRandom 0-/2-arg returns,
-     ProceduralRandomf 3-arg, ProceduralRandomi) + the `NollaPrng.next()` scale audit.
+   - I68: the Lua arms are closed (round 5); open = the non-Lua `NollaPrng.next()` consumers audit (the caves lane's K scale is fixed).
    - A30 / A31: the other item scripts, `ComponentGetValue` float formatting, the
      material loader (id order, centered physics bodies) — M-grade today.
    - I24: the `<RandomColor>` resolvers (reachability byte-verified 2026-11-16).
