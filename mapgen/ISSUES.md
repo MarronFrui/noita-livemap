@@ -198,7 +198,7 @@ resolved row collapses to one line here — the narrative lives in its
 | A7 | walk per-value carve EXIT-law | — | — | **RESOLVED dig #127** (C105(b), I30 closed) → B; narrative = §6 entry (127) |
 | A8 | the polygon-lane GAME ORACLE (the loader semantics CLOSED dig #157, C132) | `surface-level.mjs` pointInPolygon; the cxml tokenizer | I35 | the lava_90percent mapcap capture (the game-side E0 oracle, user-side) |
 | A9 | dig-#164 record-stamp stand-ins: position rolls `min+trunc(N·u)`, byte value=1, template nonzero-rgb→1 | `caves-field.mjs` caveRecordStamp | I39/I42 | the fn950 roll-chain read (the X129 window) |
-| A10 | the capture-composite display layer (world px from `out/ref` at the captured seed only, display-only; default OFF 2026-10-21) | `mapgen/server/genmap-server.mjs` worldColorComposedAt | I39/I42/I43/I45 | the scene-fill laws composing at the demo seed (the noise arm DONE dig #177) |
+| A10 | the capture-composite display layer (world px from `out/ref` at the captured seed only, display-only; default OFF 2026-10-21) | `mapgen/server/capture-layer.mjs` (wraps worldColorAt; the server + tile-worker apply it) | I39/I42/I43/I45 | the scene-fill laws composing at the demo seed (the noise arm DONE dig #177) |
 | A11 | surface-band `v > 0.5` mask | — | I47, I50 | **CLOSED dig #208** (C180): the cell law = classify-or-air, the classify's y = world-y; narrative = §6 entry (208) |
 | A14 | hills anchor (−162 registration) | — | I47 | **CLOSED dig #205** (C178): the wrong frame — the surface band = the Topology lane; narrative = §6 entries (198)–(205) |
 | A15 | shaped-read gaps | — | I47, I48 | **CLOSED dig #197** (C170, C171); narrative = §6 entries (193)/(196)/(197) |
