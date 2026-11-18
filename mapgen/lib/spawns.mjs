@@ -29,6 +29,9 @@ const RULES = [
   ["spell", /^spell:|\/spell|spell_refresh|action_card/],
   ["book", /\/books\//],
   ["egg", /\/egg_/],
+  // the notable pickup stones (thunderstone = Ukkoskivi & friends; wandstone stays with the wand family,
+  // the essence runestones under pickup/runestones/ stay outside for now)
+  ["stone", /\/pickup\/(thunderstone|brimstone|waterstone|stonestone|musicstone|beamstone|poopstone)\.xml$/],
   ["enemy", /\/animals\//],
   ["building", /\/buildings\//],
   ["prop", /\/props\//],

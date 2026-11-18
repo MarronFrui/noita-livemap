@@ -17,6 +17,9 @@ describe("categorize (path -> category, first rule wins)", () => {
     ["data/entities/items/pickup/chest_random.xml", "chest"],
     ["data/entities/items/wand_level_05.xml", "wand"],
     ["data/entities/items/pickup/potion.xml", "potion"],
+    ["data/entities/items/pickup/thunderstone.xml", "stone"],
+    ["data/entities/items/pickup/poopstone.xml", "stone"],
+    ["data/entities/items/pickup/wandstone.xml", "other"], // the wandstone keeps the wand family's naming lane, not the stones
     ["data/entities/animals/zombie.xml", "enemy"],
     ["data/entities/nothing/unknown.xml", "other"],
   ])("%s -> %s", (p, cat) => expect(categorize(p)).toBe(cat));

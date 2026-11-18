@@ -61,6 +61,13 @@ describe.skipIf(!hasNoitaData)("spawn report (data)", () => {
     expect(byId).toEqual({ egg_fire: 1, egg_slime: 11, egg_monster: 3, egg_purple: 3, egg_worm: 3 });
   });
 
+  test("the stones are reported with the game's own ids (the capture seed: 6 Ukkoskivi, 14 Kiuaskivi, 1 Kuulokivi)", async () => {
+    await load();
+    const byId = {};
+    for (const e of by("stone")) byId[e.id] = (byId[e.id] ?? 0) + 1;
+    expect(byId).toEqual({ thunderstone: 6, brimstone: 14, musicstone: 1 });
+  });
+
   test("the unlock set changes the shop / chest spells: a fresh save differs from all unlocks", async () => {
     await load();
     const fresh = buildSpawnReport(world, { flags: new Set() });

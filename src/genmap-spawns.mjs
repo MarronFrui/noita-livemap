@@ -13,6 +13,7 @@ export const SPAWN_CATS = [
   { k: "spell", label: "Shop spells", color: "#c07dff", glyph: "✦", on: false },
   { k: "potion", label: "Potions & pouches", color: "#6fa8ff", glyph: "⬤", on: false },
   { k: "egg", label: "Eggs", color: "#e3d18f", glyph: "◒", on: true },
+  { k: "stone", label: "Stones", color: "#9ff2c8", glyph: "◆", on: true },
   { k: "heart", label: "Hearts", color: "#ff7da8", glyph: "♥", on: false },
 ];
 // in-game perk icon of a perk spawn id (PERK ids are upper-case in perk_list.lua; files are lower-case)
@@ -23,6 +24,7 @@ export const spawnIconPath = (s) =>
   : s.k === "orb" ? `items_gfx/orbs/${s.id}.png`
   : s.k === "teleporter" ? "buildings_gfx/teleport_center.png"
   : s.k === "egg" ? `items_gfx/${EGG_ICONS[s.id] ?? "egg.png"}`
+  : s.k === "stone" ? `items_gfx/${STONE_ICONS[s.id]}`
   : null;
 export const catOf = (k) => SPAWN_CATS.find((c) => c.k === k);
 // categories the panel lists (teleporters are always drawn, with a destination anchor)
@@ -82,6 +84,10 @@ const WAND_NAMES = { wand_good_1: "Wand of Swiftness", wand_good_2: "Wand of Des
 export const EGG_NAMES = { egg_fire: "Toasty egg", egg_hollow: "Hollow egg", egg_purple: "Chilly egg", egg_slime: "Slimy egg", egg_worm: "Wiggling egg" };
 // each egg entity's own image_file (data/entities/items/pickup/egg_*.xml)
 export const EGG_ICONS = { egg_fire: "egg_red.png", egg_hollow: "egg_slime.png", egg_monster: "egg.png", egg_purple: "egg_purple.png", egg_red: "egg_red.png", egg_slime: "egg_slime.png", egg_spiders: "egg_purple.png", egg_worm: "egg_worm.png" };
+// the pickup stones' game-own names (common.csv; the game shows them as the Finnish names even in EN) and
+// each entity's own image_file (data/entities/items/pickup/*.xml)
+export const STONE_NAMES = { thunderstone: "Ukkoskivi", brimstone: "Kiuaskivi", waterstone: "Vuoksikivi", stonestone: "Tannerkivi", musicstone: "Kuulokivi", beamstone: "Sädekivi", poopstone: "Kakkakikkare" };
+export const STONE_ICONS = { thunderstone: "smallgem_03.png", brimstone: "brimstone.png", waterstone: "waterstone.png", stonestone: "stonestone.png", musicstone: "musicstone.png", beamstone: "beamstone.png", poopstone: "kakke.png" };
 
 // the display name of a spawn OR a loot entry (uses only id / materials / k; no category prefix)
 export function itemName(e) {
@@ -91,6 +97,7 @@ export function itemName(e) {
   if (HEART_NAMES[id]) return HEART_NAMES[id];
   if (CHEST_NAMES[id]) return CHEST_NAMES[id];
   if (EGG_NAMES[id]) return EGG_NAMES[id];
+  if (STONE_NAMES[id]) return STONE_NAMES[id];
   if (BOSS_NAMES[id]) return `${BOSS_NAMES[id][0]} (${BOSS_NAMES[id][1]})`;
   if (/^boss_/.test(id)) return humanize(id);
   if (WAND_NAMES[id]) return WAND_NAMES[id];

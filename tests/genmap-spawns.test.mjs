@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, test, expect } from "vitest";
-import { panelCats, SPAWN_CATS, catOf, defaultEnabled, tooltip, visible, hit, counts, itemName, itemHint, MATERIAL_NAMES, BOSS_NAMES, EGG_NAMES, EGG_ICONS, titleCase, humanize, spawnIconPath } from "../src/genmap-spawns.mjs";
+import { panelCats, SPAWN_CATS, catOf, defaultEnabled, tooltip, visible, hit, counts, itemName, itemHint, MATERIAL_NAMES, BOSS_NAMES, EGG_NAMES, EGG_ICONS, STONE_NAMES, STONE_ICONS, titleCase, humanize, spawnIconPath } from "../src/genmap-spawns.mjs";
 import { sourceExe } from "../scripts/rea-lib.mjs";
 import { dataDir } from "./helpers/data.mjs";
 
@@ -18,7 +18,7 @@ describe("categories", () => {
   test("every category has a colour + glyph; orbs / bosses / teleporters / wands default ON, hearts / shops OFF", () => {
     for (const c of SPAWN_CATS) { expect(c.color).toMatch(/^#/); expect(c.glyph.length).toBeGreaterThan(0); }
     const on = defaultEnabled();
-    for (const k of ["orb", "boss", "teleporter", "wand", "chest", "perk", "egg"]) expect(on.has(k)).toBe(true);
+    for (const k of ["orb", "boss", "teleporter", "wand", "chest", "perk", "egg", "stone"]) expect(on.has(k)).toBe(true);
     for (const k of ["heart", "spell", "potion"]) expect(on.has(k)).toBe(false);
     expect(catOf("zzz")).toBeUndefined();
   });
@@ -146,6 +146,21 @@ describe("itemName", () => {
     expect(itemName({ id: "egg_monster" })).toBe("Egg Monster"); // the game shows it as plain "Egg"
     expect(itemName({ id: "egg_zzz" })).toBe("Egg Zzz");
   });
+  test("the stones use the game's own names (Ukkoskivi & friends); unknown ids humanize", () => {
+    expect(itemName({ id: "thunderstone" })).toBe("Ukkoskivi");
+    expect(itemName({ id: "brimstone" })).toBe("Kiuaskivi");
+    expect(itemName({ id: "waterstone" })).toBe("Vuoksikivi");
+    expect(itemName({ id: "stonestone" })).toBe("Tannerkivi");
+    expect(itemName({ id: "musicstone" })).toBe("Kuulokivi");
+    expect(itemName({ id: "beamstone" })).toBe("Sädekivi");
+    expect(itemName({ id: "poopstone" })).toBe("Kakkakikkare");
+    expect(itemName({ id: "zzzstone" })).toBe("Zzzstone");
+  });
+  test("a stone spawn carries its entity's own sprite", () => {
+    expect(spawnIconPath({ k: "stone", id: "thunderstone" })).toBe("items_gfx/smallgem_03.png"); // the game's own image_file
+    expect(spawnIconPath({ k: "stone", id: "poopstone" })).toBe("items_gfx/kakke.png");
+    expect(spawnIconPath({ k: "stone", id: "brimstone" })).toBe("items_gfx/brimstone.png");
+  });
   test("an egg spawn carries its entity's own sprite; other kinds keep theirs", () => {
     expect(spawnIconPath({ k: "egg", id: "egg_fire" })).toBe("items_gfx/egg_red.png"); // egg_fire reuses egg_red's sprite
     expect(spawnIconPath({ k: "egg", id: "egg_hollow" })).toBe("items_gfx/egg_slime.png");
@@ -217,6 +232,14 @@ describe.skipIf(!CSV || !dataDir)("game-data names", () => {
       expect(en[`item_egg_${id.replace(/^egg_/, "")}`]?.toLowerCase(), `item_egg_${id.replace(/^egg_/, "")} in common.csv`).toBe(name.toLowerCase());
       const xml = fs.readFileSync(path.join(dataDir, `entities/items/pickup/${id}.xml`), "utf8");
       expect(/image_file="data\/items_gfx\/([^"]+)"/.exec(xml)[1]).toBe(EGG_ICONS[id]);
+    }
+  });
+  test("stone names match the game's translations; the icons are each entity's own image_file", () => {
+    for (const [id, name] of Object.entries(STONE_NAMES)) {
+      const key = { poopstone: "item_kakka", beamstone: "item_mega_beam_stone" }[id] ?? `item_${id}`;
+      expect(en[key]?.toLowerCase(), `${key} in common.csv`).toBe(name.toLowerCase());
+      const xml = fs.readFileSync(path.join(dataDir, `entities/items/pickup/${id}.xml`), "utf8");
+      expect(/image_file="data\/items_gfx\/([^"]+)"/.exec(xml)[1]).toBe(STONE_ICONS[id]);
     }
   });
 });

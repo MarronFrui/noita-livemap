@@ -11,7 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { loadActions } from "./actions-table.mjs";
 
-export const REPORT_CATEGORIES = ["orb", "teleporter", "boss", "chest", "wand", "perk", "spell", "potion", "egg", "heart"];
+export const REPORT_CATEGORIES = ["orb", "teleporter", "boss", "chest", "wand", "perk", "spell", "potion", "egg", "stone", "heart"];
 
 const short = (p) => p.split("/").pop().replace(/\.xml$/, "");
 const WAND_RE = /\/items\/wand|\/wands\//;
@@ -72,6 +72,7 @@ export function buildSpawnReport(world, { flags = allUnlockFlags(world.dataDir) 
       case "spell": if (e.path.startsWith("spell:")) push("spell", e, { id: e.path.slice(6) }); break;
       case "potion": if (e.materials) push("potion", e, { materials: e.materials.map((m) => m.material) }); break;
       case "egg": push("egg", e); break;
+      case "stone": push("stone", e); break;
       case "heart": push("heart", e); break;
       default:
     }
