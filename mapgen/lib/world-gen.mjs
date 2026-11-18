@@ -98,19 +98,18 @@ export function loadWangWorld(dataDir, opts = {}) {
     return { config, areas, grid, errors: new Map() };
 }
 
-// L3 anchor (C78): gen↔capture registration fitted on seed 78633191; the
-// peak (11,12) ⇒ display (wx,wy) reads GENERATOR-lane content at
-// (wx+11, wy+12). Bounds are checked on the display coordinate first;
-// content past the canvas edge (right 11 px / bottom 12 px) → null.
-// Sampling-only: the gen-cache .bin format is untouched.
-// C145: the anchor applies to the generator lanes (area bins, noise) only,
-// not the template lane. The template buffer is display-frame (setWorldPx
-// keys it by the chunk-aligned game→display map +35/+62 and writes
-// game-frame locals), so template reads sample (wx, wy), not (gx, gy).
-// M: water-mask cross-correlation of spliced/mountain_lake.png vs capture
-// 40_14 peaks at offset (0,0) (99.97% coverage; ±16 sweep —
-// mapgen/experiments/2026-10-19-dig170-lake-band-counts.mjs).
-export const L3_ANCHOR = { x: 11, y: 12 };
+// The generator lanes' registration (C78, A17 d1k): the noise / edge / Work /
+// sky lanes read at the display px itself (gx = wx, gy = wy). Byte law: the
+// driver 0x908f40 feeds surfaceField world px + 0.5 (@0x908f7e) and the
+// classify trunc(world px), no other offset; world px = display px − the C80
+// origin (17920, 31744). Capture: the current-build capture frozen91 peaks at
+// (0, 0) per px (desert 45_17: 0.9255 through worldColorAt vs 0.8332 at the
+// old (11, 12)), and both E0 meters improve (2024 ref 69.16 → 69.33 %,
+// frozen91 74.21 → 75.17 %). The former (11, 12) was a fit on four wang areas
+// of the 2024 ref (dig #99), replaced for the wang bins by C192's per-area
+// anchor. The template lane is display-frame too (C145). Kept as a named zero
+// so the strip routing below stays explicit; sampling-only (no cache rev).
+export const L3_ANCHOR = { x: 0, y: 0 };
 // C192 (I60): the wang bin lane's registration is per area, not the C78
 // constant: the game's P read rounds (0x8fae40) and an area's cells start
 // at (x1·512)/10 truncating (Init 0x907673), so out_map cell i sits at canvas

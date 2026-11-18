@@ -62,8 +62,8 @@ describe("worldColorAt — injected world (no data needed)", () => {
     return world;
   };
 
-  test("canvas constants (C78): L3_ANCHOR = (+11, +12) world px", () => {
-    expect(L3_ANCHOR).toEqual({ x: 11, y: 12 });
+  test("canvas constants (C78, A17 d1k): the generator lanes read at the display px — L3_ANCHOR = (0, 0) (old: (+11, +12))", () => {
+    expect(L3_ANCHOR).toEqual({ x: 0, y: 0 });
   });
 
   test("C192 the bin anchor per area: +5 + 10·frac(c·51.2) on each axis (dig #222)", () => {
@@ -502,7 +502,9 @@ describe.skipIf(!hasNoitaData())("ensureWorld — cached generation (repo gen-ca
     process.env.MAPGEN_WANG_INTO_WALL = "0";
     let off;
     try { off = count(); } finally { delete process.env.MAPGEN_WANG_INTO_WALL; }
-    expect(off).toBeGreaterThanOrEqual(55); // the old law: the wall persists into the displaced cave
+    // the old law: the wall persists into the displaced cave. Display frame (C78 = (0, 0), A17 d1k): the window is centred on the
+    // line (rock from x 28672) ⇒ off 54 (in the retired (11, 12) frame the window sat 11 px past the line: off 65); on = 25 in both
+    expect(off).toBeGreaterThanOrEqual(50);
     expect(on).toBeLessThanOrEqual(35); // the byte law: the cave cut into it (E1: edge median 7 → 4 px vs C187)
   });
 
@@ -1051,5 +1053,35 @@ describe("I66 — no 2-px seams at chunk edges", () => {
     }
     expect(checked).toBeGreaterThan(3000);
     expect(seams).toBe(0);
+  }, 240000);
+});
+
+// C78 (A17 d1k): the generator lanes read at the display px. Arbiter = the current-build capture frozen91 (in-game
+// noita-mapcap, seed 78633191, the pinned exe's build); fixture = its desert tile 45_17 as a packed solid mask (solid = the
+// px differs from the biome backdrop background_crypt.png at the display px; tests/mapgen/pgrid-capture.test.mjs). The old
+// law (11, 12) is re-applied by mutating the exported anchor and restored. METER-CLASS: E1 (step 2, 65,536 px).
+describe.skipIf(!hasNoitaData())("C78 (A17 d1k) — the noise lane registers at the display px (frozen91 desert 45_17)", () => {
+  test("worldColorAt agrees >= 0.92 with the capture's solid mask at (0, 0); the old (11, 12) sampling stays <= 0.87", async () => {
+    const world = await sharedWorld();
+    const { readPng } = await import("../../mapgen/lib/images.mjs");
+    const bits = fs.readFileSync(path.join(repoRoot, "mapgen/fixtures/oracle/frozen91-solid-45_17.u1"));
+    const bd = readPng(path.join(dataDir, "weather_gfx/background_crypt.png"));
+    const agree = () => {
+      let n = 0, eq = 0;
+      for (let y = 0; y < 512; y += 2) for (let x = 0; x < 512; x += 2) {
+        const wx = 45 * CHUNK + x, wy = (17 + SKY_ROWS) * CHUNK + y;
+        const c = worldColorAt(world, wx, wy) ?? [0, 0, 0];
+        const q = 4 * ((wy % bd.height) * bd.width + (wx % bd.width));
+        const s = c[0] === bd.data[q] && c[1] === bd.data[q + 1] && c[2] === bd.data[q + 2] ? 0 : 1;
+        n++; if (s === ((bits[(512 * y + x) >> 3] >> (x & 7)) & 1)) eq++;
+      }
+      return eq / n;
+    };
+    const now = agree(); // measured 0.9255
+    const keep = { ...L3_ANCHOR };
+    let old;
+    try { L3_ANCHOR.x = 11; L3_ANCHOR.y = 12; old = agree(); } finally { Object.assign(L3_ANCHOR, keep); } // measured 0.8332
+    expect(now).toBeGreaterThanOrEqual(0.92);
+    expect(old).toBeLessThanOrEqual(0.87);
   }, 240000);
 });
