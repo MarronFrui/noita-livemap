@@ -706,6 +706,39 @@ export async function buildWangScenes(world) {
   world.wangSceneLog = log;
   return scenes;
 }
+
+// The wang lane's ENTITY pass under a given unlock set (b:qjf9): a wang shop's spell
+// pick is made inside the biome's own Lua (spawn_shopitem → generate_shop_item →
+// GetRandomAction, C201) and depends on the player's persistent unlock flags — while the
+// build-time log (buildWangScenes) is frozen with world.flags. A report that wants another
+// unlock set re-runs ONLY this recording pass over the cached raw maps (no scene blitting,
+// no display work) and caches the result per flag set on the world. Sync: the caller is a
+// one-per-(seed, mode) report build.
+export function wangEntities(world, flags) {
+  const key = [...flags].sort().join("|");
+  world.wangEntitiesByFlags ??= new Map();
+  const hit = world.wangEntitiesByFlags.get(key);
+  if (hit) return hit;
+  const readSceneImage = (rel) => { try { return readPng(path.join(world.dataDir, rel.replace(/^data\//, ""))); } catch { return null; } };
+  const csv = loadWangScriptsCsv(world.dataDir);
+  const hosts = new Map();
+  const log = [];
+  for (const a of world.areas) {
+    if (!a.def.luaScript) continue;
+    const raw = rawAreaMap(world, a);
+    if (!raw) continue;
+    let host = hosts.get(a.def.luaScript);
+    if (!host) {
+      // the full entity runtime, like buildWangScenes: the biome Lua records its spawn calls
+      host = worldHost(world, { script: a.def.luaScript, table: csv, flags });
+      hosts.set(a.def.luaScript, host);
+    }
+    const r = areaSceneCalls(host, a, raw, readSceneImage);
+    log.push({ key: a.key, calls: r.calls, scenes: r.scenes, entities: r.entities });
+  }
+  world.wangEntitiesByFlags.set(key, log);
+  return log;
+}
 // The scenes spawned FROM pixel-scene images (wang-scenes.mjs
 // sceneImageSpawnCalls): the spliced scenes + the fixed _pixel_scenes table,
 // each trigger px run through the hosting biome's real Lua. Painted in the
@@ -720,6 +753,9 @@ function splicedNames(world) {
   return new Set([...xml.matchAll(/<File>data\/biome_impl\/spliced\/([a-z_0-9]+)\.xml<\/File>/g)].map((m) => m[1]));
 }
 function buildImageSpawns(world) {
+  // A34 (D): the entity picks here are frozen with the BUILD-TIME flags (the splice triggers'
+  // HasFlagPersistent gates) — the same freeze the wang lane had; the report re-derives only the
+  // wang + temple lanes (b:qjf9). Debt row: ISSUES §A34.
   const store = new LazyChunkStore();
   const csv = loadWangScriptsCsv(world.dataDir);
   const hosts = new Map();

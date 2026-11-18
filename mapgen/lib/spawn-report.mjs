@@ -7,6 +7,7 @@ import { collectSpawns } from "./spawns.mjs";
 import { chestContents } from "./chests.mjs";
 import { allBossDrops } from "./boss-drops.mjs";
 import { worldHost } from "./entity-runtime.mjs";
+import { wangEntities } from "./world-gen.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { loadActions } from "./actions-table.mjs";
@@ -49,6 +50,11 @@ export const allUnlockFlags = (dataDir) => new Set(loadActions(dataDir).map((a) 
 // world = ensureWorld() result (awaited). Returns { seed, flags: n, count, spawns: [{ k, x, y, id, label, ...detail }] }.
 export function buildSpawnReport(world, { flags = allUnlockFlags(world.dataDir) } = {}) {
   const w = Object.assign(Object.create(Object.getPrototypeOf(world)), world, { flags, templeSpawns: undefined });
+  // the wang lane's entity picks are frozen with the build-time flags (b:qjf9): a report with a
+  // DIFFERENT unlock set re-runs the recording pass under its own flags, so the header's
+  // `flags: n` holds for every spell record (the temple lane already re-derives via templeSpawns: undefined)
+  const built = world.flags ?? new Set();
+  if (built.size !== flags.size || [...built].some((f) => !flags.has(f))) w.wangSceneLog = wangEntities(world, flags);
   const all = collectSpawns(w);
   const host = worldHost(w, { flags });
   const out = [];

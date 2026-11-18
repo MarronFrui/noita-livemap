@@ -174,6 +174,10 @@ function unlockFlags(mode) {
   if (mode === "save") return loadPersistentFlags(path.join(path.dirname(dataDir), "save00"));
   return allUnlockFlags(dataDir);
 }
+// the save00 flag count for the status poll (the viewer defaults the unlock selector to "my save"
+// when it is non-zero: "all unlocks" can never match a real player's shop picks — b:qjf9)
+let saveFlagsN = null;
+const saveFlagsCount = () => (saveFlagsN ??= loadPersistentFlags(path.join(path.dirname(dataDir), "save00")).size);
 
 process.on("uncaughtException", (e) => console.error("[genmap] uncaught:", e));
 process.on("unhandledRejection", (e) => console.error("[genmap] unhandled:", e));
@@ -209,7 +213,7 @@ const server = http.createServer(async (req, res) => {
       prewarm(wid); // the viewer polls status first: start the seed's workers now
       const st = pool.progress(wid);
       res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-cache" });
-      res.end(JSON.stringify({ ready: st.ready, done: st.done, total: st.total, errors: [], epoch: epochNow(), capture: !ng && !pw && CAPTURE_DEFAULT && seed === CAPTURE_SEED, pool: pool.stats, tiles: tiles.stats }));
+      res.end(JSON.stringify({ ready: st.ready, done: st.done, total: st.total, errors: [], epoch: epochNow(), capture: !ng && !pw && CAPTURE_DEFAULT && seed === CAPTURE_SEED, pool: pool.stats, tiles: tiles.stats, saveFlags: saveFlagsCount() }));
       return;
     }
     if ((m = url.pathname.match(/^\/gen\/clear(?:\/(-?\d+))?$/))) {

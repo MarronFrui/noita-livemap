@@ -379,7 +379,8 @@
         if (spawnOn && !spawnData) loadSpawns();
         draw();
       };
-      unlocksSel.onchange = () => { if (spawnOn) loadSpawns(); };
+      unlocksSel.onchange = () => { unlocksTouched = true; if (spawnOn) loadSpawns(); };
+      let unlocksTouched = false, unlocksDefaulted = false;
       function worldChanged() {
         if (seed == null) return;
         tiles.clear(); gen = null; zones = null;
@@ -518,6 +519,14 @@
         onStatus: (sd, s) => {
           if (sd !== seed) return;
           unreachable = null;
+          // default the unlock set to the player's own save (b:qjf9): "all unlocks" can never
+          // match a real player's shop picks; only until the user picks one themselves
+          if (s.saveFlags > 0 && !unlocksTouched && unlocksSel.value !== "save") {
+            const first = !unlocksDefaulted;
+            unlocksDefaulted = true;
+            unlocksSel.value = "save";
+            if (first && spawnOn) loadSpawns();
+          }
           // a /gen/clear from elsewhere (CLI, another tab) or a server restart
           // bumped the epoch — drop everything local and re-fetch (I46)
           if (s.epoch != null && s.epoch !== epoch) {
