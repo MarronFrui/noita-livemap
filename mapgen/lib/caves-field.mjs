@@ -43,7 +43,7 @@ import path from "node:path";
 import { readPng } from "./images.mjs";
 import { findNoitaDataDir } from "./paths.mjs";
 import { NollaPrng, GAME_K } from "./wang-js.mjs";
-import { simplex2d, latticeGrad2d, latticeVal2d } from "./noise-proto.mjs";
+import { simplex2d, simplex2DDeriv, latticeGrad2d, latticeVal2d } from "./noise-proto.mjs";
 
 export const CAVES_FIELD_VER = "caves-field v6 walk-exit (2026-10-13, dig #127 I30: the walk's loop-top carve EXIT gate v_prev >= cursor @0x8ef109 (C105(b), comiss mapping byte-verified in dig #126) + the t<0.2 lane band's base = the carried v_prev (@0x8ef12b..0x8ef13d, not 0); the walk-length distribution = byte-BIMODAL (count-test census)); v5 composition (2026-10-10, dig #120: loop-B top-band runs, blob y ∈ [25,h−5], L2 2-pass chains, L3 do_beginning_down chains, the t² blend + setterStamp carve arm; dig #122 I26: the walk stamp = setterStamp flag=1 (lower-only carve + the center-y q⁸ eave), the record stamp = the 0x8EF870 two-sided template lerp, carveCircle retired to the legacy model; 2026-10-11 dig #123 I28: the record lane = a draws-ONLY consumer (count up-from-min + the ctor-seed/resolver-iff-$[lo-hi]/X/Y/strength per-stamp budget; the engines no-op on the ctor-empty template); 2026-09-21 dig #55/#61/#64/#65/#68 byte-order swap; 2026-09-22 dig #81: phase 1 = mountain_count)";
 
@@ -1001,18 +1001,26 @@ export function pGridSmooth(grid, w, h, u, v) {
   return fr(fr(fr(rowT - rowB) * wy) + rowB);
 }
 
-// The P-grid field0 of surfaceField 0x90a860 (the P != NULL arm @0x90a8c1..0x90aab6): P = the BitmapCaves grid object (config+0x1d4; its
-// header holds W, H, the f32 vector and bias = f32[P+0x94] = 2560.0 in all 16 CE dumps). u = f32(0.49162514·x + bias)·0.1f,
-// v = f32(bias·6.86035959282328e-07 + 0.49162514·y)·0.1f; field0 = smooth(u, v); while field0 < 1.0 the add-noise arm re-reads it at the
-// warp-displaced point (0x908cb0 with flip = 1.5 − field0 on the (10u, 10v) pair).
-export function pGridField0(cf, x, y, bias = 2560) {
+// The P-grid field0 of surfaceField 0x90a860 (the P != NULL arm; TWO copies, selected by [R+4] @0x90a8b9: kind != 0 = @0x90a8c1, kind 0 =
+// @0x90ac28 — every BitmapCaves biome is kind 0, CE-observed: all 659 sampled calls had [R+4] = 0). Shared head: P = the BitmapCaves grid
+// object (config+0x1d4; header W, H, the f32 vector, bias = f32[P+0x94] = 2560.0 in all 16 CE dumps).
+// u = f32(0.49162514·x + bias)·0.1f, v = f32(bias·6.86035959282328e-07 + 0.49162514·y)·0.1f; field0 = smooth(u, v) (0x8fa9b0 body).
+// While field0 < 1.0 (comiss 0x11dfbf0): the KIND-0 copy re-reads with simplex 0x8fc020 (@0x90add4; arg0 = u, arg1 = v, f32 widened):
+//   field0 += f32(simplex(u, v)) · f32((1 − field0)·0.495f)   (0x11dfa90 = 0.495f; @0x90add9..0x90adfa)
+// whereas the kind != 0 copy re-reads the grid at the warp-displaced point (0x908cb0, flip = 1.5 − field0 on (10u, 10v), @0x90aa58..0x90aab3).
+export function pGridField0(cf, x, y, bias = 2560, kind = 0) {
   const fr = Math.fround;
   const u = fr(fr(x * 0.49162514 + bias) * fr(0.1));
   const v = fr(fr(bias * 6.86035959282328e-07 + y * 0.49162514) * fr(0.1));
   let f0 = pGridSmooth(cf.field, cf.w, cf.h, u, v);
   if (1 > f0) {
-    const d = warpedPoint(17920 + fr(u * 10), 7168 + fr(v * 10), fr(1.5 - f0));
-    f0 = pGridSmooth(cf.field, cf.w, cf.h, fr(d.x), fr(d.y));
+    if (kind === 0) {
+      const n = fr(simplex2DDeriv(u, v));
+      f0 = fr(f0 + fr(n * fr(fr(1 - f0) * fr(0.495))));
+    } else {
+      const d = warpedPoint(17920 + fr(u * 10), 7168 + fr(v * 10), fr(1.5 - f0));
+      f0 = pGridSmooth(cf.field, cf.w, cf.h, fr(d.x), fr(d.y));
+    }
   }
   return f0;
 }

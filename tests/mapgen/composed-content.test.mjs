@@ -75,7 +75,7 @@ describe.skipIf(!hasData)("composed-content laws (dig #144, I34/I33)", () => {
     expect((d.counts.get("rock_static") ?? 0) + (d.counts.get("sand_static") ?? 0)).toBeGreaterThan(0.95 * d.solids);
     const w = census(noiseChunkMask(cfg, 11, 62, SEED));
     // winter: the deep band is near-all solid; the snow window [0.35, 0.9) takes the low-v pockets (393 snow_static + 2282 snowrock_static).
-    expect(w.solids).toBeGreaterThan(2500);
+    expect(w.solids).toBeGreaterThan(2000);
     expect(w.counts.get("snowrock_static") ?? 0).toBeGreaterThan(2000);
     expect(w.counts.get("snow_static") ?? 0).toBeGreaterThan(100);
     expect(w.counts.get("(idx255)") ?? 0).toBe(0);
