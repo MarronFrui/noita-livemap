@@ -778,7 +778,13 @@ function edgePixelAt(world, gx, gy, wx, wy) {
   // (0x90e02b) writes no material (the cell stays empty) ⇒ the pixel is the biome backdrop, never the wall.
   if (!r && pix.templateFile && !laneDef?.templateFile && process.env.MAPGEN_WANG_INTO_WALL !== "0") r = { solid: false };
   if (!r) return undefined;
-  const tbuf = biomeChunkDef(world.config, ccx, ccy - SKY_ROWS) === pix ? null : world.templates?.get(`${ccx},${ccy}`);
+  // The display chunk's scene art (the template lane reads the display frame,
+  // C145) wins in the strip too: LoadPixelScene writes over the terrain.
+  // Skipping it when the chunk's own biome is the pixel's (the 11/12-px anchor
+  // strip) cut 6-12 px air seams through the splice art and the lava fills
+  // (the lava lake walls, the lavalake_pit tunnel, the lava sea at rows 88/89;
+  // user report 2026-11-18).
+  const tbuf = world.templates?.get(`${ccx},${ccy}`);
   let edgeAir = false;
   if (tbuf) {
     const o = 3 * (ly * CHUNK + lx);

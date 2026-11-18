@@ -957,6 +957,40 @@ describe.skipIf(!hasNoitaData())("I63 — the lava lake's placeholder rock is fi
   }, 240000);
 });
 
+// The 11/12-px anchor strip (C78) at a chunk edge runs the biome-edge lane;
+// the display chunk's own scene art / fill (the template lane, display frame)
+// must still win there (user report 2026-11-18: air seams through the lava
+// lake walls, the lavalake_pit tunnel and the lava sea under level 7).
+describe.skipIf(!hasNoitaData())("edge lane — the anchor strip keeps the chunk's own art", () => {
+  test("the lava sea rows 88/89 (cols 27..37): the strip above row 89 is lava (old law: the backdrop (32,24,14))", async () => {
+    const world = await sharedWorld();
+    let n = 0, lava = 0;
+    for (let x = 27 * CHUNK; x < 38 * CHUNK; x += 37) for (const dy of [-11, -8, -4, -1]) { // cols 38.. = the boss_arena splice
+      n++;
+      if (String(worldColorAt(world, x, 89 * CHUNK + dy)) === "255,96,0") lava++;
+    }
+    expect(n).toBeGreaterThan(500);
+    expect(lava).toBe(n);
+  }, 240000);
+  test("the lava lake walls (39..41 × 63/64, 41/42 × 64): every strip px with template art shows that art", async () => {
+    const world = await sharedWorld();
+    let n = 0, same = 0;
+    const probe = (wx, wy) => {
+      const ttx = Math.floor(wx / CHUNK), tty = Math.floor(wy / CHUNK);
+      const b = world.templates.get(`${ttx},${tty}`);
+      if (!b) return;
+      const o = 3 * ((wy - tty * CHUNK) * CHUNK + (wx - ttx * CHUNK));
+      if (b[o] === 9 && b[o + 1] === 9 && (b[o + 2] === 9 || b[o + 2] === 10)) return; // unset / scene air
+      n++;
+      if (String(worldColorAt(world, wx, wy)) === `${b[o]},${b[o + 1]},${b[o + 2]}`) same++;
+    };
+    for (let x = 39 * CHUNK; x < 42 * CHUNK; x += 5) for (let dy = -11; dy < 0; dy += 2) probe(x, 64 * CHUNK + dy);
+    for (let y = 64 * CHUNK; y < 66 * CHUNK; y += 5) for (let dx = -11; dx < 0; dx += 2) probe(42 * CHUNK + dx, y);
+    expect(n).toBeGreaterThan(1500);
+    expect(same).toBe(n);
+  }, 240000);
+});
+
 // I64: the world-edge cursed rock (solid_wall_tower, columns 0 / 69) =
 // rock_static_cursed's C185 texture; its edge with the solid_wall column =
 // the biome-edge law (biomeAtPixel).
