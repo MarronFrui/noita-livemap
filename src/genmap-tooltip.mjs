@@ -10,11 +10,12 @@ const asset = (rel) => `/gen/asset/${rel}`;
 const seconds = (frames) => (frames / 60).toFixed(2);
 
 // one spell slot: the type frame behind the icon (2x, pixelated); unknown ids get a text slot.
-// An always-cast slot is unmistakable: the game's own always-cast badge overlaid on the icon
-// (b:ppgr — a subtle 1px outline was reported as "not displayed").
+// The title = the game's own spell name from meta (b:y425: the humanized id was wrong — CLUSTERMOD
+// is "Clusterbolt"); an always-cast slot is unmistakable: the game's own always-cast badge overlaid
+// on the icon (b:ppgr — a subtle 1px outline was reported as "not displayed").
 export function spellSlot(id, meta, { always = false } = {}) {
   const m = meta?.[id];
-  const title = esc(prettyId(id) + (always ? " (always cast)" : ""));
+  const title = esc((m?.name ?? prettyId(id)) + (always ? " (always cast)" : ""));
   if (!m?.icon) return `<span class="sp unk${always ? " ac" : ""}" title="${title}">${esc(id.slice(0, 3))}${always ? AC_BADGE : ""}</span>`;
   return `<span class="sp${always ? " ac" : ""}" title="${title}"><img class="bg" src="${asset(`ui_gfx/inventory/item_bg_${m.frame}.png`)}"><img class="ic" src="${asset(m.icon)}">${always ? AC_BADGE : ""}</span>`;
 }
@@ -45,7 +46,7 @@ const card = (c, meta) => {
     const hint = itemHint({ ...c, k: "wand" }); // loot carries no k; the tier comes from the id like a spawned wand's
     return `<div class="item"><div class="iname">${esc(itemName(c))}${hint ? ` <span class="dim">· ${esc(hint)}</span>` : ""}</div>${wandHtml(c.wand, meta)}</div>`;
   }
-  if (/^spell:/.test(c.id)) return `<div class="item">${spellSlot(c.id.slice(6), meta)} ${esc(itemName(c))}</div>`;
+  if (/^spell:/.test(c.id)) return `<div class="item">${spellSlot(c.id.slice(6), meta)} ${esc(meta?.[c.id.slice(6)]?.name ?? itemName(c))}</div>`;
   if (/^perk:/.test(c.id)) return `<div class="item"><img class="pk" src="${asset(perkIconPath(c.id))}" onerror="this.replaceWith('★')"> ${esc(itemName(c))}</div>`;
   return `<div class="item">${esc(itemName(c))}</div>`;
 };
@@ -61,7 +62,9 @@ function lootHtml(title, list, meta) {
 export function tooltipHtml(s, meta) {
   const cat = catOf(s.k);
   const hint = itemHint(s);
-  let h = `<div class="ttl" style="color:${cat?.color ?? "#cde"}">${esc(itemName(s))}</div><div class="pos">${hint ? `${esc(hint)} · ` : ""}(${s.x}, ${s.y})</div>`;
+  // a spell spawn's title = the game's own name (b:y425), the humanized id stays the fallback
+  const title = s.k === "spell" ? (meta?.[s.id]?.name ?? itemName(s)) : itemName(s);
+  let h = `<div class="ttl" style="color:${cat?.color ?? "#cde"}">${esc(title)}</div><div class="pos">${hint ? `${esc(hint)} · ` : ""}(${s.x}, ${s.y})</div>`;
   if (s.wand) h += wandHtml(s.wand, meta);
   if (s.contents) h += lootHtml("Contents", s.contents, meta);
   else if (s.k === "chest") h += '<div class="item dim">no on-open script</div>';

@@ -1,9 +1,10 @@
 // The spawn tooltips as game-style HTML (src/genmap-tooltip.mjs). METER-CLASS: E1 (laws).
 import { describe, test, expect } from "vitest";
 import { wandHtml, tooltipHtml, spellSlot, esc } from "../src/genmap-tooltip.mjs";
-import { parseSpellMeta, readAsset } from "../mapgen/server/ui-assets.mjs";
+import { parseSpellMeta, loadSpellMeta, readAsset } from "../mapgen/server/ui-assets.mjs";
+import { dataDir, hasNoitaData } from "./helpers/data.mjs";
 
-const meta = { BOMB: { icon: "ui_gfx/gun_actions/bomb.png", frame: "projectile" }, BURST_2: { icon: "ui_gfx/gun_actions/burst_2.png", frame: "draw_many" } };
+const meta = { BOMB: { icon: "ui_gfx/gun_actions/bomb.png", frame: "projectile", name: "Bomb" }, BURST_2: { icon: "ui_gfx/gun_actions/burst_2.png", frame: "draw_many", name: "Burst" } };
 const wand = { shuffle: false, perCast: 2, delay: 30, recharge: 90, mana: 200, charge: 40, capacity: 4, spread: 0, sprite: "items_gfx/machinegun.xml", spells: ["BOMB"], alwaysCast: ["BURST_2"] };
 
 describe("wandHtml", () => {
@@ -36,6 +37,17 @@ describe("tooltipHtml", () => {
     expect(esc("<&>")).toBe("&lt;&amp;&gt;");
   });
   test("unknown spell id -> a text slot", () => expect(spellSlot("ZZZ", meta)).toContain("unk"));
+  test("a spell's tooltip names use the game's own name, not the humanized id (b:y425)", () => {
+    // a spell spawn's title
+    expect(tooltipHtml({ k: "spell", x: 1, y: 2, id: "BOMB" }, meta)).toContain(">Bomb</div>");
+    expect(tooltipHtml({ k: "spell", x: 1, y: 2, id: "CLUSTERMOD" }, { CLUSTERMOD: { name: "Clusterbolt" } })).toContain(">Clusterbolt</div>");
+    // no meta name -> the humanized id fallback still works
+    expect(tooltipHtml({ k: "spell", x: 1, y: 2, id: "CLUSTERMOD" }, {})).toContain(">Clustermod</div>");
+    // a spell slot's hover title
+    expect(spellSlot("BOMB", meta)).toContain('title="Bomb"');
+    // a loot spell card names the game's name
+    expect(tooltipHtml({ k: "chest", x: 1, y: 2, id: "chest_x", contents: [{ id: "spell:BOMB" }] }, meta)).toContain(" Bomb</div>");
+  });
   test("title = the item name + hint, no category prefix; a boss wand drop names the Wand above its panel", () => {
     const h = tooltipHtml({ k: "boss", x: 1, y: 2, id: "boss_pit", drops: [{ id: "wand_good_2", wand }] }, meta);
     expect(h).toContain('class="ttl" style="color:#ff4d4d">Sauvojen tuntija (Connoisseur of Wands)</div>');
@@ -68,9 +80,17 @@ describe("tooltipHtml", () => {
 
 describe("ui-assets", () => {
   test("parseSpellMeta reads icon + type frame; readAsset refuses traversal / non-ui paths", () => {
-    const m = parseSpellMeta('\t{\n\t\tid = "BOMB",\n\t\tsprite = "data/ui_gfx/gun_actions/bomb.png",\n\t\ttype = ACTION_TYPE_PROJECTILE,\n\t},\n');
-    expect(m.BOMB).toEqual({ icon: "ui_gfx/gun_actions/bomb.png", frame: "projectile" });
+    const m = parseSpellMeta('\t{\n\t\tid = "BOMB",\n\t\tname = "$action_bomb",\n\t\tsprite = "data/ui_gfx/gun_actions/bomb.png",\n\t\ttype = ACTION_TYPE_PROJECTILE,\n\t},\n');
+    expect(m.BOMB).toEqual({ icon: "ui_gfx/gun_actions/bomb.png", frame: "projectile", key: "action_bomb", name: null });
     expect(readAsset("/tmp", "../etc/passwd")).toBeNull();
     expect(readAsset("/tmp", "scripts/gun/gun_actions.lua")).toBeNull();
+  });
+  test.skipIf(!hasNoitaData)("loadSpellMeta resolves the game's own spell names from common.csv (b:y425)", () => {
+    const meta = loadSpellMeta(dataDir);
+    expect(meta.CLUSTERMOD.name).toBe("Clusterbolt"); // the humanized id said "Clustermod"
+    expect(meta.BOUNCE_SPARK.name).toBe("Bubbly bounce");
+    expect(meta.CHAOS_POLYMORPH_FIELD.name).toBe("Circle of unstable metamorphosis");
+    expect(meta.SPELLS_TO_POWER.name).toBe("Spells to Power");
+    expect(meta.BOMB.name).toBe("Bomb");
   });
 });

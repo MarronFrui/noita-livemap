@@ -471,7 +471,8 @@
             const sy = (sp.y + W2C.y - cam.y) * scale + cv.height / 2;
             if (sx < -10 || sy < -10 || sx > cv.width + 10 || sy > cv.height + 10) continue;
             const cat = SPAWN_CATS.find((c) => c.k === sp.k);
-            const ip = spawnIconPath(sp), pi = ip ? iconImg(ip) : null;
+            // a shop spell shows the spell's OWN icon (b:y425); the category glyph stays the fallback
+            const ip = sp.k === "spell" && spellMeta[sp.id]?.icon ? spellMeta[sp.id].icon : spawnIconPath(sp), pi = ip ? iconImg(ip) : null;
             const loaded = pi?.complete && pi.naturalWidth;
             if (!(loaded && sp.k === "teleporter")) { ctx.fillStyle = "rgba(0,0,0,.65)"; ctx.beginPath(); ctx.arc(sx, sy, 8, 0, Math.PI * 2); ctx.fill(); }
             if (loaded) {
