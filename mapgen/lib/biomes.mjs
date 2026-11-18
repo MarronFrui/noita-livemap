@@ -302,7 +302,10 @@ export function loadBiomeConfig(dataDir, opts = {}) {
   // Virtual map: the game samples the biome map with clamped coordinates, so
   // the world extends 48 chunks above (sky), 48 below (deep) and 1 column east
   // of the 70x48 png (hosted-ref DZI: 36352x73728 px = 71x144 chunks, TopLeft
-  // world (-17920,-31744)). Virtual row = biome ty + V_OFF_Y; col 70 = col 69.
+  // world (-17920,-31744)). Virtual row = biome ty + V_OFF_Y; col 70 = col 0: the
+  // chunk fetch 0x909c70 WRAPS x (cx = pmod(X >> 9, W), C187) and only clamps y —
+  // the capture's col 70 equals its col 0 (row 44: lava, where col 69 is the
+  // cursed-rock tower; user report 2026-11-18).
   const V_OFF_Y = 48;
   const vmap = {
     width: map.width + 1,
@@ -312,7 +315,7 @@ export function loadBiomeConfig(dataDir, opts = {}) {
   for (let vy = 0; vy < vmap.height; vy++) {
     const ty = Math.min(Math.max(vy - V_OFF_Y, 0), map.height - 1);
     for (let vx = 0; vx < vmap.width; vx++) {
-      const tx = Math.min(vx, map.width - 1);
+      const tx = vx % map.width;
       const s = 4 * (ty * map.width + tx);
       const d = 4 * (vy * vmap.width + vx);
       vmap.data[d] = map.data[s];

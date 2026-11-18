@@ -1041,6 +1041,18 @@ describe.skipIf(!hasNoitaData())("A33 — the lake is pure water (empty cells un
   }, 240000);
 });
 
+// The east column 70 = column 0 (the chunk fetch wraps x, C187): chunk
+// (70, 92) is the lava of column 0 row 44, as in the capture (user report
+// 2026-11-18: "void with a tiny bit of lava" at the right border).
+describe.skipIf(!hasNoitaData())("the east column wraps to column 0", () => {
+  test("chunk (70, 92) renders lava (old law: void — col 69's tower fill found lava and painted nothing)", async () => {
+    const world = await sharedWorld();
+    let n = 0, lava = 0;
+    for (let j = 3; j < 512; j += 17) for (let i = 3; i < 512; i += 17) { n++; if (String(worldColorAt(world, 70 * CHUNK + i, 92 * CHUNK + j)) === "255,96,0") lava++; }
+    expect(lava / n).toBeGreaterThan(0.97);
+  }, 240000);
+});
+
 // I64: the world-edge cursed rock (solid_wall_tower, columns 0 / 69) =
 // rock_static_cursed's C185 texture; its edge with the solid_wall column =
 // the biome-edge law (biomeAtPixel).

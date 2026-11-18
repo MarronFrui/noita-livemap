@@ -34,12 +34,15 @@ describe.skipIf(!hasNoitaData())("biome map (game-truth parser)", () => {
     expect(biomeAt(config, 71, 15)).toBeUndefined();
   });
 
-  test("clamping: virtual east col 70 mirrors real col 69 byte-for-byte", () => {
-    for (const ty of [0, 15, 20, 47]) {
-      const i69 = 4 * ((ty + config.V_OFF_Y) * config.vmap.width + 69);
+  test("wrapping: virtual east col 70 = real col 0 (the chunk fetch wraps x, C187; old law: col 69)", () => {
+    for (const ty of [0, 15, 20, 44, 47]) {
+      const i0 = 4 * ((ty + config.V_OFF_Y) * config.vmap.width + 0);
       const i70 = 4 * ((ty + config.V_OFF_Y) * config.vmap.width + 70);
-      expect([...config.vmap.data.slice(i70, i70 + 3)]).toEqual([...config.vmap.data.slice(i69, i69 + 3)]);
+      expect([...config.vmap.data.slice(i70, i70 + 3)]).toEqual([...config.vmap.data.slice(i0, i0 + 3)]);
     }
+    // row 44 is the one row where col 0 (lava) and col 69 (the tower) differ
+    const at = (x) => [...config.vmap.data.slice(4 * ((44 + config.V_OFF_Y) * config.vmap.width + x), 4 * ((44 + config.V_OFF_Y) * config.vmap.width + x) + 3)];
+    expect(at(70)).not.toEqual(at(69));
   });
 
   test("flags: coalmine isCoalMine + shouldBlockOutRooms; excavation only blockOut", () => {

@@ -723,7 +723,7 @@ function renderWorldExtension(buffers, dataDir, config, seed) {
       const cx = vx - 35; // canvas chunk x (-35..35)
       const wx = cx * 512, wy = (ty - 14) * 512;
       if (/lava\.xml$/.test(file)) {
-        if (ty >= 48) renderLavaFill(buffers, dataDir, wx, wy);
+        if (ty >= 0) renderLavaFill(buffers, dataDir, wx, wy); // the deep rows + the east col 70 in-band (= col 0, row 44)
       } else if (isTowerFile(file)) {
         towerEdgeFill(buffers, dataDir, config, wx, wy, seed, ty <= -1 ? WALL_BG : DEEP_ROCK); // I64
       } else if (isWallFile(file)) {
