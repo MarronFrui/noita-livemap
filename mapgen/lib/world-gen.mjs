@@ -366,8 +366,48 @@ export function worldColorAt(world, wx, wy) {
     }
     return world.skyAt?.(tx, ty, gx, gy) ?? null;
   }
+  // LoadPixelScene writes over the wang fill: the scene art (the template lane,
+  // display frame C145) comes BEFORE the bin lane — the mountain hall's staircase
+  // continues into the coalmine row below it (user report 2026-11-18: the spawn
+  // path into level 1 was cut at the chunk line by the coalmine bins). A scene's
+  // written AIR in a wang chunk = the scene's background art, else the area
+  // biome's backdrop (the bin air arm).
+  // template-biome overlay (temple scenes, procedural fills); display frame (C145)
+  const ttx = Math.floor(wx / CHUNK), tty = Math.floor(wy / CHUNK);
+  const buf = world.templates?.get(`${ttx},${tty}`);
+  let sceneAir = false; // I62: a scene wrote AIR here — the terrain lanes are blocked
+  // I62: scenes spawned from scene images (buildImageSpawns: the watercave's
+  // random_layout trigger 0xffb539 inside spliced watercave.png, the tree's
+  // pillars) load after their host image, so they paint over it.
+  const isb = world.imageSpawns?.get(`${ttx},${tty}`);
+  if (isb) {
+    const o = 3 * ((wy - tty * CHUNK) * CHUNK + (wx - ttx * CHUNK));
+    if (tplAir(isb, o)) sceneAir = true;
+    else if (!tplUnset(isb, o)) return [isb[o], isb[o + 1], isb[o + 2]];
+  }
+  if (buf && !sceneAir) {
+    const o = 3 * ((wy - tty * CHUNK) * CHUNK + (wx - ttx * CHUNK));
+    sceneAir = tplAir(buf, o);
+    if (!sceneAir && !tplUnset(buf, o)) {
+      return [buf[o], buf[o + 1], buf[o + 2]];
+    }
+  }
+  if (sceneAir && binIdx >= 0) {
+    for (const sb of [world.imageSpawns?.get("bg")?.get(`${ttx},${tty}`), world.templates?.get("bg")?.get(`${ttx},${tty}`)]) {
+      if (!sb) continue;
+      const o = 3 * ((wy - tty * CHUNK) * CHUNK + (wx - ttx * CHUNK));
+      if (!tplUnset(sb, o) && !tplAir(sb, o)) return [sb[o], sb[o + 1], sb[o + 2]];
+    }
+    const bd = biomeBackdrop(world.areas[binIdx].def, world.dataDir);
+    if (bd?.fill) return bd.fill;
+    if (bd?.pixels) {
+      const qx = ((wx % bd.w) + bd.w) % bd.w, qy = ((wy % bd.h) + bd.h) % bd.h;
+      const q = 4 * (qy * bd.w + qx);
+      return [bd.pixels[q], bd.pixels[q + 1], bd.pixels[q + 2]];
+    }
+  }
   const idx = binIdx;
-  if (idx >= 0) {
+  if (idx >= 0 && !sceneAir) {
     const a = world.areas[idx];
     const m = world.maps.get(a.key);
     if (m) {
@@ -409,26 +449,6 @@ export function worldColorAt(world, wx, wy) {
         if (pxc) return pxc;
         return [r, g, b];
       }
-    }
-  }
-  // template-biome overlay (temple scenes, procedural fills); display frame (C145)
-  const ttx = Math.floor(wx / CHUNK), tty = Math.floor(wy / CHUNK);
-  const buf = world.templates?.get(`${ttx},${tty}`);
-  let sceneAir = false; // I62: a scene wrote AIR here — the terrain lanes are blocked
-  // I62: scenes spawned from scene images (buildImageSpawns: the watercave's
-  // random_layout trigger 0xffb539 inside spliced watercave.png, the tree's
-  // pillars) load after their host image, so they paint over it.
-  const isb = world.imageSpawns?.get(`${ttx},${tty}`);
-  if (isb) {
-    const o = 3 * ((wy - tty * CHUNK) * CHUNK + (wx - ttx * CHUNK));
-    if (tplAir(isb, o)) sceneAir = true;
-    else if (!tplUnset(isb, o)) return [isb[o], isb[o + 1], isb[o + 2]];
-  }
-  if (buf && !sceneAir) {
-    const o = 3 * ((wy - tty * CHUNK) * CHUNK + (wx - ttx * CHUNK));
-    sceneAir = tplAir(buf, o);
-    if (!sceneAir && !tplUnset(buf, o)) {
-      return [buf[o], buf[o + 1], buf[o + 2]];
     }
   }
   // Noise terrain: procedural biomes get the binary evaluator chain per wang

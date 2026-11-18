@@ -134,15 +134,18 @@ describe("worldColorAt — injected world (no data needed)", () => {
 
   // I49: worldColorAt arm-order pins. Each test names whether it survives the
   // obs-1 fix or is revised with it.
-  test("bin material px: raw rgb returned AND it beats the template lane (I49 pre-fix pin, survives)", () => {
+  test("scene art beats the bin material px; an unset template px keeps the bin's raw rgb (revised 2026-11-18: LoadPixelScene writes over the wang fill)", () => {
     const w = mkWorld();
     const buf = new Uint8Array(CHUNK * CHUNK * 3).fill(9);
     buf[0] = 77; buf[1] = 78; buf[2] = 79; // template sentinel at display local (0,0)
     w.templates.set("35,62", buf);
     // display (35*512, 62*512) -> generator (+5,+13) (C192) = atlas cell (0,1) = [7,8,9]
-    // (non-airDark ⇒ the wang terrain); the bin lane precedes the template
-    // lane, so the sentinel [77,78,79] must not surface.
-    expect(worldColorAt(w, 35 * CHUNK, 62 * CHUNK)).toEqual([7, 8, 9]);
+    // (non-airDark ⇒ the wang terrain). The scene art precedes the bin lane
+    // (the hall staircase into the coalmine row; the old I49-era order —
+    // bins first — returned [7,8,9] here): the sentinel surfaces.
+    expect(worldColorAt(w, 35 * CHUNK, 62 * CHUNK)).toEqual([77, 78, 79]);
+    // the next px is unset (9,9,9) in the template: the bin lane serves it
+    expect(worldColorAt(w, 35 * CHUNK + 1, 62 * CHUNK)).toEqual([7, 8, 9]);
   });
 
   test("bin airDark px with no backdrop source (no def.filename, then no dataDir) leaks the raw rgb (I49 pre-fix pin, the bd-null arm)", () => {
@@ -1090,6 +1093,26 @@ describe.skipIf(!hasNoitaData())("the desert skull (skull_in_desert, a PNG piece
     }
     expect(n).toBeGreaterThan(500);
     expect(ok / n).toBeGreaterThan(0.95);
+  }, 240000);
+});
+
+// LoadPixelScene writes over the wang fill: the scene art comes before the bin
+// lane in the main band (user report 2026-11-18: the spawn path into level 1 —
+// the mountain hall's staircase — was cut at the chunk line by the coalmine bins).
+describe.skipIf(!hasNoitaData())("scene art over the wang bins", () => {
+  test("the hall staircase inside the coalmine row (36..37 × 62, top 120 px): every px with scene art shows it (old law: the coalmine bins)", async () => {
+    const world = await sharedWorld();
+    let n = 0, same = 0;
+    for (let y = 62 * CHUNK; y < 62 * CHUNK + 120; y += 3) for (let x = 36 * CHUNK; x < 38 * CHUNK; x += 5) {
+      const tx = Math.floor(x / CHUNK), ty = Math.floor(y / CHUNK), b = world.templates.get(`${tx},${ty}`);
+      if (!b) continue;
+      const o = 3 * ((y - ty * CHUNK) * CHUNK + (x - tx * CHUNK));
+      if (b[o] === 9 && b[o + 1] === 9 && (b[o + 2] === 9 || b[o + 2] === 10)) continue; // unset / scene air
+      n++;
+      if (String(worldColorAt(world, x, y)) === `${b[o]},${b[o + 1]},${b[o + 2]}`) same++;
+    }
+    expect(n).toBeGreaterThan(300);
+    expect(same).toBe(n);
   }, 240000);
 });
 
