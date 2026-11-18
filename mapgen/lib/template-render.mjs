@@ -81,7 +81,12 @@ const materialPx = (dataDir, name, x, y, salt) => {
   }
   return familyPx(dataDir, name, x, y, salt);
 };
-const fillPx = (dataDir, name, x, y, salt) => (FILL_SHADES[name] ? pick(FILL_SHADES[name], x, y, salt) : familyPx(dataDir, name, x, y, salt));
+// The driver fill: the anchor-calibrated families first (FILL_SHADES), then
+// the cell colour law of the art lane (materialPx: C185 for solids). The
+// template-only hand shades (TEMPLATE_SHADES) never colour a fill cell: they
+// painted the lava lake's rock_hard walls grey (54,55,60) where the capture
+// shows rock_hard.png (user report 2026-11-18).
+const fillPx = (dataDir, name, x, y, salt) => (FILL_SHADES[name] ? pick(FILL_SHADES[name], x, y, salt) : materialPx(dataDir, name, x, y, salt));
 
 // template-only display shades (capture/stitch-calibrated, seed-independent zones)
 export const TEMPLATE_SHADES = {

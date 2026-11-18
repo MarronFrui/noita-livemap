@@ -929,6 +929,32 @@ describe.skipIf(!hasNoitaData())("I63 — the lava lake's placeholder rock is fi
     expect(n).toBeGreaterThan(1000);
     expect(solid / n).toBeGreaterThan(0.95);
   }, 240000);
+  // user report 2026-11-18 ("the lava lake walls are greyish"): the fill's
+  // rock_hard cells took the template-only hand shade (54,55,60)/(48,49,54)/
+  // (60,61,66); the cell colour law is rock_hard.png / rock_hard_border.png
+  // at the world px (C185), as the capture shows.
+  test("41_16: the white cells paint the C185 textures, never the hand grey (old law: the grey family)", async () => {
+    const world = await sharedWorld();
+    const { readPng } = await import("../../mapgen/lib/images.mjs");
+    const { materialColorAt } = await import("../../mapgen/lib/colorize.mjs");
+    const img = readPng(path.join(dataDir, "biome_impl/spliced/lavalake2.png"));
+    const X0 = (41 - 35) * CHUNK - 2048, Y0 = (16 - 14) * CHUNK;
+    const grey = new Set(["54,55,60", "48,49,54", "60,61,66"]);
+    let n = 0, greyN = 0, tex = 0;
+    for (let j = 60; j < 452; j += 7) for (let i = 60; i < 452; i += 7) {
+      const q = 4 * ((Y0 + j) * img.width + X0 + i);
+      if (!(img.data[q] === 255 && img.data[q + 1] === 255 && img.data[q + 2] === 255)) continue;
+      n++;
+      const wx = 41 * CHUNK + i, wy = (16 + SKY_ROWS) * CHUNK + j;
+      const c = worldColorAt(world, wx, wy);
+      if (grey.has(String(c))) greyN++;
+      const x = wx - 35 * CHUNK, y = wy - 62 * CHUNK;
+      if (["rock_hard", "rock_hard_border"].some((m) => String(materialColorAt(dataDir, m, x, y)) === String(c))) tex++;
+    }
+    expect(n).toBeGreaterThan(1000);
+    expect(greyN).toBe(0);
+    expect(tex / n).toBeGreaterThan(0.95);
+  }, 240000);
 });
 
 // I64: the world-edge cursed rock (solid_wall_tower, columns 0 / 69) =
