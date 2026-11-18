@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, test, expect } from "vitest";
-import { panelCats, SPAWN_CATS, catOf, defaultEnabled, tooltip, visible, hit, counts, itemName, itemHint, MATERIAL_NAMES, BOSS_NAMES, EGG_NAMES, EGG_ICONS, STONE_NAMES, STONE_ICONS, titleCase, humanize, spawnIconPath } from "../src/genmap-spawns.mjs";
+import { panelCats, SPAWN_CATS, catOf, defaultEnabled, tooltip, visible, hit, counts, itemName, itemHint, MATERIAL_NAMES, BOSS_NAMES, EGG_NAMES, EGG_ICONS, STONE_NAMES, STONE_ICONS, PROP_NAMES, PROP_ICONS, titleCase, humanize, spawnIconPath } from "../src/genmap-spawns.mjs";
 import { sourceExe } from "../scripts/rea-lib.mjs";
 import { dataDir } from "./helpers/data.mjs";
 
@@ -19,7 +19,7 @@ describe("categories", () => {
     for (const c of SPAWN_CATS) { expect(c.color).toMatch(/^#/); expect(c.glyph.length).toBeGreaterThan(0); }
     const on = defaultEnabled();
     for (const k of ["orb", "boss", "teleporter", "wand", "chest", "perk", "egg", "stone"]) expect(on.has(k)).toBe(true);
-    for (const k of ["heart", "spell", "potion"]) expect(on.has(k)).toBe(false);
+    for (const k of ["heart", "spell", "potion", "prop"]) expect(on.has(k)).toBe(false);
     expect(catOf("zzz")).toBeUndefined();
   });
 });
@@ -161,6 +161,15 @@ describe("itemName", () => {
     expect(spawnIconPath({ k: "stone", id: "poopstone" })).toBe("items_gfx/kakke.png");
     expect(spawnIconPath({ k: "stone", id: "brimstone" })).toBe("items_gfx/brimstone.png");
   });
+  test("the props use clear display names (the game gives props no UI names) and their own sprites", () => {
+    expect(itemName({ id: "physics_barrel_oil" })).toBe("Oil barrel");
+    expect(itemName({ id: "physics_box_explosive" })).toBe("Explosive box");
+    expect(itemName({ id: "forcefield_generator" })).toBe("Forcefield generator");
+    expect(itemName({ id: "physics_zzz" })).toBe("Physics Zzz"); // an unlisted prop id humanizes
+    expect(spawnIconPath({ k: "prop", id: "physics_barrel_oil" })).toBe("props_gfx/barrel_unstable.png"); // the game's own image_file
+    expect(spawnIconPath({ k: "prop", id: "physics_box_explosive" })).toBe("props_gfx/tnt.png");
+    expect(spawnIconPath({ k: "prop", id: "physics_seamine" })).toBe("props_gfx/seamine.png");
+  });
   test("an egg spawn carries its entity's own sprite; other kinds keep theirs", () => {
     expect(spawnIconPath({ k: "egg", id: "egg_fire" })).toBe("items_gfx/egg_red.png"); // egg_fire reuses egg_red's sprite
     expect(spawnIconPath({ k: "egg", id: "egg_hollow" })).toBe("items_gfx/egg_slime.png");
@@ -240,6 +249,14 @@ describe.skipIf(!CSV || !dataDir)("game-data names", () => {
       expect(en[key]?.toLowerCase(), `${key} in common.csv`).toBe(name.toLowerCase());
       const xml = fs.readFileSync(path.join(dataDir, `entities/items/pickup/${id}.xml`), "utf8");
       expect(/image_file="data\/items_gfx\/([^"]+)"/.exec(xml)[1]).toBe(STONE_ICONS[id]);
+    }
+  });
+  test("prop icons are each entity's own image_file (props_gfx is on the viewer's asset whitelist)", () => {
+    const D = dataDir;
+    for (const [id, icon] of Object.entries(PROP_ICONS)) {
+      const xml = fs.readFileSync(path.join(D, `entities/props/${id}.xml`), "utf8");
+      expect(/image_file="data\/props_gfx\/([^"]+)"/.exec(xml)[1], `${id}.xml image_file`).toBe(icon);
+      expect(fs.existsSync(path.join(D, "props_gfx", icon)), `${icon} exists`).toBe(true);
     }
   });
 });

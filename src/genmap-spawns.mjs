@@ -14,6 +14,7 @@ export const SPAWN_CATS = [
   { k: "potion", label: "Potions & pouches", color: "#6fa8ff", glyph: "⬤", on: false },
   { k: "egg", label: "Eggs", color: "#e3d18f", glyph: "◒", on: true },
   { k: "stone", label: "Stones", color: "#9ff2c8", glyph: "◆", on: true },
+  { k: "prop", label: "Props", color: "#b8a68f", glyph: "◱", on: false },
   { k: "heart", label: "Hearts", color: "#ff7da8", glyph: "♥", on: false },
 ];
 // in-game perk icon of a perk spawn id (PERK ids are upper-case in perk_list.lua; files are lower-case)
@@ -25,6 +26,7 @@ export const spawnIconPath = (s) =>
   : s.k === "teleporter" ? "buildings_gfx/teleport_center.png"
   : s.k === "egg" ? `items_gfx/${EGG_ICONS[s.id] ?? "egg.png"}`
   : s.k === "stone" ? `items_gfx/${STONE_ICONS[s.id]}`
+  : s.k === "prop" ? `props_gfx/${PROP_ICONS[s.id]}`
   : null;
 export const catOf = (k) => SPAWN_CATS.find((c) => c.k === k);
 // categories the panel lists (teleporters are always drawn, with a destination anchor)
@@ -88,6 +90,24 @@ export const EGG_ICONS = { egg_fire: "egg_red.png", egg_hollow: "egg_slime.png",
 // each entity's own image_file (data/entities/items/pickup/*.xml)
 export const STONE_NAMES = { thunderstone: "Ukkoskivi", brimstone: "Kiuaskivi", waterstone: "Vuoksikivi", stonestone: "Tannerkivi", musicstone: "Kuulokivi", beamstone: "Sädekivi", poopstone: "Kakkakikkare" };
 export const STONE_ICONS = { thunderstone: "smallgem_03.png", brimstone: "brimstone.png", waterstone: "waterstone.png", stonestone: "stonestone.png", musicstone: "musicstone.png", beamstone: "beamstone.png", poopstone: "kakke.png" };
+// the notable props (mapgen/lib/spawn-report.mjs PROPS_RE). Props carry NO game UI names (they are physics
+// dressing — swept common.csv: no item_* keys), so these are clear display names; the icons are each
+// entity's own image_file (data/entities/props/*.xml), under props_gfx/ (the viewer's asset whitelist
+// covers it).
+export const PROP_NAMES = {
+  physics_barrel_oil: "Oil barrel", physics_barrel_radioactive: "Radioactive barrel", physics_barrel_water: "Water barrel", physics_barrel_burning: "Burning barrel",
+  physics_box_explosive: "Explosive box", physics_box_harmless: "Box", physics_crate: "Crate",
+  physics_propane_tank: "Propane tank", physics_pressure_tank: "Pressure tank",
+  suspended_tank_radioactive: "Suspended radioactive tank", suspended_tank_acid: "Suspended acid tank",
+  suspended_seamine: "Suspended seamine", physics_seamine: "Seamine", forcefield_generator: "Forcefield generator",
+};
+export const PROP_ICONS = {
+  physics_barrel_oil: "barrel_unstable.png", physics_barrel_radioactive: "barrel_radioactive.png", physics_barrel_water: "barrel_water.png", physics_barrel_burning: "barrel_burning.png",
+  physics_box_explosive: "tnt.png", physics_box_harmless: "box.png", physics_crate: "crate.png",
+  physics_propane_tank: "propane_tank.png", physics_pressure_tank: "pressure_tank.png",
+  suspended_tank_radioactive: "suspended_tank_radioactive.png", suspended_tank_acid: "suspended_tank_acid.png",
+  suspended_seamine: "seamine.png", physics_seamine: "seamine.png", forcefield_generator: "forcefield_generator.png",
+};
 
 // the display name of a spawn OR a loot entry (uses only id / materials / k; no category prefix)
 export function itemName(e) {
@@ -98,6 +118,7 @@ export function itemName(e) {
   if (CHEST_NAMES[id]) return CHEST_NAMES[id];
   if (EGG_NAMES[id]) return EGG_NAMES[id];
   if (STONE_NAMES[id]) return STONE_NAMES[id];
+  if (PROP_NAMES[id]) return PROP_NAMES[id];
   if (BOSS_NAMES[id]) return `${BOSS_NAMES[id][0]} (${BOSS_NAMES[id][1]})`;
   if (/^boss_/.test(id)) return humanize(id);
   if (WAND_NAMES[id]) return WAND_NAMES[id];

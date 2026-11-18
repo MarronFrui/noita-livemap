@@ -9,13 +9,16 @@ export const prettyId = (id) => humanize(id); // kept for imports (spell-slot ti
 const asset = (rel) => `/gen/asset/${rel}`;
 const seconds = (frames) => (frames / 60).toFixed(2);
 
-// one spell slot: the type frame behind the icon (2x, pixelated); unknown ids get a text slot
+// one spell slot: the type frame behind the icon (2x, pixelated); unknown ids get a text slot.
+// An always-cast slot is unmistakable: the game's own always-cast badge overlaid on the icon
+// (b:ppgr — a subtle 1px outline was reported as "not displayed").
 export function spellSlot(id, meta, { always = false } = {}) {
   const m = meta?.[id];
   const title = esc(prettyId(id) + (always ? " (always cast)" : ""));
-  if (!m?.icon) return `<span class="sp unk${always ? " ac" : ""}" title="${title}">${esc(id.slice(0, 3))}</span>`;
-  return `<span class="sp${always ? " ac" : ""}" title="${title}"><img class="bg" src="${asset(`ui_gfx/inventory/item_bg_${m.frame}.png`)}"><img class="ic" src="${asset(m.icon)}"></span>`;
+  if (!m?.icon) return `<span class="sp unk${always ? " ac" : ""}" title="${title}">${esc(id.slice(0, 3))}${always ? AC_BADGE : ""}</span>`;
+  return `<span class="sp${always ? " ac" : ""}" title="${title}"><img class="bg" src="${asset(`ui_gfx/inventory/item_bg_${m.frame}.png`)}"><img class="ic" src="${asset(m.icon)}">${always ? AC_BADGE : ""}</span>`;
 }
+const AC_BADGE = `<img class="acbadge" src="${asset("ui_gfx/perk_icons/always_cast.png")}">`;
 
 const row = (k, v) => `<div class="r"><span>${k}</span><b>${esc(v)}</b></div>`;
 // the wand panel: sprite + the in-game stat list + the spell slots (empty slots included, capacity = free slots)
@@ -74,7 +77,9 @@ export const TOOLTIP_CSS = `
 .wand .stats{grid-column:1/-1}.r{display:flex;justify-content:space-between;gap:16px;color:#bfa56a}.r b{color:#fff;font-weight:normal}
 .wand .slots{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:2px;margin-top:4px}
 .sp{position:relative;width:20px;height:20px;display:inline-block}.sp img{position:absolute;left:0;top:0;width:20px;height:20px;image-rendering:pixelated}
-.sp.empty{background:#14100a;border:1px solid #3a3020;box-sizing:border-box}.sp.ac{outline:1px solid #ffd479}
+.sp.empty{background:#14100a;border:1px solid #3a3020;box-sizing:border-box}
+.sp.ac{box-shadow:inset 0 0 0 2px #ffd479, 0 0 3px rgba(255,212,121,.55)}
+.sp.ac .acbadge{width:9px;height:9px;left:auto;top:auto;right:-1px;bottom:-1px}
 .sp.unk{background:#222;color:#999;font-size:9px;text-align:center;line-height:20px}
 .ttl{font-weight:bold}.pos{opacity:.55;font-size:11px}.sec{margin-top:6px;color:#ffd479;border-bottom:1px solid #4a3e22}
 .pk{width:14px;height:14px;image-rendering:pixelated;vertical-align:middle}

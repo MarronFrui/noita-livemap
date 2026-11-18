@@ -19,6 +19,12 @@ describe("wandHtml", () => {
   test("0 spells, capacity 0 and no sprite do not break it", () => {
     expect(() => wandHtml({ ...wand, spells: [], alwaysCast: [], capacity: 0, sprite: null }, meta)).not.toThrow();
   });
+  test("the always-cast slot carries the game's own badge (b:ppgr: a plain slot read as 'not displayed')", () => {
+    const h = wandHtml(wand, meta);
+    expect(h).toContain('class="acbadge"');
+    expect(h).toContain("ui_gfx/perk_icons/always_cast.png");
+    expect(h.match(/acbadge/g).length).toBe(1); // exactly the always-cast slot wears it
+  });
 });
 
 describe("tooltipHtml", () => {

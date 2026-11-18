@@ -25,7 +25,7 @@ export function parseSpellMeta(luaText) {
   return out;
 }
 
-const ALLOWED = /^(ui_gfx|items_gfx|buildings_gfx)\/[\w\/.-]+\.(png|xml)$/;
+const ALLOWED = /^(ui_gfx|items_gfx|buildings_gfx|props_gfx)\/[\w\/.-]+\.(png|xml)$/;
 // asset path (relative to data/) -> { type, body } | null. An .xml sprite resolves to its image (wand sprite files).
 export function readAsset(dataDir, rel) {
   if (!ALLOWED.test(rel) || rel.includes("..")) return null;

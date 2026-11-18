@@ -61,6 +61,14 @@ describe.skipIf(!hasNoitaData)("spawn report (data)", () => {
     expect(byId).toEqual({ egg_fire: 1, egg_slime: 11, egg_monster: 3, egg_purple: 3, egg_worm: 3 });
   });
 
+  test("the notable props are reported with the game's own ids (the capture seed: 1517 explosive boxes, 998 oil barrels, 762 propane tanks, 644 seamines, …; the decorative dressing stays out)", async () => {
+    await load();
+    const byId = {};
+    for (const e of by("prop")) byId[e.id] = (byId[e.id] ?? 0) + 1;
+    expect(byId).toEqual({ physics_box_explosive: 1517, physics_barrel_oil: 998, physics_propane_tank: 762, physics_seamine: 644, physics_barrel_radioactive: 354, physics_pressure_tank: 105, forcefield_generator: 26, suspended_tank_radioactive: 20, suspended_tank_acid: 18, suspended_seamine: 13, physics_crate: 10, physics_box_harmless: 8, physics_barrel_burning: 1 });
+    expect(rep.spawns.some((s) => /physics_(vase|skull|bone|tubelamp|fungus)/.test(s.id))).toBe(false); // the dressing stays out
+  });
+
   test("the stones are reported with the game's own ids (the capture seed: 6 Ukkoskivi, 14 Kiuaskivi, 1 Kuulokivi)", async () => {
     await load();
     const byId = {};

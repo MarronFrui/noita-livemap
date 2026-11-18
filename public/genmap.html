@@ -70,7 +70,7 @@
       <hr />
       <h3>LAYERS</h3>
       <div class="btns">
-        <button id="spawns" title="wand / items overlay: orbs, bosses (+ drops), wands, chests (+ contents), perks, shop spells, potions, eggs, stones (Ukkoskivi …), hearts — all from the game's own scripts (first load of a seed takes ~20 s). Press again to fold the panel (the marks stay on the map), once more to turn the overlay off">Wand / Items</button>
+        <button id="spawns" title="wand / items overlay: orbs, bosses (+ drops), wands, chests (+ contents), perks, shop spells, potions, eggs, stones (Ukkoskivi …), hearts, props (barrels, boxes, tanks — dense, shown only zoomed in) — all from the game's own scripts (first load of a seed takes ~20 s). Press again to fold the panel (the marks stay on the map), once more to turn the overlay off">Wand / Items</button>
         <button id="zones" title="chunk classification overlay">zones</button>
         <button id="capture" title="capture-composite layer: at the captured seed (78633191) show the game's own capture pixels where the generator's runtime-computed lanes are still partial (ISSUES A10). Default OFF.">capture: off</button>
       </div>
@@ -465,6 +465,7 @@
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
           for (const sp of visible(spawnData.spawns, spawnEnabled)) {
+            if (sp.k === "prop" && zF < 2) continue; // props are dense (~4.5k / world): only when zoomed in
             const sx = (sp.x + W2C.x - cam.x) * scale + cv.width / 2;
             const sy = (sp.y + W2C.y - cam.y) * scale + cv.height / 2;
             if (sx < -10 || sy < -10 || sx > cv.width + 10 || sy > cv.height + 10) continue;
