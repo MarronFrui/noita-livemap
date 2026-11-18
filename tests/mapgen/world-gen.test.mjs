@@ -1067,6 +1067,32 @@ describe.skipIf(!hasNoitaData())("BiomeMapGetSize — the desert balance", () =>
   });
 });
 
+// The <PixelSceneFiles> pieces with a PNG material: skull_in_desert/1.png (+ its
+// _visual) at (7100, -100) has no big splice image, so it loads as a table scene
+// (user report 2026-11-18: the desert skull is missing).
+describe.skipIf(!hasNoitaData())("the desert skull (skull_in_desert, a PNG piece of a listed spliced file)", () => {
+  test("the pixel-scene table lists skull_in_desert/1.png at (7100, -100) (old law: absent)", async () => {
+    const { loadPixelSceneTable } = await import("../../mapgen/lib/template-render.mjs");
+    const e = loadPixelSceneTable(dataDir).filter((x) => /skull_in_desert\/1\.png$/.test(x.material));
+    expect(e.map((x) => [x.x, x.y, x.visual])).toEqual([[7100, -100, "data/biome_impl/spliced/skull_in_desert/1_visual.png"]]);
+  });
+  test("its bone px render the visual layer at the placed position (old law: the dune / the sky)", async () => {
+    const world = await sharedWorld();
+    const { readPng } = await import("../../mapgen/lib/images.mjs");
+    const mat = readPng(path.join(dataDir, "biome_impl/spliced/skull_in_desert/1.png"));
+    const vis = readPng(path.join(dataDir, "biome_impl/spliced/skull_in_desert/1_visual.png"));
+    let n = 0, ok = 0;
+    for (let j = 1; j < mat.height; j += 7) for (let i = 1; i < mat.width; i += 7) {
+      const q = 4 * (j * mat.width + i);
+      if (!(mat.data[q] === 0x52 && mat.data[q + 1] === 0x3f && mat.data[q + 2] === 0x03) || vis.data[q + 3] <= 10) continue; // bone_static px with art
+      n++;
+      if (String(worldColorAt(world, 7100 + i + 35 * CHUNK, -100 + j + 62 * CHUNK)) === `${vis.data[q]},${vis.data[q + 1]},${vis.data[q + 2]}`) ok++;
+    }
+    expect(n).toBeGreaterThan(500);
+    expect(ok / n).toBeGreaterThan(0.95);
+  }, 240000);
+});
+
 // I64: the world-edge cursed rock (solid_wall_tower, columns 0 / 69) =
 // rock_static_cursed's C185 texture; its edge with the solid_wall column =
 // the biome-edge law (biomeAtPixel).

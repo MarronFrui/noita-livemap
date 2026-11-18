@@ -554,7 +554,7 @@ export function loadPixelSceneTable(dataDir, file = "_pixel_scenes") {
       const xml = fs.readFileSync(
         path.join(dataDir, `biome/${file}.xml`), "utf-8"
       );
-      entries = [...xml.matchAll(/<PixelScene\b([^>]*)>/g)].map((m) => {
+      const parse = (src) => [...src.matchAll(/<PixelScene\b([^>]*)>/g)].map((m) => {
         const a = m[1];
         const attr = (k) => (a.match(new RegExp(`${k}="([^"]*)"`)) ?? [])[1] ?? "";
         return {
@@ -567,6 +567,18 @@ export function loadPixelSceneTable(dataDir, file = "_pixel_scenes") {
           entity: attr("just_load_an_entity"), // the entity file an entity-only entry loads at (x, y)
         };
       }).filter((e) => Number.isFinite(e.x) && Number.isFinite(e.y));
+      entries = parse(xml);
+      // The <PixelSceneFiles> the table lists (spliced/*.xml) are scenes too. Their
+      // .plz pieces are the big splice images (SPLICE_PNGS, blitted whole); a
+      // PNG-material piece has no splice image — skull_in_desert/1.png (+ its
+      // _visual) at (7100, -100) — so it loads here (user report 2026-11-18:
+      // the desert skull is missing).
+      for (const m of xml.matchAll(/<File>\s*([^<\s]+)\s*<\/File>/g)) {
+        try {
+          const sub = fs.readFileSync(path.join(dataDir, m[1].replace(/^data\//, "")), "utf-8");
+          for (const e of parse(sub)) if (/\.png$/i.test(e.material)) entries.push(e);
+        } catch { /* a listed file that is not shipped */ }
+      }
     } catch { entries = []; }
     artCache.set(key, entries);
   }
