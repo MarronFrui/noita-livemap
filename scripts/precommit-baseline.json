@@ -1,7 +1,7 @@
 {
   "comment": "the I36 count law's reference (dig #156, scripts/precommit-gates-lib.mjs): the full battery must report EXACTLY these vitest summary totals at every gated commit — any deficit = the silent-truncation class, refused with one retry allowed. Updated per dig when the committed test set changes (the dig's own battery run is the source).",
   "filesTotal": 76,
-  "testsTotal": 854,
+  "testsTotal": 855,
   "testsSkipped": 1,
-  "source": "npm test 2026-11-18 (backlog b:qjf9 — the wang lane honors the report's unlock set (wangEntities re-pass) + the new spawn-report-flags suite: 76 files / 853 passed | 1 skipped (854)."
+  "source": "npm test 2026-11-18 (backlog b:jtgg — the spawn_heart per-cell verdict pin on the bug seed's area + I72 registry row: 76 files / 854 passed | 1 skipped (855)."
 }

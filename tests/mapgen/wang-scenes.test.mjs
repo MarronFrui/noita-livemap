@@ -3,14 +3,19 @@
 // wang layers from the out_map's spawn colours (the blocked-out rooms — the
 // "missing tiles" of layers 1-7 — and the structure pieces).
 
-import { describe, test, expect } from "vitest";
+import { describe, test, expect, afterAll } from "vitest";
 import {
-  CHUNK, WORLD_CHUNKS_W, WORLD_CHUNKS_H, binAnchor, worldColorAt, wangSceneAt, wangSceneBgAt,
+  CHUNK, WORLD_CHUNKS_W, WORLD_CHUNKS_H, binAnchor, worldColorAt, wangSceneAt, wangSceneBgAt, rawAreaMap,
 } from "../../mapgen/lib/world-gen.mjs";
 import { WangLuaHost, areaSceneCalls, sceneTriggerCalls, loadWangScriptsCsv, INIT_COLOR, spawnCallOrigin, raytracePlatforms } from "../../mapgen/lib/wang-scenes.mjs";
+import { worldHost } from "../../mapgen/lib/entity-runtime.mjs";
 import { loadBiomeExtras } from "../../mapgen/lib/colorize.mjs";
 import { seededPrng } from "../../mapgen/lib/wang-js.mjs";
 import { dataDir, hasNoitaData } from "../helpers/data.mjs";
+import { releaseWorld } from "../helpers/world.mjs";
+import { GEN_CACHE_DIR } from "../../mapgen/server/gen-cache.mjs";
+import path from "node:path";
+import { readPng } from "../../mapgen/lib/images.mjs";
 
 const SEED = 78633191;
 // a synthetic out_map: w×h black cells with the given trigger cells
@@ -222,5 +227,44 @@ describe("C194 RaytracePlatforms — the tracer 0x66bfb0 law (no data)", () => {
     let n = 0;
     expect(raytracePlatforms(0, 0, 0, 2000, () => { n++; return false; })).toEqual([false, 0, 2000]);
     expect(n).toBe(1024);
+  });
+});
+
+// b:jtgg: the phantom-heart report's area, replayed. The spawn_heart LAW (data/scripts/
+// biome_scripts.lua:144-181: ONE ProceduralRandom(x, y) draw per trigger cell — r > 0.7 heart /
+// r > 0.3 chest / else nothing) IS the game's own Lua in our lane; the verdicts below are its
+// exact per-cell output on the real area (verified against the frozen oracle dumps on seeds
+// 78633191/92/93 this session: every matched pair agrees in class, record x = the real entity x).
+// The reported phantom at (1535,2197) is a FILL defect — the wang tile-variant pick decides
+// whether a 78ffff pixel exists at all (VERIFIED.md's small-variant-pool residual) — not this lane.
+describe.skipIf(!hasNoitaData)("spawn_heart per-cell verdicts — the b:jtgg bug area (seed 1395494389)", () => {
+  let world = null;
+  afterAll(() => { releaseWorld(world); world = null; });
+  const load = async () => {
+    if (!world) {
+      world = await import("../../mapgen/lib/world-gen.mjs").then((m) => m.ensureWorld(1395494389, dataDir, { cacheDir: GEN_CACHE_DIR, onProgress: () => {} }));
+      await world.ready;
+    }
+    return world;
+  };
+  test("excavationsite_31_17: 8 heart trigger cells -> 4 hearts / 3 chests / 1 NOTHING (the skip path runs)", async () => {
+    const w = await load();
+    const a = w.areas.find((x) => x.key === "excavationsite_31_17");
+    const raw = rawAreaMap(w, a);
+    let heartCells = 0;
+    for (let j = 0; j < raw.h; j++) for (let i = 0; i < raw.w; i++) {
+      const p = 3 * (j * raw.w + i);
+      if (raw.rgb[p] === 0x78 && raw.rgb[p + 1] === 0xff && raw.rgb[p + 2] === 0xff) heartCells++;
+    }
+    expect(heartCells).toBe(8);
+    const host = worldHost(w, { script: a.def.luaScript, table: loadWangScriptsCsv(dataDir), flags: w.flags });
+    const readSceneImage = (rel) => { try { return readPng(path.join(dataDir, rel.replace(/^data\//, ""))); } catch { return null; } };
+    const r = areaSceneCalls(host, a, raw, readSceneImage);
+    const lane = r.entities.filter((e) => e.fn === "spawn_heart");
+    expect(lane.filter((e) => /pickup\/heart\.xml$/.test(e.path)).map((e) => `${e.x},${e.y}`).sort())
+      .toEqual(["-1655,1847", "1355,2317", "1535,2197", "1545,1847"]); // the reported cell is among them (the law says heart there)
+    expect(lane.filter((e) => /chest/.test(e.path)).map((e) => `${e.x},${e.y}`).sort())
+      .toEqual(["-1765,2257", "-665,2397", "205,2397"]);
+    expect(lane.length).toBe(7); // the 8th cell (955,1917) drew r <= 0.3 -> nothing spawns there
   });
 });
