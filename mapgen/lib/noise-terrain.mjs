@@ -151,9 +151,9 @@ const CELLS_PER_CHUNK = CHUNK / 10; // 51.2 → subrect 0..51 (C11 grid shape �
 // shape = the topology lane (surfaceField evaluator — mGradient heightmap /
 // topology images), not the caves field (C178, §8 row 75): V2 = the
 // topology surface, on by default (SURFACE_V2=0 = out-lane for instrument
-// baselines); V3 = the caves field, opt-in (SURFACE_V3=1).
+// baselines); V3 = the caves field, on by default since A17 d1g (SURFACE_V3=0 = out-lane).
 const SURFACE_V2 = process.env.SURFACE_V2 !== "0";  // topology surface — on by default; SURFACE_V2=0 = out-lane
-const SURFACE_V3 = process.env.SURFACE_V3 === "1";  // caves field — opt-in
+const SURFACE_V3 = process.env.SURFACE_V3 !== "0";  // caves field — on by default (A17 d1g: the field matches the game's CE grids 97.5-99.4 %); SURFACE_V3=0 = out-lane
 // CaveStructure stamp-field lane (C175): the fn870 α-blend paints the
 // stamps' decoded values (alpha × lum × strength) into the field at the
 // record-lane positions. Opt-in until the instrument verdict; the

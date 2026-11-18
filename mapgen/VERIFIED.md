@@ -292,7 +292,7 @@ new seed captures and the Cheat Engine band-matrix dump (`experiments/ce-dump-ba
 3. **Underground caves lane (I31):** the FIELD matches the game's CE-dumped grids 97.5–99.4 % per cell
    (hills / desert / winter / pyramid, seeds 78633191 + 78633192; A17 d1g: the generator's Random = fnC2's
    master stream 6th draw, the walk runs to budget). Open: the residual 0.6–2.5 % (loops B/C, records, L2/L3,
-   top-row bumps), the byte-plane role, the deep-band soil/rock writer — opt-in (`SURFACE_V3`), behind the
+   top-row bumps), the byte-plane role, the deep-band soil/rock writer — ON by default (`SURFACE_V3=0` = out-lane), behind the
    main-band items.
 4. **Parallel worlds + NG+ render (I16, I70, A32):** after the main world is
    byte-exact; the NG+ render needs an NG+ capture or Telescope run headless.
