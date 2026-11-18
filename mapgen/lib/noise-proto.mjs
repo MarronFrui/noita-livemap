@@ -772,11 +772,8 @@ export function bandRampEval(driver, config, x, y) {
 
 // ============ SURFACE evaluator — true 0x90a860 = slab 0x50a060 (P1) =======
 // (x,y) = f64; uid = config (see C37 offsets). Returns the FIELD.
-// field0 ≡ 1.0 (const 0x11dfbf0) — the P==NULL law (C122), see the field
-// site below: the gradient-grid sampler (four 0x9fe620 reads + smooth-corner
-// bilinear over the image-baked BitmapNoise [uid+0x1d4], C39) runs only when
-// a P exists, and no shipped biome has one. The per-area field build
-// (BitmapCaves band-stack, C44) belongs to the caves lane, not here.
+// field0 = 1.0 (const 0x11dfbf0) when P == NULL (uid.pField absent); for a kind-0 biome with a <BitmapCaves> child P = fnC1's grid and
+// field0 = uid.pField(x, y) = the smoothstep-bilinear P read (caves-field.mjs pGridField0, C206).
 // Slot binding (CONSTANTS.md C43/C44): the final combine's term offsets are
 // [+0x268] for the gradW term and [+0x264] for the per term; +0x268 holds
 // the mMultiplierPerlin value (hills 1.0; winter 0.642857), +0x264 the
@@ -823,23 +820,11 @@ export function surfaceField(uid, x, y, seedInt) {
   //       the multiplier = the Y-arg (the [ebp-0x3c] f64)]
   //   FINAL (slab 0x50a8d9..0x50a8fb):
   //       out = [+0x268]·gradW·per + [+0x264]·rpost + add
-  // Field0 law (C122):
-  //   field0 inits to the const f32 1.0 (0x11dfbf0). The P grid — the
-  //   mBitmapNoise object at [uid+0x1d4] — is NULL for every shipped
-  //   biome: `mBitmapNoise` has no hits in the extracted data/ tree,
-  //   `bitmap_noise_file` only stores its path string at config[+0xa8],
-  //   and the only 0x1d4 writers of this class are the ctor zero
-  //   0x49604d + the name-equality attach arms 0x49d6ce/0x49e524. So both
-  //   [uid+0x4] paths reach the no-P early-out → field0 ≡ 1.0. The
-  //   P≠NULL arm (u-law @0x90a8f9..0x90a924: u = f32(0.49162514·x+a)·0.1,
-  //   C95; gradAt + 0.5-floor) is dead for shipped data.
-  // FLAGGED stand-in A19 (I52): the lake family (the 4 defs that carry
-  // bitmap_noise_file → topology_lake.png, a solid body under a 2-row
-  // strip) takes the early-zero arm — field0 ≤ 0 ⇒ v = 0 ⇒ the classify's
-  // water window [−1, 0.5) ∩ limit_y [225, 512000] = a flat pool; without
-  // it the mode-3 slope ramp drives v past 0.5 along a diagonal. The
-  // P-grid's per-cell value (the image bake) is still unread.
-  const field0 = uid.field0 ?? 1.0;                              // const 0x11dfbf0
+  // Field0 law (C122 / C206): field0 inits to the const f32 1.0 (0x11dfbf0). The P arm (@0x90a8c1..0x90aab6) runs when [uid+0x1d4] != NULL —
+  // fnC1's BitmapCaves grid for the <BitmapCaves> biomes (u-law u = f32(0.49162514·x + [P+0x94])·0.1, C95/C96): pField. FLAGGED stand-in A19
+  // (I52): the lake family (the 4 defs that carry bitmap_noise_file → topology_lake.png) takes the early-zero arm — field0 ≤ 0 ⇒ v = 0 ⇒ the
+  // classify's water window [−1, 0.5) ∩ limit_y [225, 512000] = a flat pool; the P-grid's per-cell value (the image bake) is still unread.
+  const field0 = uid.pField ? uid.pField(x, y) : (uid.field0 ?? 1.0);   // const 0x11dfbf0 (the P == NULL arm); the P != NULL arm = the caves grid's smooth read (pField)
   if (field0 <= 0) return 0;                                     // the early-zero @0x90b100
   // 2) r-eval + r' (the field slot := r·field, 0x50a2e2..0x50a2fe):
   const rRaw = bandRampEval(uid.driver, uid, x, y);              // true 0x90B280 @0x90aadd (X82); caller frame = world px (I33b)
@@ -884,7 +869,7 @@ export function surfaceField(uid, x, y, seedInt) {
         const a = whiteLattice2d(f(xd * K2.f64_002), f(yd * K2.f64_0021));
         const g = f(a * K2.h05 + K2.h05);
         const sCh = Math.sin(yd * K2.one1024) * (1024.0 * 0.5 * 0.06) * g;
-        const cCh = Math.acos(xd * K2.one1024) * (1024.0 * 0.5 * 0.06) * g;
+        const cCh = Math.cos(xd * K2.one1024) * (1024.0 * 0.5 * 0.06) * g;
         const n = simplex2DDeriv(cCh, sCh);
         const r2 = f(n * rp);
         field = f(f(f(r2 - rp) * f((rp - K2.h085) / K.wBias)) + rp);  // rpost — byte tail @0x90b072..0x90b09f (C77)
@@ -908,7 +893,7 @@ export function surfaceField(uid, x, y, seedInt) {
           f(xd / 100.0 * wl * K2.h02789),
           f(fn * (yd / 100.0) * K2.h02789));
         const aux = f(s1 * wl * K2.f64_5 + K.KERNEL);
-        const yCh = Math.acos(xd / 100.0 * K2.f64_001313) * aux + f(fn * K2.hneg20);   // mulss @0x90af90/afc3
+        const yCh = Math.cos(xd / 100.0 * K2.f64_001313) * aux + f(fn * K2.hneg20);   // mulss @0x90af90/afc3
         const xCh = Math.sin(yd / 100.0 * K2.f64_001123) * aux + f(wl * K2.hneg20);
         const n = simplex2DDeriv(yCh, xCh);
         const r2 = f(n);          // jmp 0x90b079 skips mulsd @0x90b075 — bare f32(n) (C77)

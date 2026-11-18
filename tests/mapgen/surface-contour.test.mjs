@@ -2,13 +2,13 @@
 // contour of the band ramp, and the Phase-S xBase stream goldens for the
 // three current-build capture seeds.
 //
-// Law (surfaceField, noise-proto.mjs; bytes C77/C120/C125): while the band
-// ramp r ≤ 0.51 the gradW·per lane is off (the 0.51 gate), so
+// Law (surfaceField, noise-proto.mjs; bytes C77/C120/C125): r' = r·field0, field0 = the BitmapCaves P grid's smooth read (A17 d1j; 1.0 where
+// P is NULL). While r' ≤ 0.51 the gradW·per lane is off (the 0.51 gate), so
 // v = perlinCoef·r ≤ 0.871429·0.51 = 0.4444 — below every hills classify
 // window (the lowest = soil's material_min 0.45) ⇒ classify-or-air (C180)
 // paints AIR. Every solid surface-band cell therefore lies where r > 0.51:
-// the hills' surface line = the r = 0.51 contour y = A(x) + 0.51·(B(x) − A(x)),
-// a smooth 1-D function of x whose only seed input is xBase (driver[+0x48]).
+// the hills' surface line = the r' = 0.51 contour (the r = 0.51 line y = A(x) + 0.51·(B(x) − A(x)) bent by the caves grid's mountains, field0 > 1),
+// whose seed inputs are xBase (driver[+0x48]) and the grid.
 //
 // The lane = SURFACE_V2 (ON by default, noise-terrain.mjs; only "0" disables).
 // METER-CLASS: n/a — E0/E1 law pins (golden literals + cell counts).
@@ -17,6 +17,7 @@ import { describe, test, expect } from "vitest";
 import { bandRampEval } from "../../mapgen/lib/noise-proto.mjs";
 import { phaseSXBase, makeBandDriver, bandBlockOf, noiseChunkMask, ensureSurfaceTable } from "../../mapgen/lib/noise-terrain.mjs";
 import { loadBiomeConfig, biomeAt } from "../../mapgen/lib/biomes.mjs";
+import { buildCavesField, pGridField0 } from "../../mapgen/lib/caves-field.mjs";
 import { dataDir, hasNoitaData } from "../helpers/data.mjs";
 
 describe("dig #217 — Phase-S xBase goldens (the three capture seeds)", () => {
@@ -43,10 +44,11 @@ describe.skipIf(!hasNoitaData())("dig #217 — the hills surface = the r = 0.51 
     expect(Math.min(...mins)).toBe(Math.fround(0.45));
     expect(Math.fround(Math.fround(0.871429) * 0.51)).toBeLessThan(Math.fround(0.45));
   });
-  test("no solid cell at r ≤ 0.51; ≥ 1 solid cell per column (game chunks x 6..9)", () => {
+  test("no solid cell at r' = r·field0 ≤ 0.51; ≥ 1 solid cell per column (game chunks x 6..9)", () => {
     const cfg = loadBiomeConfig(dataDir);
     const seed = 78633192;
     const driver = makeBandDriver(cfg, seed);
+    const caves = buildCavesField(dataDir, biomeAt(cfg, 43, 14).biome, seed);
     let solid = 0, violations = 0;
     for (let cx = 6; cx <= 9; cx++) {
       const band = bandBlockOf(biomeAt(cfg, cx + 35, 14).biome);
@@ -58,7 +60,7 @@ describe.skipIf(!hasNoitaData())("dig #217 — the hills surface = the r = 0.51 
           if (!m.mask[52 * r + c]) continue;
           solid++; colHit[c] = true;
           const wx = cx * 512 + c * 10 + 5, wy = cy * 512 + r * 10 + 5;
-          if (bandRampEval(driver, band, wx, wy) <= 0.51) violations++;
+          if (Math.fround(bandRampEval(driver, band, wx, wy) * pGridField0(caves, wx, wy)) <= 0.51) violations++;
         }
       }
       expect(colHit.every(Boolean)).toBe(true);

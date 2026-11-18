@@ -978,11 +978,43 @@ export function cavesCellAt(field, w, h, wx, wy) {
 //   them at its head (@0x908CC9 adjY = inY+G1, @0x908CD6 adjX = inX+G2).
 // OPEN (A15 gap 3): the [world-grid+0x90] material-lookup arm.
 // The warp's displaced sample point (0x908cb0, flip 1.0) in the 10-px cell unit: xin / yin = the wang-frame px (world px + G2 / + G1). C167 / C170.
-export function warpedPoint(xin, yin) {
+// flip = the warp's amplitude arg (xmm1-in, 0x908cb0 @0x908cbe): <= 0 returns the undisplaced pair (@0x908d35); the caves sampler pipe passes 1.0f.
+export function warpedPoint(xin, yin, flip = 1) {
+  const xU = (xin + 0.5) * 0.1, yU = (yin + 0.5) * 0.1;
+  if (!(flip > 0)) return { x: xU, y: yU };
   const nx = 0.45 * simplex2d(xin * 0.13715, yin * 0.13717) + 0.1;
   const L = latticeGrad2d(yin / 9, xin / 9), m = latticeVal2d(xin / 9, yin / 9);
   const wgt = (1 - nx) * 0.33 + 0.111;
-  return { x: (xin + 0.5) * 0.1 + nx * m, y: (yin + 0.5) * 0.1 + wgt * L };
+  return { x: xU + flip * nx * m, y: yU + flip * wgt * L };
+}
+
+// 0x8fa9b0 / 0x90a8d2..0x90aa4f — the smoothstep-bilinear read of the P grid (BitmapNoise float plane: P[0] = W, P[4] = H, P+0x18 = the
+// f32 vector) at the cell coordinate (u, v); four wrap-mod getter reads 0x9fe620 (both coords modulo W / H, negatives lifted).
+export function pGridSmooth(grid, w, h, u, v) {
+  const fr = Math.fround;
+  const i = Math.floor(u), j = Math.floor(v);
+  const fx = fr(u - i), fy = fr(v - j);
+  const wx = fr(fr(3 - fr(fx * 2)) * fr(fx * fx)), wy = fr(fr(3 - fr(fy * 2)) * fr(fy * fy));
+  const g = (a, b) => grid[((((b % h) + h) % h)) * w + (((a % w) + w) % w)];
+  const rowB = fr(fr(fr(g(i + 1, j) - g(i, j)) * wx) + g(i, j));
+  const rowT = fr(fr(fr(g(i + 1, j + 1) - g(i, j + 1)) * wx) + g(i, j + 1));
+  return fr(fr(fr(rowT - rowB) * wy) + rowB);
+}
+
+// The P-grid field0 of surfaceField 0x90a860 (the P != NULL arm @0x90a8c1..0x90aab6): P = the BitmapCaves grid object (config+0x1d4; its
+// header holds W, H, the f32 vector and bias = f32[P+0x94] = 2560.0 in all 16 CE dumps). u = f32(0.49162514·x + bias)·0.1f,
+// v = f32(bias·6.86035959282328e-07 + 0.49162514·y)·0.1f; field0 = smooth(u, v); while field0 < 1.0 the add-noise arm re-reads it at the
+// warp-displaced point (0x908cb0 with flip = 1.5 − field0 on the (10u, 10v) pair).
+export function pGridField0(cf, x, y, bias = 2560) {
+  const fr = Math.fround;
+  const u = fr(fr(x * 0.49162514 + bias) * fr(0.1));
+  const v = fr(fr(bias * 6.86035959282328e-07 + y * 0.49162514) * fr(0.1));
+  let f0 = pGridSmooth(cf.field, cf.w, cf.h, u, v);
+  if (1 > f0) {
+    const d = warpedPoint(17920 + fr(u * 10), 7168 + fr(v * 10), fr(1.5 - f0));
+    f0 = pGridSmooth(cf.field, cf.w, cf.h, fr(d.x), fr(d.y));
+  }
+  return f0;
 }
 export function cavesShapedCellAt(field, w, h, wx, wy) {
   // The wang offset (C170, X208):

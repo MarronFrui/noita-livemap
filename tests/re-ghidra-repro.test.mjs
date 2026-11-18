@@ -25,6 +25,7 @@ const x236 = (/\(8 files[^)]*\)/.exec(row("X236"))?.[0].match(/\b[0-9a-f]{6,7}\b
 // X237's VAs: the 2 files of the A17 d1g seed-lane read (Random ctor + fnC1)
 const x237 = (/\(2 files[^)]*\)/.exec(row("X237"))?.[0].match(/\b[0-9a-f]{6,7}\b/g) ?? []);
 const x238 = (/\(2 files[^)]*\)/.exec(row("X238"))?.[0].match(/\b[0-9a-f]{6,7}\b/g) ?? []);
+const x239 = (/\(4 files[^)]*\)/.exec(row("X239"))?.[0].match(/\b[0-9a-f]{6,7}\b/g) ?? []);
 const name = (va) => `ghidra-full-${va}.asm`;
 
 describe("manifest rows (data-free)", () => {
@@ -43,8 +44,10 @@ describe.skipIf(!ready)("X234/X235 regenerate byte-identically through scripts/r
       execFileSync("scripts/re-ghidra.sh", ["asm", tmp, vas.join(",")], { stdio: "pipe", timeout: 600000 });
       for (const f of all) expect(fs.readFileSync(path.join(tmp, f)).equals(fs.readFileSync(path.join(GF, f))), f).toBe(true);
       const s235 = new Set(x235.map(name));
-      const s236 = new Set(x236.map(name)), s237 = new Set(x237.map(name)), s238 = new Set(x238.map(name));
-      const a = all.filter((f) => !s235.has(f) && !s236.has(f) && !s237.has(f) && !s238.has(f)), b = all.filter((f) => s235.has(f)), c = all.filter((f) => s236.has(f)), e = all.filter((f) => s237.has(f)), e8 = all.filter((f) => s238.has(f));
+      const s236 = new Set(x236.map(name)), s237 = new Set(x237.map(name)), s238 = new Set(x238.map(name)), s239 = new Set(x239.map(name));
+      const a = all.filter((f) => !s235.has(f) && !s236.has(f) && !s237.has(f) && !s238.has(f) && !s239.has(f)), b = all.filter((f) => s235.has(f)), c = all.filter((f) => s236.has(f)), e = all.filter((f) => s237.has(f)), e8 = all.filter((f) => s238.has(f)), e9 = all.filter((f) => s239.has(f));
+      expect(e9.length).toBe(4);
+      expect(md5Of(tmp, e9)).toBe(/`([0-9a-f]{32})`/.exec(row("X239"))[1]);
       expect(e8.length).toBe(2);
       expect(md5Of(tmp, e8)).toBe(/`([0-9a-f]{32})`/.exec(row("X238"))[1]);
       expect(e.length).toBe(2);

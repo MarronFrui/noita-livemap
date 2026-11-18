@@ -390,11 +390,28 @@ describe("surfaceField switch/tail frame pins (dig #98, port-only)", () => {
     const a = whiteLattice2d(f(XD * K2.f64_002), f(YD * K2.f64_0021));
     const g = f(a * K2.h05 + K2.h05);
     const sCh = Math.sin(YD * K2.one1024) * (1024.0 * 0.5 * 0.06) * g;
-    const cCh = Math.acos(XD * K2.one1024) * (1024.0 * 0.5 * 0.06) * g;
+    const cCh = Math.cos(XD * K2.one1024) * (1024.0 * 0.5 * 0.06) * g;
     const n = simplex2DDeriv(cCh, sCh);
     const exp = expOut(tail(f(n * rp), rp));
     expect(Math.abs(exp - expOut(oldTail(f(n * rp), rp)))).toBeGreaterThan(1e-3);
     expect(surfaceField(uidOf({ addNoise: 3 }), XD, YD, G10, 0, 0)).toBeCloseTo(exp, 7);
+  });
+
+  test("lane 3 trig = cos (A17 d1j: thunk 0x1033a22 → `jmp *0x114a514` = MSVCR120 _libm_sse2_cos_precise, NOT acos): finite at |x| > 1024 (old acos → NaN)", () => {
+    const X5 = 5000; // world px well outside acos's [−1, 1] domain (x/1024 = 4.88)
+    const rp = rpPre(X5, YD);
+    expect(rp).toBeGreaterThan(0.85); // the lane-3 tail runs
+    const a = whiteLattice2d(f(X5 * K2.f64_002), f(YD * K2.f64_0021));
+    const g = f(a * K2.h05 + K2.h05);
+    const sCh = Math.sin(YD * K2.one1024) * (1024.0 * 0.5 * 0.06) * g;
+    const cCh = Math.cos(X5 * K2.one1024) * (1024.0 * 0.5 * 0.06) * g;
+    expect(Number.isFinite(cCh)).toBe(true);
+    expect(Number.isNaN(Math.acos(X5 * K2.one1024))).toBe(true); // the old arithmetic
+    const n = simplex2DDeriv(cCh, sCh);
+    const exp = expOut(tail(f(n * rp), rp));
+    const got = surfaceField(uidOf({ addNoise: 3 }), X5, YD, G10, 0, 0);
+    expect(Number.isFinite(got)).toBe(true);
+    expect(got).toBeCloseTo(exp, 7);
   });
 
   test("lane 2 byte-tail pin: case-2 r2 = f(n) BARE (sensitivity vs f(n·rp))", () => {
@@ -406,7 +423,7 @@ describe("surfaceField switch/tail frame pins (dig #98, port-only)", () => {
       f(fn * (YD / 100.0) * K2.h02789),
     );
     const aux = f(s1 * wl * K2.f64_5 + K.KERNEL);
-    const yCh = Math.acos(XD / 100.0 * K2.f64_001313) * aux + f(fn * K2.hneg20);
+    const yCh = Math.cos(XD / 100.0 * K2.f64_001313) * aux + f(fn * K2.hneg20);
     const xCh = Math.sin(YD / 100.0 * K2.f64_001123) * aux + f(wl * K2.hneg20);
     const n = simplex2DDeriv(yCh, xCh);
     const bare = expOut(tail(f(n), rp));

@@ -27,38 +27,30 @@ const SEED_B = 500412504;
 const maskHash = (m) => crypto.createHash("sha256").update(Buffer.from(m)).digest("hex");
 
 describe.skipIf(!hasData)("composed-content laws (dig #144, I34/I33)", () => {
-  test("caves filler: the mask+material grid re-anchors PER CHUNK (0/1/N; seed 78633191 + 500412504)", async () => {
+  test("caves filler: the P-grid lane is WORLD-anchored — no two chunks share a mask (0/1/N; seed 78633191 + 500412504)", async () => {
     const { noiseChunkMask } = await import("../../mapgen/lib/noise-terrain.mjs");
     const { loadBiomeConfig } = await import("../../mapgen/lib/biomes.mjs");
     const cfg = loadBiomeConfig(DATA_DIR);
     for (const seed of [SEED, SEED_B]) {
-      // desert caves filler at the mines band: base (45,63); H neighbor;
-      // V neighbor; distant (dx=17, dy=26). The BitmapCaves 512/256 mod-wrap
-      // makes all three identical; a world-anchored re-frame would make
-      // every neighbor differ. The caves lane covers underground rows only
-      // (row gate ty >= 63); row 62 is the noise lane.
+      // A17 d1j: surfaceField's P != NULL arm reads the BitmapCaves grid at u = (0.49162514·x + P[+0x94])·0.1 on the world px (0x90a8c1..):
+      // one texel = 20.34 px, the grid wraps every 10,414 px, so a chunk's mask depends on its world position. The old direct-cell read
+      // (field[(wy mod 256)·512 + (wx mod 512)]) made the H / V / distant chunks of the same def byte-identical — that arithmetic fails here.
       const base = noiseChunkMask(cfg, 45, 63, seed);
       expect(base).not.toBeNull();
       expect(base.def.filename).toContain("desert.xml");
       const h = maskHash(base.mask);
-      const neighbors = [
-        [46, 63], // H adjacent
-        [45, 64], // V adjacent
-        [62, 88], // distant, same def
-      ];
-      for (const [tx, ty] of neighbors) {
+      for (const [tx, ty] of [[46, 63], [45, 64], [62, 88]]) {
         const n = noiseChunkMask(cfg, tx, ty, seed);
         expect(n).not.toBeNull();
-        expect(maskHash(n.mask)).toBe(h); // 0-diff count: identical
+        expect(maskHash(n.mask)).not.toBe(h); // N = 3 neighbours, 0 equal
       }
-      // per-biome parameterization (I34): a different-def caves chunk does
-      // not share the desert mask.
-      const winter = noiseChunkMask(cfg, 11, 62, seed);
-      expect(maskHash(winter.mask)).not.toBe(h);
+      expect(maskHash(noiseChunkMask(cfg, 45, 63, seed).mask)).toBe(h); // deterministic
+      // per-biome parameterization (I34): a different-def caves chunk does not share the desert mask.
+      expect(maskHash(noiseChunkMask(cfg, 11, 62, seed).mask)).not.toBe(h);
     }
   });
 
-  test("caves filler census: rock_static/snowrock_static majority, idx-255 negligible (seed 78633191)", async () => {
+  test("caves filler census: classify-or-air — every solid cell is classified; sand/rock majority (seed 78633191)", async () => {
     const { noiseChunkMask } = await import("../../mapgen/lib/noise-terrain.mjs");
     const { loadBiomeConfig } = await import("../../mapgen/lib/biomes.mjs");
     const cfg = loadBiomeConfig(DATA_DIR);
@@ -74,20 +66,16 @@ describe.skipIf(!hasData)("composed-content laws (dig #144, I34/I33)", () => {
       }
       return { solids, counts };
     };
+    // desert (45,63): the P-arm field0 carves caves; a solid cell is a classify hit (X215), so no idx255 solid exists (the old v > 0.5 gate left
+    // 53 unclassified solids and ~2,000 solids of 2,704).
     const d = census(noiseChunkMask(cfg, 45, 63, SEED));
-    // desert: 2642-2664 solids of 2704, rock_static ~97-98%, idx255 <= 9.
-    // If limit_max_y caps gated every comp, all would be rejected at
-    // y>=7168 (idx255 = thousands of cells). Row 63 = caves lane.
-    expect(d.solids).toBeGreaterThan(2000);
-    expect(d.solids).toBeLessThanOrEqual(2704);
-    expect(d.counts.get("rock_static") ?? 0).toBeGreaterThan(0.9 * d.solids);
-    // A17 d1g: the field now follows the game's stream (the walks run to their budget): 53 idx255 cells of the 2,000+ solids (the earlier <= 9 was the wrong-stream field)
-    expect(d.counts.get("(idx255)") ?? 0).toBeLessThan(100);
+    expect(d.solids).toBeGreaterThan(500);
+    expect(d.solids).toBeLessThan(2000);
+    expect(d.counts.get("(idx255)") ?? 0).toBe(0);
+    expect((d.counts.get("rock_static") ?? 0) + (d.counts.get("sand_static") ?? 0)).toBeGreaterThan(0.95 * d.solids);
     const w = census(noiseChunkMask(cfg, 11, 62, SEED));
-    // winter: the deep band is all-solid; with world-y limits the snow's
-    // window [0.35, 0.9) takes the low-v pockets (411 snow_static + 2293
-    // snowrock_static at this seed). idx255 = 0 (no unclassified cells).
-    expect(w.solids).toBe(2704);
+    // winter: the deep band is near-all solid; the snow window [0.35, 0.9) takes the low-v pockets (393 snow_static + 2282 snowrock_static).
+    expect(w.solids).toBeGreaterThan(2500);
     expect(w.counts.get("snowrock_static") ?? 0).toBeGreaterThan(2000);
     expect(w.counts.get("snow_static") ?? 0).toBeGreaterThan(100);
     expect(w.counts.get("(idx255)") ?? 0).toBe(0);

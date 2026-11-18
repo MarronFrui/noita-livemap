@@ -23,7 +23,7 @@ import path from "node:path";
 
 import { K2, evaluator2, noiseDispatch, surfaceField } from "./noise-proto.mjs";
 import { biomeAt } from "./biomes.mjs";
-import { buildCavesField, cavesCellAt, cavesShapedCellAt } from "./caves-field.mjs";
+import { buildCavesField, cavesShapedCellAt, pGridField0 } from "./caves-field.mjs";
 import { readPng } from "./images.mjs";
 import { findNoitaDataDir } from "./paths.mjs";
 import {
@@ -417,50 +417,13 @@ export function noiseChunkMask(config, tx, ty, seed = 0, xShift = 0) { // xShift
     // ctor default 5 never yields -1 (I33a).
     const uid = uidFrom(def, cfg);
     uid.driver = makeBandDriver(config, seed);  // the kind-0 r-site frame; the lane feeds it world px below (I21)
-    // Caves-field source when the biome carries <BitmapCaves> (hills/
-    // desert/pyramid family). For other shipped biomes the in-binary P
-    // (BitmapNoise [uid+0x1d4]) is NULL, so field0 ≡ 1.0 inside
-    // surfaceField and no gradAt is built (lake family: P-wire OPEN, C144).
-    let gradAt = null;
-    // When the caves field attaches, the value = the field read directly at
-    // cell coords (I25): the sampler reads it via getter 0x9499f0 on
-    // &owner+0xb4 with idx = W·y + x (stride [0x9c] = grid[0]) and the
-    // >0.5 gate (@0x90dba5..0x90dbd0), not through surfaceField (the kind-0
-    // combine never touches the caves grid). Mod-wrap = the tile repeat;
-    // canvas vs world px agree under it (C80 origins are multiples of 512).
-    let cavesSrc = false;
-    let byteAt = null; // byte-plane reader (assigned by the caves branch)
-    // The attach is row-gated to the underground (map rows 15+ = ty ≥
-    // SKY_ROWS+15): the caves field's band origin = the wy 0-line; surface-
-    // band chunks (bty ≤ 14) must not use it (§8 row 75).
+    // SURFACE_V3 — the BitmapCaves biomes' P grid (A17 d1j): the kind-0 driver 0x908f40 runs surfaceField 0x90A860, whose P != NULL arm
+    // (@0x90a8c1) reads the smoothstep bilinear of P = [config+0x1d4] = fnC1's BitmapCaves grid (kind 0 + a `<BitmapCaves>` child ⇒
+    // `0x8f377d..0x8f37ae` stores fnC1's return into config+0x1d4) as field0, at every row; r' = r·field0 then feeds the ordinary
+    // classify. The sampler 0x90d860 does NOT read this grid: its byte gate / float embed come from the world-grid's loaded image.
     if (SURFACE_V3 && def.bitmapCaves && def.bitmapCaves.sizeX) {
       const caves = ensureCavesField(dataDirRef.dataDir, def, seed);
-      const { w: fw, h: fh, field, bytes: fbytes } = caves;
-      // Byte-plane gate (C136): the sampler's first gate per cell = the
-      // [P+0x58] byte plane (cmp slot,0 → skip = air, @0x90D912); only
-      // byte-nonzero cells reach the field gate. The plane's writer = the
-      // record lane's stencil (C98).
-      // Read window: the caves grid lives in the world frame (C80 origin =
-      // canvas py 31744 = biome row 14). The getter 0x9499f0 bounds-checks:
-      // negative world rows (surface band bty 1..13) read nothing ⇒ air;
-      // the field repeats (row mod fh) only at/below the band origin.
-      const bandY0 = 31744; // (SKY_ROWS+14)·512 = C80 worldY0
-      const bandX0 = 17920; // C80 worldX0
-      gradAt = (gx, gy) => {
-        const row = gy - bandY0;
-        if (row < 0) return 0; // above the band origin: OOB read ⇒ air
-        const col = gx - bandX0;
-        return field[(((row % fh) + fh) % fh) * fw + (((col % fw) + fw) % fw)];
-      };
-      // Byte-plane reader — same mod-wrap frame as the field (shared grid
-      // dims + getter frame).
-      byteAt = (gx, gy) => {
-        const row = gy - bandY0;
-        if (row < 0) return 0;
-        const col = gx - bandX0;
-        return fbytes[(((row % fh) + fh) % fh) * fw + (((col % fw) + fw) % fw)];
-      };
-      cavesSrc = true;
+      uid.pField = (x, y) => pGridField0(caves, x, y);
     }
     // Feed pixels: the game's caller frame is px+0.5 (0x908f7e adds 0.5
     // then calls @0x908f96, C95); every kind-0 consumer (r-eval @0x90b280,
@@ -475,56 +438,25 @@ export function noiseChunkMask(config, tx, ty, seed = 0, xShift = 0) { // xShift
         const gx = tx * CHUNK + cx * 10 + 5;
         const gy = ty * CHUNK + cy * 10 + 5;
         let v;
-        // Caves lane = underground rows only (§8 row 75); surface-band
-        // chunks (ty < SKY_ROWS+15) run the noise lane even under SURFACE_V3.
-        const useCaves = cavesSrc && ty >= SKY_ROWS + 15;
         try {
-          // The byte-plane gate is not wired: the port's plane coverage
-          // (0.0/2.3/2.1% desert/_EMPTY_/winter) is 20–30× short of the
-          // capture's solid shares (65/47/37%), and desert has zero
-          // CaveStructure records ⇒ the record lane is not the plane's sole
-          // writer. Wire when the writer lane is byte-resolved; gate shape:
-          // byte===0 ⇒ mask 0, matIdx 255, continue.
-          // Caves lane value = the direct cell read; the kind-0 combine
-          // takes world px and no gradAt (field0 ≡ 1.0).
-          v = useCaves ? gradAt(gx, gy)
-            : surfaceField(uid, gx - worldX0, gy - worldY0, DEF_SEED);
+          v = surfaceField(uid, gx - worldX0, gy - worldY0, DEF_SEED);
         } catch {
           return null; // unread-core lane
         }
-        // Sampler 0x90d860 (C153, X178): the AIR MARK = strictly negative
-        // cells — the air arm @0x90e02b (`xorps; comiss %xmm0,%xmm1; jbe
-        // skip`) stamps `movb $1` into the u8 plane at [owner+0x1a0] only
-        // when v < 0. v ∈ [0, 0.5] gets no stamp (base fill); only v > 0.5
-        // opens the claim path (comiss 0x11dfa94 `jbe` @0x90dbd0 = the
-        // gate's entry threshold, not the air mark).
         // Kind-0 cell law = classify-or-air (X215): the walk 0x792580's
         // post-classify arm @0x7930D8 (`test eax,eax; jne 0x7935F4` = paint;
         // fallthrough = no paint = air) + the classify miss-exit 0x8F574C
-        // (`xor eax,eax; ret 0x8`). On the surfaceField branch the cell is
-        // solid iff the classifier matches (band gate + per-comp windows +
-        // limit_y flag/limits). Classify y = world px (hills soil [−1024,
-        // 424.229], lake water [225, 512000] are world-y bands; A18); x =
-        // canvas px (shift-invariant rare-pattern seed, C76). The caves lane
-        // keeps its own law: field > 0.5 gate (@0x90DBD0) + classify
-        // (0x90DD7E).
+        // (`xor eax,eax; ret 0x8`): the cell is solid iff the classifier
+        // matches (band gate + per-comp windows + limit_y flag/limits).
+        // Classify y = world px (hills soil [−1024, 424.229], lake water
+        // [225, 512000] are world-y bands; A18); x = canvas px (shift-
+        // invariant rare-pattern seed, C76).
         let mi = 255;
         let solidBit;
-        if (useCaves) {
-          solidBit = v > 0.5 ? 1 : 0;
-          if (solidBit) {
-            const table = ensureSurfaceTable(dataDirRef.dataDir, def);
-            // same classify as the walk's arm (world-y limits); only the
-            // material layer classifies, the mask keeps the >0.5 gate
-            const rec = table ? classify(table, gx, gy - worldY0, v) : null;
-            if (rec) mi = rec.i;
-          }
-        } else {
-          const table = ensureSurfaceTable(dataDirRef.dataDir, def);
-          if (table) {
-            const rec = classify(table, gx, gy - worldY0, v);
-            if (rec) { mi = rec.i; solidBit = 1; }
-          }
+        const table = ensureSurfaceTable(dataDirRef.dataDir, def);
+        if (table) {
+          const rec = classify(table, gx, gy - worldY0, v);
+          if (rec) { mi = rec.i; solidBit = 1; }
         }
         mask[52 * cy + cx] = solidBit ? 1 : 0;
         matIdx[52 * cy + cx] = mi;
@@ -853,7 +785,6 @@ export function noisePixelFor(config, def, seed, gx, gy, dataDir = dataDirRef.da
   if (!def || def.templateFile) return null;
   const SKY_ROWS = 48;
   const ty = Math.floor(gy / CHUNK);
-  if (SURFACE_V3 && def.bitmapCaves && def.bitmapCaves.sizeX && ty >= SKY_ROWS + 15) return null;
   // the data dir is the CALLER's (world.dataDir): the module-global
   // dataDirRef is shared by every suite in the single test fork
   if (!dataDir) { try { dataDir = findNoitaDataDir(); } catch { return null; } }
@@ -865,6 +796,10 @@ export function noisePixelFor(config, def, seed, gx, gy, dataDir = dataDirRef.da
     if (table) {
       const uid = uidFrom(def, biomeCfg(def));
       uid.driver = makeBandDriver(config, seed);
+      if (SURFACE_V3 && def.bitmapCaves && def.bitmapCaves.sizeX) { // the same P-grid field0 as noiseChunkMask (A17 d1j)
+        const caves = ensureCavesField(dataDir, def, seed);
+        uid.pField = (px, py) => pGridField0(caves, px, py);
+      }
       lane = { uid, table };
     }
     pixelUidCache.set(key, lane);

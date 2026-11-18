@@ -98,7 +98,7 @@ describe("caves-field.mjs", () => {
   test("exports match the documented surface", () => {
     expect(Object.keys(cavesField).sort()).toEqual([
       "CAVES_FIELD_VER", "buildCavesField", "carveCircle", "caveRecordStamp", "cavesCellAt", "cavesShapedCellAt",
-      "fieldSolidAt", "makeCavesRandom", "makeMinstd", "recordPlacement", "scatterEmptyGate",
+      "fieldSolidAt", "makeCavesRandom", "makeMinstd", "pGridField0", "pGridSmooth", "recordPlacement", "scatterEmptyGate",
       "stampBlendLerp", "toucherValue", "walkChain", "wangScriptIndices", "warpedPoint",
     ]);
     expect(cavesField.buildCavesField.length).toBe(3);
