@@ -1001,26 +1001,32 @@ export function pGridSmooth(grid, w, h, u, v) {
   return fr(fr(fr(rowT - rowB) * wy) + rowB);
 }
 
-// The P-grid field0 of surfaceField 0x90a860 (the P != NULL arm; TWO copies, selected by [R+4] @0x90a8b9: kind != 0 = @0x90a8c1, kind 0 =
-// @0x90ac28 — every BitmapCaves biome is kind 0, CE-observed: all 659 sampled calls had [R+4] = 0). Shared head: P = the BitmapCaves grid
-// object (config+0x1d4; header W, H, the f32 vector, bias = f32[P+0x94] = 2560.0 in all 16 CE dumps).
-// u = f32(0.49162514·x + bias)·0.1f, v = f32(bias·6.86035959282328e-07 + 0.49162514·y)·0.1f; field0 = smooth(u, v) (0x8fa9b0 body).
-// While field0 < 1.0 (comiss 0x11dfbf0): the KIND-0 copy re-reads with simplex 0x8fc020 (@0x90add4; arg0 = u, arg1 = v, f32 widened):
-//   field0 += f32(simplex(u, v)) · f32((1 − field0)·0.495f)   (0x11dfa90 = 0.495f; @0x90add9..0x90adfa)
-// whereas the kind != 0 copy re-reads the grid at the warp-displaced point (0x908cb0, flip = 1.5 − field0 on (10u, 10v), @0x90aa58..0x90aab3).
-export function pGridField0(cf, x, y, bias = 2560, kind = 0) {
+// The P-grid bias [P+0x94], written by fnC1 0x8f2ff0 right after the grid is sized and filled with 1.0 (@0x8f31f4..0x8f3211):
+//   movd xmm0,[ebx] (W = P+0) ; cvtdq2ps ; mulss 0.5f (0x11dfa94) ; divss 0.1f (0x11df974) ; movss [ebx+0x94]
+// ⇒ bias = f32(f32(W)·0.5f)/0.1f = 5·W (512 → 2560.0, the value in all 16 CE headers). With u = 0.049162514·x + bias·0.1 the world
+// x = 0 lands on texel W/2: the grid is centred on world x = 0. The global-default grid (0x132b518) gets the same law (@0x8f3860..0x8f387e).
+export function pGridBias(w) {
   const fr = Math.fround;
+  return fr(fr(fr(w) * fr(0.5)) / fr(0.1));
+}
+
+// The P-grid field0 of surfaceField 0x90a860 (the P != NULL arm). surfaceField has ONE caller in the whole image (e8 @0x908f96, the
+// driver 0x908f40's kind-0 arm behind `mov eax,[ebx+4]; test eax,eax; jnz` @0x908f6b..0x908f70; no absolute reference to 0x90a860
+// exists), so its copy selector `[R+4]` (@0x90a8b9, R = that config) is 0 on every call: the kind-0 copy @0x90ac28..0x90adfe runs, the
+// kind != 0 copy @0x90a8c1..0x90ac27 (the warp re-read) is unreachable. P = the BitmapCaves grid object (config+0x1d4; W, H, the f32
+// vector, bias = pGridBias(W)).
+// u = f32(0.49162514·x + bias)·0.1f, v = f32(bias·6.86035959282328e-07 + 0.49162514·y)·0.1f; field0 = smooth(u, v) (0x8fa9b0 body).
+// While field0 < 1.0 (comiss 0x11dfbf0) it re-reads with simplex 0x8fc020 (@0x90add4; arg0 = u, arg1 = v, f32 widened):
+//   field0 += f32(simplex(u, v)) · f32((1 − field0)·0.495f)   (0x11dfa90 = 0.495f; @0x90add9..0x90adfa)
+export function pGridField0(cf, x, y) {
+  const fr = Math.fround;
+  const bias = pGridBias(cf.w);
   const u = fr(fr(x * 0.49162514 + bias) * fr(0.1));
   const v = fr(fr(bias * 6.86035959282328e-07 + y * 0.49162514) * fr(0.1));
   let f0 = pGridSmooth(cf.field, cf.w, cf.h, u, v);
   if (1 > f0) {
-    if (kind === 0) {
-      const n = fr(simplex2DDeriv(u, v));
-      f0 = fr(f0 + fr(n * fr(fr(1 - f0) * fr(0.495))));
-    } else {
-      const d = warpedPoint(17920 + fr(u * 10), 7168 + fr(v * 10), fr(1.5 - f0));
-      f0 = pGridSmooth(cf.field, cf.w, cf.h, fr(d.x), fr(d.y));
-    }
+    const n = fr(simplex2DDeriv(u, v));
+    f0 = fr(f0 + fr(n * fr(fr(1 - f0) * fr(0.495))));
   }
   return f0;
 }

@@ -1,15 +1,17 @@
 // tests/mapgen/pgrid-field0.test.mjs — the BitmapCaves P grid as surfaceField's field0 (A17 d1j).
 //
-// Law (surfaceField 0x90A860, the P != NULL arm @0x90a8c1..0x90aab6; getter 0x9fe620; smooth read 0x8fa9b0): u = f32(0.49162514·x + P[+0x94])·0.1f,
-// v = f32(P[+0x94]·6.86035959282328e-07 + 0.49162514·y)·0.1f (P[+0x94] = 2560.0 in all 16 CE dumps); field0 = the smoothstep-bilinear read of P's f32
-// vector at (u, v) with both coords wrapped modulo (W, H); while field0 < 1.0 the add-noise arm re-reads it at the warp-displaced point
-// — kind-0 copy @0x90ac28 (all CE-sampled calls, [R+4] = 0): field0 += f32(simplex(u, v))·f32((1 − field0)·0.495f); the kind != 0 copy re-reads at the
-// warp-displaced point (0x908cb0, flip = 1.5 − field0 on the (10u, 10v) pair). One texel = 1 / 0.049162514 = 20.34 px (C96); the old consumer read cell (x mod 512, y mod 256)
-// at 10-px cells directly (V3's sampler-gate reading, I31(b)).
+// Law (surfaceField 0x90A860, the P != NULL arm's kind-0 copy @0x90ac28..0x90adfe; getter 0x9fe620; smooth read 0x8fa9b0): u = f32(0.49162514·x + P[+0x94])·0.1f,
+// v = f32(P[+0x94]·6.86035959282328e-07 + 0.49162514·y)·0.1f, P[+0x94] = f32(f32(W)·0.5f)/0.1f = 5·W (fnC1 0x8f2ff0 @0x8f31f4..0x8f3211; 2560.0 in all 16
+// CE dumps); field0 = the smoothstep-bilinear read of P's f32 vector at (u, v) with both coords wrapped modulo (W, H); while field0 < 1.0:
+// field0 += f32(simplex(u, v))·f32((1 − field0)·0.495f). The kind != 0 copy (the warp re-read @0x90a8c1..0x90ac27) is unreachable: surfaceField's only
+// caller is the driver's kind-0 arm (pinned below against the exe). One texel = 1 / 0.049162514 = 20.34 px (C96); the old consumer read cell
+// (x mod 512, y mod 256) at 10-px cells directly (V3's sampler-gate reading, I31(b)).
 // METER-CLASS: n/a — arithmetic pins (E0/E1 law counts).
+import fs from "node:fs";
 import { describe, expect, test } from "vitest";
-import { pGridSmooth, pGridField0 } from "../../mapgen/lib/caves-field.mjs";
+import { pGridSmooth, pGridField0, pGridBias } from "../../mapgen/lib/caves-field.mjs";
 import { simplex2DDeriv } from "../../mapgen/lib/noise-proto.mjs";
+import { TARGET, PINNED_SHA256, sourceExe, sha256, peSections } from "../../scripts/rea-lib.mjs";
 
 const W = 8, H = 4;
 const ramp = new Float32Array(W * H).map((_, i) => 10 * Math.floor(i / W) + (i % W)); // g(x, y) = 10y + x
@@ -52,7 +54,7 @@ describe("pGridField0 — the u / v law", () => {
     expect(pGridField0(c2, 0, 20.340701047143355 * 10)).toBeCloseTo(2.1, 3); // 10 texels down
     expect(pGridField0(c2, 0, 256 * 20.340701047143355)).toBeCloseTo(2, 3); // wrapped back to row 0
   });
-  test("the add-noise arm: field0 < 1 re-reads at the warp-displaced point (a plain smooth read does not)", () => {
+  test("the add-noise arm: field0 < 1 is re-read (a plain smooth read is not)", () => {
     const half = new Float32Array(GW * GH).map((_, i) => ((i % GW) < 256 ? 0 : 1)); // 0 | 1 step at texel 256
     const c3 = { field: half, w: GW, h: GH };
     let differs = 0, same = 0;
@@ -87,8 +89,64 @@ describe("pGridField0 — the kind-0 copy's simplex arm (0x90add4..0x90adfa)", (
     expect(n).toBeGreaterThan(100);
     expect(hit).toBeGreaterThan(50); // the simplex term acts
   });
-  test("1: kind != 0 keeps the warp re-read (a different value)", () => {
-    const x = (230 - 256) * 20.340701047143355;
-    expect(pGridField0(cf, x, 0, 2560, 1)).not.toBe(pGridField0(cf, x, 0, 2560, 0));
+});
+
+describe("pGridBias — [P+0x94] = f32(f32(W)·0.5f)/0.1f (fnC1 @0x8f31f4..0x8f3211): the grid is centred on world x = 0", () => {
+  test("N: W = 512 → 2560.0 exactly (the CE header value), 256 → 1280, 516 → 2580, 32 → 160", () => {
+    expect(pGridBias(512)).toBe(2560);
+    expect(pGridBias(256)).toBe(1280);
+    expect(pGridBias(516)).toBe(2580);
+    expect(pGridBias(32)).toBe(160);
+  });
+  for (const [W, H] of [[256, 256], [516, 256]]) {
+    test(`1: a ${W}-wide grid reads its centre column ${W / 2} at world x = 0 (old law: the constant 2560 → column ${2560 % W})`, () => {
+      const col = new Float32Array(W * H).map((_, i) => 2 + (i % W)); // g(x, y) = 2 + x, >= 1 everywhere ⇒ no re-read
+      const c = { field: col, w: W, h: H };
+      expect(pGridField0(c, 0, 0)).toBeCloseTo(2 + W / 2, 3);
+      expect(Math.abs(pGridField0(c, 0, 0) - (2 + (2560 % W)))).toBeGreaterThan(1);
+    });
+  }
+  test("0: x = −W·5/0.49162514 maps to texel 0 (W = 512: x = −5207.2 px)", () => {
+    const col = new Float32Array(512 * 256).map((_, i) => 2 + (i % 512));
+    expect(pGridField0({ field: col, w: 512, h: 256 }, -2560 / 0.49162514, 0)).toBeCloseTo(2, 2);
+  });
+});
+
+function pinnedExe() {
+  for (const p of [TARGET, sourceExe()]) {
+    if (!fs.existsSync(p)) continue;
+    const buf = fs.readFileSync(p);
+    if (sha256(buf) === PINNED_SHA256) return buf;
+  }
+  return null;
+}
+const exe = pinnedExe();
+describe.skipIf(!exe)("the copy selector: surfaceField's sole caller is the driver's kind-0 arm (exe-gated)", () => {
+  const pe = exe ? peSections(exe) : null;
+  const hex = (va, n) => { const f = pe.toFile(va); return exe.subarray(f.offset, f.offset + n).toString("hex"); };
+  test("every e8/e9 rel32 in .text targeting 0x90a860 = [0x908f96]; no absolute dword 0x0090a860 in the image", () => {
+    const t = pe.sections.find((s) => s.name === ".text");
+    const sites = [];
+    for (let o = t.raw; o < t.raw + t.rawSize - 5; o++) {
+      const op = exe[o];
+      if (op !== 0xe8 && op !== 0xe9) continue;
+      const va = t.va + (o - t.raw);
+      if (((va + 5 + exe.readInt32LE(o + 1)) >>> 0) === 0x90a860) sites.push(va);
+    }
+    expect(sites).toEqual([0x908f96]);
+    expect(exe.indexOf(Buffer.from([0x60, 0xa8, 0x90, 0x00]))).toBe(-1);
+  });
+  test("the caller's gate: mov eax,[ebx+4]; test eax,eax; jnz (kind != 0 skips surfaceField) @0x908f6b; push ebx (the config) @0x908f8e", () => {
+    expect(hex(0x908f6b, 7)).toBe("8b430485c0754a");
+    expect(hex(0x908f8e, 1)).toBe("53");
+  });
+  test("surfaceField's selector: ecx = [ebx+4] @0x90a899, test ecx,ecx; jz 0x90ac28 (the kind-0 copy) @0x90a8b9", () => {
+    expect(hex(0x90a899, 3)).toBe("8b4b04");
+    expect(hex(0x90a8b9, 8)).toBe("85c90f8467030000");
+  });
+  test("fnC1's bias write: movd xmm0,[ebx]; cvtdq2ps; mulss [0x11dfa94]; divss [0x11df974]; movss [ebx+0x94] @0x8f31f4..0x8f3211", () => {
+    expect(hex(0x8f31f4, 4)).toBe("660f6e03");
+    expect(hex(0x8f31fb, 3)).toBe("0f5bc0");
+    expect(hex(0x8f3201, 0x18)).toBe("f30f590594fa1d01f30f5e0574f91d01f30f118394000000");
   });
 });

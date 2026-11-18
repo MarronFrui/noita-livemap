@@ -820,8 +820,9 @@ export function surfaceField(uid, x, y, seedInt) {
   //       the multiplier = the Y-arg (the [ebp-0x3c] f64)]
   //   FINAL (slab 0x50a8d9..0x50a8fb):
   //       out = [+0x268]·gradW·per + [+0x264]·rpost + add
-  // Field0 law (C122 / C206): field0 inits to the const f32 1.0 (0x11dfbf0). The P arm (@0x90a8c1..0x90aab6) runs when [uid+0x1d4] != NULL —
-  // fnC1's BitmapCaves grid for the <BitmapCaves> biomes (u-law u = f32(0.49162514·x + [P+0x94])·0.1, C95/C96): pField. FLAGGED stand-in A19
+  // Field0 law (C122 / C206): field0 inits to the const f32 1.0 (0x11dfbf0). The P arm runs when [uid+0x1d4] != NULL — always its kind-0
+  // copy (@0x90ac28..0x90adfe; surfaceField's sole caller is the driver's kind-0 arm, so [uid+4] = 0) — on fnC1's BitmapCaves grid for the
+  // <BitmapCaves> biomes (u = f32(0.49162514·x + [P+0x94])·0.1, [P+0x94] = 5·W, C206): pField. FLAGGED stand-in A19
   // (I52): the lake family (the 4 defs that carry bitmap_noise_file → topology_lake.png) takes the early-zero arm — field0 ≤ 0 ⇒ v = 0 ⇒ the
   // classify's water window [−1, 0.5) ∩ limit_y [225, 512000] = a flat pool; the P-grid's per-cell value (the image bake) is still unread.
   const field0 = uid.pField ? uid.pField(x, y) : (uid.field0 ?? 1.0);   // const 0x11dfbf0 (the P == NULL arm); the P != NULL arm = the caves grid's smooth read (pField)
