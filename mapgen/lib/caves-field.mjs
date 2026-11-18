@@ -319,7 +319,7 @@ export function stampBlendLerp(grid, gridW, gridH, cx, cy, radius, vArg) {
 
 // The fnA walk (C82); the caller (C81) supplies cursor/budget/d0sq/dy/
 // growth/childCounter. Per iteration: trunc pair → plain box exit → cursor
-// gate → loop-top carve exit (v_prev ≥ cursor @0x8ef109, C105(b)) → the
+// gate → (the loop-top carve exit @0x8ef109 = the cursor gate, xmm3 ≡ 0; A17 d1g) → the
 // 3-segment lane/radius envelope → the unconditional roll draw → the
 // coin-gated D2 arm (one draw) → clamp01 → the `push $1` stamp =
 // setterStamp(value=radius, scale=clamp01, flag=1), a lower-only carve with
@@ -344,20 +344,17 @@ export function walkChain(grid, gridW, gridH, prng, x0, y0, cursor, budget, walk
   let d0 = walk.d0sq; // [ebp+0x1c]: the re-jitter clobbers this copy
   const { dy, growth } = walk;
   const cc = walk.cc; // shared with the in-walk recursion (decl per spawn)
-  let vPrev = 0; // xmm3 across iterations; iteration 1 = 0 (the gate never fires there)
   for (;;) {
     const tx = Math.trunc(x), ty = Math.trunc(y);
     if (tx < 0 || ty < 0 || tx >= gridW || ty >= gridH) return; // the plain box exit
     if (cursor <= 0) return; // the cursor gate
-    // carve exit gate @0x8ef109 (C105(b), I30): `movss 0x10(%ebp),%xmm7;
-    // comiss %xmm7,%xmm3; jae exit` ⇒ exit iff the previous point's clamped
-    // value ≥ cursor. First iteration v_prev = 0.
-    if (vPrev >= cursor) return;
+    // the loop-top `comiss xmm3,xmm7; jnc exit` @0x8ef109 (xmm7 = cursor) reads XMM3 = 0 on EVERY entry: both back-edge
+    // paths zero it (XORPS XMM3,XMM3 @0x8ef755 / @0x8ef833, the only other entry @0x8ef0a2) — so the gate = exit iff
+    // 0 >= cursor = the cursor gate above; there is NO v_prev carry (A17 d1g, X237; the dig-#127 I30 carry was a misread).
     const t = steps / budget;
-    // 3-segment lane (t<0.2 | 0.2..0.6 | >0.6); band 1 lerps from the
-    // carried v_prev (@0x8ef12b..0x8ef13d, I30)
+    // 3-segment lane (t<0.2 | 0.2..0.6 | >0.6); band 1 lerps from xmm3 = 0 (@0x8ef12b..0x8ef13d)
     let lane;
-    if (t < 0.2) lane = vPrev + (cursor - vPrev) * (t / 0.2);
+    if (t < 0.2) lane = cursor * (t / 0.2);
     else if (t <= 0.6) lane = cursor + (0.7 - cursor) * ((t - 0.2) / 0.4);
     else lane = 0.7 - 0.7 * ((t - 0.6) / 0.6);
     let slot = 1 - lane; // [−0x28] = 1 − lane, reset every iteration
@@ -369,7 +366,6 @@ export function walkChain(grid, gridW, gridH, prng, x0, y0, cursor, budget, walk
     slot += prng.next() * 0.35 - 0.25; // the unconditional roll draw
     if (flagD2 !== 0) slot = (prng.next() * 0.32 + 0.35) * slot; // the D2 arm
     const v = clamp01(slot);
-    vPrev = v; // carried to the next loop top (the exit gate) + band-1 base
     setterStamp(grid, gridW, gridH, tx, ty, radius, v, 1); // `push $1` (I26)
     y += dy;
     // the spawn chain (A17 d1b, 0x8ef38e..0x8ef3fe; X-row d1b): runs iff spawn_percent > 0 (the ctor default
@@ -484,6 +480,29 @@ export function makeMinstd(seed) {
   };
 }
 
+// The game's Random ctor 0x452ba0: f64 state = int32 seed + the sign table (2^32 when negative; fnC1 @0x8f3224 / fnC2 @0x8f374e);
+// if f >= 2147483647 the state is halved (@0x452bb8); the ctor then draws ONCE (call 0x10098c0 @0x452bc4, result discarded).
+function randomFromSeed32(seed32) {
+  const s = seed32 | 0;
+  let f = s < 0 ? s + 4294967296 : s;
+  if (f >= 2147483647) f *= 0.5;
+  const r = makeMinstd(Math.trunc(f));
+  r.next(); // the ctor's discarded Next
+  return r;
+}
+
+// The generator's Random (A17 d1g, X237; the game's walk list pins it: hills cave_count 98 / desert 29 at seed 78633191).
+// fnC2 0x8f3260 builds a MASTER Random from the world seed (ctor @0x8f33bd = draw #1), then draws #2..#6 (@0x8f33c8, 0x8f33d3,
+// 0x8f33de, 0x8f33fc, 0x8f341a); the 6th (stored @0x8f3438, pushed @0x8f3799 into fnC1 0x8f2ff0) seeds the generator's Random:
+// seed32 = ftol(u6 * 4294967295.0 @0x11e0240) (low 32 bits), then the ctor above (fnC1 @0x8f322d). The 5th draw (@0x8f33fc) seeds the
+// C2-direct generator call (@0x8f3737..0x8f3770) — read, not yet exercised by a verified biome.
+export function makeCavesRandom(worldSeed) {
+  const master = randomFromSeed32(worldSeed);
+  let u = 0;
+  for (let i = 0; i < 5; i++) u = master.next(); // draws #2..#6
+  return randomFromSeed32(Math.trunc(u * 4294967295) | 0);
+}
+
 /**
  * buildCavesField(dataDir, def, seed) — the [uid+0x1d4] BitmapCaves grid.
  * Returns the field, its byte plane and meta; null when no BitmapCaves.
@@ -533,7 +552,8 @@ export function buildCavesField(dataDir, def, seed, paintStamps = false) {
   // wrap at the P's ctor (0x8F9470 head), persisted on P+0 across all fnB
   // phases (blobs and record stamps, the 0x8F07D3 site). The ctor draws
   // nothing.
-  const base = makeMinstd(seed);
+  // A17 d1g (X237): NOT the raw world seed — the generator's Random = makeCavesRandom(seed) (fnC2's master stream, 6th draw).
+  const base = makeCavesRandom(seed);
 
   // ── stream trace (C104): counts each phase's draws so /verify can check
   // phase totals against the byte budgets ────────────────────────────────
@@ -581,6 +601,7 @@ export function buildCavesField(dataDir, def, seed, paintStamps = false) {
   const lerp = (a, b, u) => a + (b - a) * u;
   let X = 0, Y = 0; // Y is overwritten by case B before its first use
   let flag = 0, switchCnt = 0;
+  const walkList = [];
   for (let walkIndex = 0; walkIndex < caveCount; walkIndex++) {
     // the fresh per-walk cursor: lerp(cave_strength min,max, draw)
     let cursor = lerp(bc.caveStrengthMin ?? 0.2, bc.caveStrengthMax ?? 1, prng.next());
@@ -636,11 +657,15 @@ export function buildCavesField(dataDir, def, seed, paintStamps = false) {
     if (Math.trunc(101 * prng.next()) < 50) growth = 0;
     if (Math.trunc(101 * prng.next()) < 50) growth *= growth;
     setPhase("walk");
+    const ccBox = { n: cc };
     walkChain(field, w, h, prng, X, Y, cursor, budget, {
-      d0sq: d0 * d0, dy, growth, cc: { n: cc },
+      d0sq: d0 * d0, dy, growth, cc: ccBox,
       spawn: { percent: bc.spawnPercent ?? 0, keys: !!def.luaScript, d3: 0, small: 0, items: 0, recorded: 0,
         ...wangScriptIndices(dataDir), bytes, records: spawnRecords, recIndex: spawnRecIndex },
     });
+    // the walk's args as the game's call log shows them (a2 cursor, a4 budget (post ÷dy), a5 d0sq, a6 dy, a7 growth) + the
+    // children spawned (cc decrements) — the E1 ledger tests/mapgen/caves-field.test.mjs checks against the CE walk list
+    walkList.push({ cursor, budget, d0sq: d0 * d0, dy, growth, kids: cc - ccBox.n });
   }
 
   // ── (2) blob phases (loop B @0x8f072a..0x8f0d92, loop C
@@ -831,6 +856,7 @@ export function buildCavesField(dataDir, def, seed, paintStamps = false) {
     isSolid: isSolidCell,
     meta: {
       spawnRecords,
+      walkList,
       blobCount, caveCount, blobPhase1, blobPhase2, l2Calls, l3Calls,
       def: def.name, structures: (bc.structures ?? []).length,
       streamTrace: trace,

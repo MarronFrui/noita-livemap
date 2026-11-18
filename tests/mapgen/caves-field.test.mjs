@@ -18,6 +18,8 @@ import {
   scatterEmptyGate,
   buildCavesField,
   fieldSolidAt,
+  makeCavesRandom,
+  makeMinstd,
 } from "../../mapgen/lib/caves-field.mjs";
 import { loadBiomeConfig } from "../../mapgen/lib/biomes.mjs";
 import { NollaPrng } from "../../mapgen/lib/wang-js.mjs";
@@ -331,77 +333,68 @@ describe("walkChain — the recorder 0x8FAFC0 write (A17 step 3)", () => {
   });
 });
 
-// ── the carve exit law + the lane-band-1 carry (I30; C105(b)) ────────────────
-// Exit the walk at the loop top when the previous point's clamped value
-// v ≥ the cursor (comiss @0x8ef109, jae; AT&T comiss src,dst ⇒ Intel
-// dst,src ⇒ jae = dst ≥ src); the t<0.2 lane band interpolates from the
-// carried v_prev, not from 0 (@0x8ef12b..0x8ef13d). A no-exit, base-0 port
-// gives low-cursor median 32 (= the control) and band-carry center 0.8775.
-describe("walkChain carve exit-law + band carry (I30, dig #127)", () => {
-  const census = (N, cursor, budget) => {
-    const w = 220, h = 300;
-    const counts = [];
-    for (let i = 0; i < N; i++) {
-      const field = new Float32Array(w * h).fill(1.0);
-      walkChain(field, w, h, new NollaPrng(1000 + i), 60, 128, cursor, budget,
-        { d0sq: 0.5, dy: 0, growth: 0.5, cc: { n: 0 } });
-      let n = 0;
-      for (const v of field) if (v < 1.0) n++;
-      counts.push(n);
-    }
-    return counts;
-  };
-
-  test("walk-length census is BIMODAL byte-side: the low-cursor median collapses vs the no-exit control", () => {
-    // cursor 0.45 < ~0.75 ⇒ most walks exit at ~1 stamp (~49.5% of runs
-    // have flagD2 = 0 ⇒ slot1 = 1 + 0.35u₁ − 0.25 ≥ 0.75 ≥ cursor ⇒ the
-    // exit gate fires after the first stamp); the control (cursor 8 > the
-    // walk's 1.0 value ceiling) never exits and runs to budget.
-    const w = 220, h = 512; // silence the outer w/h shadow
-    void w; void h;
-    const lo = census(150, 0.45, 60);
-    const ctrl = census(150, 8.0, 60);
-    const med = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
-    expect(med(lo)).toBe(1); // a no-exit law gives 32
-    expect(med(lo)).toBeLessThan(Math.floor(med(ctrl) / 2));
-    const murmur = lo.filter((n) => n <= 10).length;
-    expect(murmur).toBeGreaterThanOrEqual(100); // measured 120/150; no-exit law gives 8/150
-  });
-
-  test("band-1 carries v_prev: the 2nd stamp lerps FROM the previous clamped value, not 0", () => {
-    // deterministic scripted prng; cursor 0.95, budget 100, dy 0 —
-    // draws: coin 0.99 (flagD2=0), s 0.1 (s=0.4), rA/rC/rD 0, rB 0 (=0.4),
-    // then per iteration: roll 0.5, bias draws 0.99 + 0.99 (both skip),
-    // x-law 0.5 (step 0.25 → same tx), cc.n = 0 (no child draw).
-    // iter 1: lane = 0 (vPrev = 0, t = 0), slot = 1 − 0 + 0.35·0.5 − 0.25
-    //   = 0.925 → v1 = 0.925 (radius = rA = 0 → single-cell stamp).
-    // iter 2: t = 0.01 < 0.2: lane = 0.925 + (0.95 − 0.925)·0.05
-    //   = 0.92625 ⇒ slot = 1 − 0.92625 − 0.075 → clamp01 = 0;
-    //   a base-0 lane = 0.95·0.05 = 0.0475 would give slot 0.8775.
-    const w = 220, h = 512;
-    const seq = [0.99, 0.1, 0, 0, 0, 0, 0.5, 0.99, 0.99, 0.5, 0.5, 0.99, 0.99, 0.5];
-    let i = 0;
-    const prng = { next: () => seq[i++] };
-    const field = new Float32Array(w * h).fill(1.0);
-    walkChain(field, w, h, prng, 60, 128, 0.95, 100,
-      { d0sq: 0.5, dy: 0, growth: 0.5, cc: { n: 0 } });
-    // the center cell: stamp 1 wrote v1 = 0.925, stamp 2 is lower-only so it
-    // lands whenever its value < 0.925; the carry decides the value:
-    expect(field[128 * w + 60]).toBe(0); // base-0 lane gives 0.8775
-  });
-
-  test("the exit gate reads the PREVIOUS point's value (the first iteration never fires)", () => {
-    // cursor 0.4 with budget 60: the first iter1 slot = 1 + 0.35u − 0.25 ≥ 0.75
-    // v1 ≥ 0.4 ⇒ iter 2 stops ⇒ the walk carves at most iter-1's stamp;
-    // without the gate the same run would carve the full 60-step path.
-    const w = 220, h = 512;
-    const field = new Float32Array(w * h).fill(1.0);
-    walkChain(field, w, h, new NollaPrng(42), 60, 128, 0.4, 60,
-      { d0sq: 0.5, dy: 0, growth: 0.5, cc: { n: 0 } });
+// ── the walk-loop exit law (A17 d1g, X237; replaces the dig-#127 I30 v_prev carry) ──────────────
+// The loop-top `comiss xmm3,xmm7; jnc exit` @0x8ef109 reads XMM3 = 0 on every entry (XORPS XMM3,XMM3 @0x8ef755 / @0x8ef833 on both
+// back-edge paths, @0x8ef0a2 on entry) ⇒ exit iff cursor <= 0; the t<0.2 band lerps from 0. A previous-value carry (the old law) ended
+// low-cursor walks after ~2 steps (the 3-5x under-carve of the game grids, ISSUES d1c).
+describe("walkChain loop exit law — xmm3 ≡ 0 (A17 d1g)", () => {
+  const w = 220, h = 512;
+  const run = (cursor, budget) => {
     let n = 0;
-    for (const v of field) if (v < 1.0) n++;
-    expect(n).toBeLessThanOrEqual(4); // one t=0 stamp's footprint (rA ≤ 0.2·s)
+    const prng = { next: () => { n++; return 0.5; } };
+    const field = new Float32Array(w * h).fill(1.0);
+    walkChain(field, w, h, prng, 60, 128, cursor, budget, { d0sq: 0.5, dy: 0, growth: 0.5, cc: { n: 0 } });
+    return n;
+  };
+  test("a low cursor runs to the budget: 6 prologue + 41 iterations x 4 draws (roll, 2 bias, x-law; budget 40 keeps substeps <= 50) — the old carry exits after 2", () => {
+    expect(run(0.4, 40)).toBe(6 + 41 * 4);
+    expect(run(0.95, 40)).toBe(6 + 41 * 4);
+    expect(run(0.01, 40)).toBe(6 + 41 * 4);
   });
+  test("only cursor <= 0 exits (the same gate, xmm3 = 0)", () => {
+    expect(run(0, 60)).toBe(6); // the prologue draws, then the gate
+    expect(run(-0.5, 60)).toBe(6);
+  });
+});
+
+// ── the seed lane (A17 d1g, X237): the generator's Random is derived from fnC2's master stream, not the raw world seed ──
+describe("makeCavesRandom — the derived generator Random (CE walk list, seed 78633191)", () => {
+  test("the first draw rolls the game's cave counts: hills 98 (50..100) / desert 29 (10..30) — the raw-seed stream gives 71 / 18", () => {
+    const r = makeCavesRandom(SEED);
+    const u = r.next();
+    expect(50 + Math.trunc(51 * u)).toBe(98);
+    const r2 = makeCavesRandom(SEED);
+    expect(10 + Math.trunc(21 * r2.next())).toBe(29);
+    const raw = makeMinstd(SEED).next(); // the old lane
+    expect(50 + Math.trunc(51 * raw)).toBe(71);
+    expect(10 + Math.trunc(21 * raw)).toBe(18);
+  });
+  test("a seed gives a deterministic stream; a different world seed gives a different one", () => {
+    expect(makeCavesRandom(SEED).next()).toBe(makeCavesRandom(SEED).next());
+    expect(makeCavesRandom(SEED + 1).next()).not.toBe(makeCavesRandom(SEED).next());
+  });
+});
+
+// ── the E1 ledger: the port's per-walk list == the game's (CE log, mapgen/fixtures/oracle/ce-walk-list-78633191.json) ──
+describe.skipIf(!hasNoitaData())("buildCavesField walk list == the game's CE walk list (seed 78633191)", () => {
+  const fx = JSON.parse(fs.readFileSync(path.join(repoRoot, "mapgen/fixtures/oracle/ce-walk-list-78633191.json"), "utf8"));
+  const near = (a, b) => Math.abs(a - b) <= 1e-4 * Math.max(1, Math.abs(b)); // the CE log prints %.6g
+  const check = (name, expected) => {
+    const def = [...loadBiomeConfig(dataDir).biomes.values()].find((d) => d.name === name && d.bitmapCaves);
+    const r = buildCavesField(dataDir, def, SEED);
+    expect(r.meta.walkList.length).toBe(expected.length);
+    expected.forEach((e, i) => {
+      const g = r.meta.walkList[i];
+      expect(near(g.cursor, e.cursor), `${name} walk ${i} cursor ${g.cursor} vs ${e.cursor}`).toBe(true);
+      expect(near(g.budget, e.budget), `${name} walk ${i} budget ${g.budget} vs ${e.budget}`).toBe(true);
+      expect(near(g.d0sq, e.d0sq), `${name} walk ${i} d0sq`).toBe(true);
+      expect(near(g.dy, e.dy), `${name} walk ${i} dy`).toBe(true);
+      expect(near(g.growth, e.growth), `${name} walk ${i} growth`).toBe(true);
+      expect(g.kids, `${name} walk ${i} children`).toBe(e.kids); // the child gate/budget draws + the chain (D3/D4/scatter) — FAILS chain-off
+    });
+  };
+  test("hills (_EMPTY_): all 98 walks — cursor, budget, d0sq, dy, growth and the child count", () => check("_EMPTY_", fx.hills98));
+  test("desert: all 29 walks", () => check("desert", fx.desert29));
 });
 
 // ── the composed builder (fn C1 + the v5 fnB composition) ───────────────────
@@ -531,16 +524,8 @@ describe.skipIf(!hasNoitaData() || !hasOracle)("the C48 oracle byte bar (seed 78
     expect(r.p94).toBeCloseTo(grid.p94, 6);
   });
 
-  // A17 d1b: with the walk's spawn chain ported (draws the byte makes), the stream shifts and a mountain bump lands on
-  // these 12 cells (1.030..1.141 vs the oracle's 1.0). The bar was weak (12 samples all = the untouched 1.0 base) and
-  // passed under the chain-less stream; it flips back once the remaining stream parity (A17 d1 residual) is closed.
-  test.fails("the y224 row stays BYTE-EXACT (the standing byte bar, dig #64/#80) — REGRESSED by the d1b chain port, expected", () => {
-    const r = buildCavesField(dataDir, def, SEED);
-    const ref = grid["y224"];
-    for (let i = 0; i < ref.length; i++) {
-      expect(r.field[224 * r.w + i]).toBeCloseTo(ref[i], 4);
-    }
-  });
+  // A17 d1g: the y224 12-sample bar (all = the untouched 1.0 base) is superseded by the full-grid bar below. The 2026-09-21 oracle's
+  // sampled cells do NOT match today's CE dumps of the same seed (31..38 / 108), so it is not a bar for this field.
 
   test("the bump peak lives inside the C50 strength span [0, 1.549988]", () => {
     // data-only pin: the oracle's peak = 1.454092 must stay inside the CE
@@ -587,5 +572,28 @@ describe.skipIf(!hasNoitaData())("buildCavesField streamTrace (dig #125, C104)",
 
   function bc_structures(def) {
     return def.bitmapCaves?.structures?.length ?? 0;
+  }
+});
+
+
+// ── the FULL-GRID bar (A17 d1g): the game's hills grid, CE-dumped (512x256 f32, ISSUES d1c / d1g) ─────────────────
+// Exact-cell agreement (|d| < 1e-4) of the port's `_EMPTY_` field with the game's, seeds 78633191 / 78633192: 97.50 % / 97.92 %
+// (METER-CLASS: E0 on the field, E1 on the carved area); the pre-d1g lane (raw-seed Random, v_prev exit) gave 40.33 % / 41.53 %.
+describe.skipIf(!hasNoitaData())("the CE full-grid bar — the game's hills grid (A17 d1g)", () => {
+  const def = () => [...loadBiomeConfig(dataDir).biomes.values()].find((d) => d.name === "_EMPTY_" && d.bitmapCaves);
+  for (const [seed, gameCarved] of [[78633191, 35142], [78633192, 31126]]) {
+    test(`seed ${seed}: >= 97 % of the 131,072 cells agree and the carved area is within 2 %`, () => {
+      const b = fs.readFileSync(path.join(repoRoot, `mapgen/fixtures/oracle/ce-grid-hills-${seed}.f32`));
+      const g = new Float32Array(b.buffer, b.byteOffset, b.length / 4);
+      expect(g.length).toBe(512 * 256);
+      const r = buildCavesField(dataDir, def(), seed);
+      let eq = 0, carved = 0;
+      for (let i = 0; i < g.length; i++) {
+        if (Math.abs(r.field[i] - g[i]) < 1e-4) eq++;
+        if (r.field[i] < 0.5) carved++;
+      }
+      expect(eq / g.length).toBeGreaterThanOrEqual(0.97);
+      expect(Math.abs(carved - gameCarved) / gameCarved).toBeLessThan(0.02);
+    });
   }
 });

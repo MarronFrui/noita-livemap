@@ -289,8 +289,11 @@ new seed captures and the Cheat Engine band-matrix dump (`experiments/ce-dump-ba
    - I65: the Cauldron room (native, built by exe code — REA dig for its builder).
    - I6 / I43 / I51(b): wall interior classify, blitScene's fill, the family mix.
    - Render laws A22 (terrain probe for RaytracePlatforms), A23 (liquid / gas colour).
-3. **Underground caves lane (I31):** presence / carve, the byte-plane role, the
-   deep-band soil/rock writer — opt-in (`SURFACE_V3`), behind the main-band items.
+3. **Underground caves lane (I31):** the FIELD matches the game's CE-dumped grids 97.5–99.4 % per cell
+   (hills / desert / winter / pyramid, seeds 78633191 + 78633192; A17 d1g: the generator's Random = fnC2's
+   master stream 6th draw, the walk runs to budget). Open: the residual 0.6–2.5 % (loops B/C, records, L2/L3,
+   top-row bumps), the byte-plane role, the deep-band soil/rock writer — opt-in (`SURFACE_V3`), behind the
+   main-band items.
 4. **Parallel worlds + NG+ render (I16, I70, A32):** after the main world is
    byte-exact; the NG+ render needs an NG+ capture or Telescope run headless.
 5. **Housekeeping:** I29 (canon audit stages 2–3), I72 (audit the next stale group).

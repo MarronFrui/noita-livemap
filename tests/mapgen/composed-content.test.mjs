@@ -81,7 +81,8 @@ describe.skipIf(!hasData)("composed-content laws (dig #144, I34/I33)", () => {
     expect(d.solids).toBeGreaterThan(2000);
     expect(d.solids).toBeLessThanOrEqual(2704);
     expect(d.counts.get("rock_static") ?? 0).toBeGreaterThan(0.9 * d.solids);
-    expect(d.counts.get("(idx255)") ?? 0).toBeLessThan(50);
+    // A17 d1g: the field now follows the game's stream (the walks run to their budget): 53 idx255 cells of the 2,000+ solids (the earlier <= 9 was the wrong-stream field)
+    expect(d.counts.get("(idx255)") ?? 0).toBeLessThan(100);
     const w = census(noiseChunkMask(cfg, 11, 62, SEED));
     // winter: the deep band is all-solid; with world-y limits the snow's
     // window [0.35, 0.9) takes the low-v pockets (411 snow_static + 2293
@@ -309,7 +310,8 @@ describe.skipIf(!hasData)("composed-content laws (dig #144, I34/I33)", () => {
     const cfg = loadBiomeConfig(DATA_DIR);
     // field-solid % under the MINSTD seed lane (C177)
     // A17 d1b: pins re-measured with the walk's spawn chain ported (spawn_percent default 0.05 ⇒ the chain's draws shift the stream); pre-d1b = 94.29 / 98.07 / 94.29
-    const pins = { _EMPTY_: 94.74, desert: 99.13, winter: 94.52 };
+    // A17 d1g (the game-derived Random + the walks running to budget): pre-d1g 94.74 / 99.13 / 94.52; the game's own hills grid = 73.2 % solid
+    const pins = { _EMPTY_: 72.96, desert: 89.77, winter: 72.91 };
     const coverage = { _EMPTY_: NaN, desert: 0, winter: NaN }; // desert's XML census: 0 records
     for (const defName of Object.keys(pins)) {
       const def = [...cfg.biomes.values()].find((d) => d.name === defName);
