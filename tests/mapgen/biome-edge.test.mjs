@@ -93,7 +93,7 @@ describe.skipIf(!hasNoitaData())("the biome-edge law — data (E1, seed 78633191
 // driver 0x908f40's kind-0 arm takes GetBiomeAt's config (X223). The per-pixel
 // evaluator must reproduce the chunk mask exactly where the pixel biome = the
 // chunk biome (an undisplaced pixel keeps its verdict), and decline wang defs.
-describe.skipIf(!hasNoitaData())("dig #218 — noisePixelFor mirrors the chunk mask", async () => {
+describe.skipIf(!hasNoitaData())("dig #218 — noisePixelFor mirrors the chunk lane (per pixel)", async () => {
   const { noiseChunkMask, noisePixelFor } = await import("../../mapgen/lib/noise-terrain.mjs");
   const { loadBiomeConfig } = await import("../../mapgen/lib/biomes.mjs");
   test("0 mismatches over the hills / desert surface chunks; wang defs → null", () => {
@@ -104,9 +104,10 @@ describe.skipIf(!hasNoitaData())("dig #218 — noisePixelFor mirrors the chunk m
       expect(m).not.toBeNull();
       const def = biomeChunkDef(c, tx, ty - 48);
       for (let cy = 0; cy < 51; cy += 2) for (let cx = 0; cx < 51; cx += 2) {
-        const r = noisePixelFor(c, def, 78633191, tx * 512 + cx * 10 + 3, ty * 512 + cy * 10 + 7, dataDir);
+        const px = tx * 512 + cx * 10 + 3, py = ty * 512 + cy * 10 + 7;
+        const r = noisePixelFor(c, def, 78633191, px, py, dataDir);
         n++; solid += r.solid;
-        if (r.solid !== m.mask[52 * cy + cx]) bad++;
+        if (r.solid !== (m.pixel(px, py) !== 255 ? 1 : 0)) bad++; // the per-pixel driver law on both sides (noise-pixel.test.mjs)
       }
     }
     expect(n).toBe(3 * 26 * 26);

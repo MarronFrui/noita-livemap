@@ -467,7 +467,26 @@ export function noiseChunkMask(config, tx, ty, seed = 0, xShift = 0) { // xShift
     const matTable = ensureSurfaceTable(dataDirRef.dataDir, def);
     const matNames = matTable ? matTable.components.map((c) => c.material_name) : null;
     const backdrop = ensureBiomeBackdrop(dataDirRef.dataDir, def);
-    return { mask, def, v2: true, matIdx, matNames, backdrop };
+    // The per-PIXEL driver law (the walk 0x792580 calls the driver 0x908f40 for every px of the 512×512 chunk; the driver adds f64
+    // 0.5 (0x11dfdd8) to both coords @0x908f7e/0x908f86 before surfaceField, and classifies the px). The 52×52 cell pass above stays
+    // the chunk's probe (an unread core throws there ⇒ the whole chunk falls through) and the fallback if a px evaluation throws.
+    // Returns the classify record index at canvas px (gx, gy), 255 = air. Memo = the last px (worldColorAt asks solidity, then material).
+    let memoK = NaN, memoV = 255;
+    const pixel = (gx, gy) => {
+      const k = gx * 131072 + gy;
+      if (k === memoK) return memoV;
+      let mi = 255;
+      try {
+        const v = surfaceField(uid, gx - worldX0 + 0.5, gy - worldY0 + 0.5, DEF_SEED);
+        const rec = matTable ? classify(matTable, gx, gy - worldY0, v) : null;
+        if (rec) mi = rec.i;
+      } catch {
+        mi = matIdx[52 * Math.min(51, Math.floor((gy - ty * CHUNK) / 10)) + Math.min(51, Math.floor((gx - tx * CHUNK) / 10))];
+      }
+      memoK = k; memoV = mi;
+      return mi;
+    };
+    return { mask, def, v2: true, matIdx, matNames, backdrop, pixel };
   }
   // Sampler classify chain (C76), V3 lane. Chain order mirrors the bytes: field > 0.5 gate (@0x90dbc3 comiss → jbe @0x90dbd0) →
   // mBiomeMaterials-null ⇒ air (@0x90dd01 → je @0x90ddb0 = table null) →
@@ -743,11 +762,13 @@ export function attachNoiseTerrain(world, dataDir, seed = 0) {
   };
   // The world-level probe worldColorAt calls:
   world.noiseSolidAt = (wx, wy) => noiseSolidAt(world, wx, wy);
-  // Per-cell material probe — the chunk's classify-record index (255 =
-  // air/unclassified).
+  // Material probe — the classify-record index at the px (255 =
+  // air/unclassified): per pixel on the V2 lane (ch.pixel, the driver law),
+  // per 10-px cell on the legacy lane.
   world.noiseMatAt = (wx, wy) => {
     const tx = Math.floor(wx / CHUNK), ty = Math.floor(wy / CHUNK);
     const ch = world.noiseAt?.(tx, ty);
+    if (ch?.pixel) return { idx: ch.pixel(wx, wy), names: ch.matNames ?? null };
     if (!ch || !ch.matIdx) return { idx: 255, names: null };
     const lx = (wx - tx * CHUNK) / 10, ly = (wy - ty * CHUNK) / 10;
     if (lx < 0 || ly < 0 || lx >= 52 || ly >= 52) return { idx: 255, names: null }; // cell 51 = the 2-px remainder (CELLS_PER_CHUNK)
@@ -765,6 +786,7 @@ export function noiseSolidAt(world, wx, wy) {
   const tx = Math.floor(wx / CHUNK), ty = Math.floor(wy / CHUNK);
   const ch = world.noiseAt?.(tx, ty);
   if (!ch) return null;
+  if (ch.pixel) return ch.pixel(wx, wy) !== 255 ? 1 : 0; // the per-pixel driver law (V2 lane)
   const lx = (wx - tx * CHUNK) / 10, ly = (wy - ty * CHUNK) / 10;
   if (lx < 0 || ly < 0 || lx >= 52 || ly >= 52) return 0; // cell 51 = px 510..511
   return ch.mask[52 * Math.floor(ly) + Math.floor(lx)];
@@ -775,16 +797,15 @@ export function noiseSolidAt(world, wx, wy) {
 // 0x909da0 (biomeAtPixel) may differ from its chunk's within 41 px of an
 // edge, and the field driver 0x908f40 then runs the kind-0 arm with that
 // biome's config: surfaceField(config) → BiomeMaterials_Classify (X223).
-// Mirrors noiseChunkMask's V2 branch exactly (the 10-px cell centre, the
-// world-px field frame, classify-or-air), so an undisplaced pixel returns the
-// chunk mask's own verdict. Returns null when the lane does not apply (a
+// Mirrors noiseChunkMask's V2 per-pixel law exactly (surfaceField at the world
+// px + 0.5, classify-or-air at the px), so an undisplaced pixel returns the
+// chunk lane's own verdict. Returns null when the lane does not apply (a
 // wang/template def, no table, the opt-in caves lane, no data dir), else
 // { solid, name } (name = the classified material, null when air).
 const pixelUidCache = new Map(); // `${seed}|${file}` → { uid, table } | null
 export function noisePixelFor(config, def, seed, gx, gy, dataDir = dataDirRef.dataDir) {
   if (!def || def.templateFile) return null;
   const SKY_ROWS = 48;
-  const ty = Math.floor(gy / CHUNK);
   // the data dir is the CALLER's (world.dataDir): the module-global
   // dataDirRef is shared by every suite in the single test fork
   if (!dataDir) { try { dataDir = findNoitaDataDir(); } catch { return null; } }
@@ -805,11 +826,10 @@ export function noisePixelFor(config, def, seed, gx, gy, dataDir = dataDirRef.da
     pixelUidCache.set(key, lane);
   }
   if (!lane) return null;
-  const tx = Math.floor(gx / CHUNK);
-  const cx = Math.floor((gx - tx * CHUNK) / 10), cy = Math.floor((gy - ty * CHUNK) / 10);
-  const x = tx * CHUNK + cx * 10 + 5, y = ty * CHUNK + cy * 10 + 5;
+  // the per-pixel driver law: the walk calls 0x908f40 at every px, which adds 0.5 (0x11dfdd8) before surfaceField
+  const x = Math.floor(gx), y = Math.floor(gy);
   const worldX0 = 35 * CHUNK, worldY0 = (SKY_ROWS + 14) * CHUNK;
-  const v = surfaceField(lane.uid, x - worldX0, y - worldY0, DEF_SEED);
+  const v = surfaceField(lane.uid, x - worldX0 + 0.5, y - worldY0 + 0.5, DEF_SEED);
   const rec = classify(lane.table, x, y - worldY0, v);
   if (!rec) return { solid: 0, name: null };
   return { solid: 1, name: lane.table.components[rec.i]?.material_name ?? null };

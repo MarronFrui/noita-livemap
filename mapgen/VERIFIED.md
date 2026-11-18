@@ -298,9 +298,9 @@ new seed captures and the Cheat Engine band-matrix dump (`experiments/ce-dump-ba
    current-build capture frozen91 agrees with the arm at the world frame (desert 0.909 per px vs P-less 0.808); the 2024-08-12
    noitamap ref holds a different grid realization and cannot arbitrate this lane (§8 row 98). Only kind-0 biomes read the grid
    (sandcave / coalmine_alt / orbroom / winter_caves / vault_frozen are wang or grid-less: their losses are the wang lane's).
-   The noise lane reads at the display px (C78 = (0, 0), §8 row 99). Next: the noise lane's per-pixel evaluation (the port
-   samples one px per 10-px cell, C76's tagged deviation; desert 45_17 per px 0.959 vs 0.9255 through the cell lane), the
-   CaveStructure stamp blend (A17 d2), the objects, and the wang main-band lane (35 % px-exact, the largest E0 loss).
+   The noise lane reads at the display px (C78 = (0, 0), §8 row 99) and per pixel (C76; E0 2024 ref 69.33 → 69.36 %, frozen91
+   75.17 → 75.66 %). Next: the CaveStructure stamp blend (A17 d2), the objects, and the wang main-band lane (35 % px-exact, the
+   largest E0 loss).
 4. **Parallel worlds + NG+ render (I16, I70, A32):** after the main world is
    byte-exact; the NG+ render needs an NG+ capture or Telescope run headless.
 5. **Housekeeping:** I29 (canon audit stages 2–3), I72 (audit the next stale group).
@@ -580,7 +580,9 @@ open work = §9 item 1.
   texture only — they cannot move the surface line; ISSUES Notes 2026-11-03).
 - **Cell law = classify-or-air** (C180, §8 row 77): a cell is painted iff
   the biome-materials classify matches; a miss = AIR; the classify's y =
-  world px (C181). It holds on every surface-band row, the sky rows
+  world px (C181). Evaluated per PIXEL: the walk calls the driver at every
+  px, surfaceField at world px + 0.5 (C76; the port's 10-px cell sampling
+  retired 2026-11-18). It holds on every surface-band row, the sky rows
   ty < 62 included (C183).
 - **The caves field** (`<BitmapCaves>`, `lib/caves-field.mjs`) = surfaceField's
   field0 for every `<BitmapCaves>` biome at every row (C206: the P arm,

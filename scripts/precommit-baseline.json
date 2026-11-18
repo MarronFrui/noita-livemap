@@ -1,7 +1,7 @@
 {
   "comment": "the I36 count law's reference (dig #156, scripts/precommit-gates-lib.mjs): the full battery must report EXACTLY these vitest summary totals at every gated commit — any deficit = the silent-truncation class, refused with one retry allowed. Updated per dig when the committed test set changes (the dig's own battery run is the source).",
-  "filesTotal": 73,
-  "testsTotal": 803,
+  "filesTotal": 74,
+  "testsTotal": 806,
   "testsSkipped": 1,
-  "source": "npm test 2026-11-18 (C78 -> the display px: +1 test in tests/mapgen/world-gen.test.mjs, the frozen91 45_17 registration pin; I53(a)'s old-law bound recalibrated to the display frame): expected 73 files / 802 passed | 1 skipped (803)."
+  "source": "npm test 2026-11-18 (the noise lane per pixel: +tests/mapgen/noise-pixel.test.mjs (3); biome-edge's noisePixelFor mirror re-pinned to the per-pixel chunk lane): expected 74 files / 805 passed | 1 skipped (806)."
 }
