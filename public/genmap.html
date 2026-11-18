@@ -11,6 +11,9 @@
         padding: 10px 12px; border-radius: 6px; font-size: 13px; display: flex; flex-direction: column; gap: 7px;
       }
       #ui h3 { margin: 0; font-size: 13px; color: #ffd479; letter-spacing: .5px; }
+      #ui #uititle { cursor: pointer; display: flex; justify-content: space-between; align-items: center; user-select: none; }
+      #ui #uititle:hover { color: #ffe9a8; }
+      #ui #uifold { font-weight: normal; opacity: .65; }
       #ui label.f { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
       #ui .btns { display: flex; flex-wrap: wrap; gap: 6px; }
       #ui .btns button { flex: 1 1 auto; }
@@ -55,7 +58,8 @@
   </head>
   <body>
     <div id="ui">
-      <h3>WORLD</h3>
+      <h3 id="uititle" title="fold / unfold the menu">WORLD<span id="uifold">−</span></h3>
+      <div id="uibody">
       <label class="f">seed <input id="seed" /></label>
       <label class="f">NG+ count <input id="ngn" type="number" min="0" max="28" value="0" title="New Game+ count (0 = the base world). The NG+ world (biome map, terrain, spawns) is generated for it." /></label>
       <label class="f">world <select id="pw" title="Parallel world, EXPERIMENTAL: spawns are re-seeded on the shifted position (35,840 px east / west; NG+: 32,760) but the terrain is the main world's — the real parallel worlds also differ at the pixel edges and in the noise biomes (ISSUES I16, ABOUT_MATH 239). One world is shown at a time."><option value="-1">West (experimental)</option><option value="0" selected>Main</option><option value="1">East (experimental)</option></select></label>
@@ -66,13 +70,14 @@
       <hr />
       <h3>LAYERS</h3>
       <div class="btns">
-        <button id="spawns" title="wand / items overlay: orbs, bosses (+ drops), wands, chests (+ contents), perks, shop spells, potions, hearts — all from the game's own scripts (first load of a seed takes ~20 s)">Wand / Items</button>
+        <button id="spawns" title="wand / items overlay: orbs, bosses (+ drops), wands, chests (+ contents), perks, shop spells, potions, eggs, hearts — all from the game's own scripts (first load of a seed takes ~20 s). Press again to fold the panel (the marks stay on the map), once more to turn the overlay off">Wand / Items</button>
         <button id="zones" title="chunk classification overlay">zones</button>
         <button id="capture" title="capture-composite layer: at the captured seed (78633191) show the game's own capture pixels where the generator's runtime-computed lanes are still partial (ISSUES A10). Default OFF.">capture: off</button>
       </div>
       <hr />
       <div class="btns"><button id="live">live: off</button><button id="regen" title="delete this seed's generated cache and regenerate from scratch">regen</button></div>
       <div class="note" id="hint">drag = pan · wheel = zoom (z <span id="zlabel"></span>)</div>
+      </div>
     </div>
     <div id="status">enter a seed and hit load</div>
     <div id="telemetry">
@@ -192,7 +197,10 @@
         status.textContent = composeStatus({ seed, z, gen, unreachable, tiles: tileCounts, notice, marker, now: Date.now() });
       }
       let zones = null, showZones = false; // per-chunk tags
-      let hoverSpawn = null, spawnData = null, showSpawns = false, spawnEnabled = defaultEnabled(), spawnAsk = 0; // the spawn overlay
+      let hoverSpawn = null, spawnData = null, spawnOn = false, spawnPanelOpen = false, spawnEnabled = defaultEnabled(), spawnAsk = 0;
+      // the spawn overlay: spawnOn = the marks are drawn; spawnPanelOpen = the side panel is unfolded.
+      // The Wand / Items button walks open → fold (the marks STAY on the map) → off (item 11: open the
+      // panel, pick the items, fold it, keep watching the map).
       let epoch = 0; // server cache epoch (/gen/status) — busts the browser's immutable tile cache after a /gen/clear
       let captureOn = false; // capture-composite display layer (A10) — default OFF (user call 2026-10-21); the tile URL carries an explicit ?c=1/0 either way
       let marker = null, followMarker = false; // marker = last telemetry position (kept when live goes off)
@@ -294,7 +302,7 @@
         zones = null;
         spawnData = null;
         if (showZones) loadZones();
-        if (showSpawns) loadSpawns();
+        if (spawnOn) loadSpawns();
         seedInput.value = String(seed);
         history.replaceState(null, "", `?seed=${seed}${urlWorld()}${STATIC_DEMO ? "&static=1" : ""}`);
         if (!STATIC_DEMO) poller.follow(seed); // supersedes the previous seed's poll loop
@@ -362,20 +370,22 @@
           .catch((e) => { if (asked === spawnAsk) setNotice(`wands / items overlay failed: ${e.message}`); });
       }
       spawnsBtn.onclick = () => {
-        showSpawns = !showSpawns;
-        spawnPanel.style.display = showSpawns ? "block" : "none";
-        spawnsBtn.classList.toggle("on", showSpawns);
-        if (!showSpawns) tip.style.display = "none";
-        if (showSpawns && !spawnData) loadSpawns();
+        if (!spawnOn) { spawnOn = true; spawnPanelOpen = true; } // 1st press: on + panel open
+        else if (spawnPanelOpen) spawnPanelOpen = false; // 2nd press: fold the panel, the marks stay
+        else spawnOn = false; // 3rd press: the overlay off entirely
+        spawnPanel.style.display = spawnOn && spawnPanelOpen ? "block" : "none";
+        spawnsBtn.classList.toggle("on", spawnOn);
+        if (!spawnPanelOpen) tip.style.display = "none";
+        if (spawnOn && !spawnData) loadSpawns();
         draw();
       };
-      unlocksSel.onchange = () => { if (showSpawns) loadSpawns(); };
+      unlocksSel.onchange = () => { if (spawnOn) loadSpawns(); };
       function worldChanged() {
         if (seed == null) return;
         tiles.clear(); gen = null; zones = null;
         history.replaceState(null, "", `?seed=${seed}${urlWorld()}${STATIC_DEMO ? "&static=1" : ""}`);
         if (showZones) loadZones();
-        if (showSpawns) loadSpawns();
+        if (spawnOn) loadSpawns();
         if (!STATIC_DEMO) poller.follow(seed);
         updateTelemetryBox();
         if (followMarker && marker && marker.seed === seed) centerOnPlayer();
@@ -450,7 +460,7 @@
             }
           }
         }
-        if (showSpawns && spawnData) {
+        if (spawnOn && spawnData) {
           ctx.font = "bold 13px sans-serif";
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
@@ -475,7 +485,7 @@
             ctx.fillText(cat.glyph, sx, sy + 1);
           }
         }
-        if (showSpawns && hoverSpawn?.to) { // the hovered teleporter's destination anchor
+        if (spawnOn && hoverSpawn?.to) { // the hovered teleporter's destination anchor
           const sx = (hoverSpawn.x + W2C.x - cam.x) * scale + cv.width / 2, sy = (hoverSpawn.y + W2C.y - cam.y) * scale + cv.height / 2;
           const dx = (hoverSpawn.to[0] + W2C.x - cam.x) * scale + cv.width / 2, dy = (hoverSpawn.to[1] + W2C.y - cam.y) * scale + cv.height / 2;
           ctx.strokeStyle = "#4de1ff"; ctx.setLineDash([6, 4]); ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(dx, dy); ctx.stroke(); ctx.setLineDash([]);
@@ -584,11 +594,19 @@
       document.getElementById("load").onclick = load;
       seedInput.addEventListener("keydown", (e) => e.key === "Enter" && load());
 
+      // the WORLD menu folds onto its header (click the title)
+      const uiTitle = document.getElementById("uititle"), uiBody = document.getElementById("uibody"), uiFold = document.getElementById("uifold");
+      uiTitle.onclick = () => {
+        const folded = uiBody.style.display !== "none";
+        uiBody.style.display = folded ? "none" : "";
+        uiFold.textContent = folded ? "+" : "−";
+      };
+
       let dragging = false, last = null;
       cv.addEventListener("mousedown", (e) => { dragging = true; setFollow(false); zAnchor = null; last = [e.clientX, e.clientY]; cv.classList.add("dragging"); });
       addEventListener("mouseup", () => { dragging = false; cv.classList.remove("dragging"); });
       addEventListener("mousemove", (e) => {
-        if (!dragging && showSpawns && spawnData && e.target === cv) {
+        if (!dragging && spawnOn && spawnData && e.target === cv) {
           const scale = 1 / 2 ** zF;
           const r = cv.getBoundingClientRect();
           const wx = cam.x + (e.clientX - r.left - cv.width / 2) / scale - W2C.x;

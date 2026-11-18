@@ -12,12 +12,18 @@ export const SPAWN_CATS = [
   { k: "perk", label: "Perks", color: "#7dff7d", glyph: "★", on: true },
   { k: "spell", label: "Shop spells", color: "#c07dff", glyph: "✦", on: false },
   { k: "potion", label: "Potions & pouches", color: "#6fa8ff", glyph: "⬤", on: false },
+  { k: "egg", label: "Eggs", color: "#e3d18f", glyph: "◒", on: true },
   { k: "heart", label: "Hearts", color: "#ff7da8", glyph: "♥", on: false },
 ];
 // in-game perk icon of a perk spawn id (PERK ids are upper-case in perk_list.lua; files are lower-case)
 export const perkIconPath = (id) => `ui_gfx/perk_icons/${String(id).replace(/^perk:/, "").toLowerCase()}.png`;
-// in-game icon path (under data/) of a spawn that has one (perks, orbs, teleporters), else null -> the category glyph
-export const spawnIconPath = (s) => (s.k === "perk" ? perkIconPath(s.id) : s.k === "orb" ? `items_gfx/orbs/${s.id}.png` : s.k === "teleporter" ? "buildings_gfx/teleport_center.png" : null);
+// in-game icon path (under data/) of a spawn that has one (perks, orbs, teleporters, eggs), else null -> the category glyph
+export const spawnIconPath = (s) =>
+  s.k === "perk" ? perkIconPath(s.id)
+  : s.k === "orb" ? `items_gfx/orbs/${s.id}.png`
+  : s.k === "teleporter" ? "buildings_gfx/teleport_center.png"
+  : s.k === "egg" ? `items_gfx/${EGG_ICONS[s.id] ?? "egg.png"}`
+  : null;
 export const catOf = (k) => SPAWN_CATS.find((c) => c.k === k);
 // categories the panel lists (teleporters are always drawn, with a destination anchor)
 export const panelCats = () => SPAWN_CATS.filter((c) => !c.always);
@@ -71,6 +77,11 @@ const matName = (m) => titleCase(MATERIAL_NAMES[m] ?? humanize(m));
 const HEART_NAMES = { heart: "Extra Max HP", heart_better: "Large Extra Max HP", heart_evil: "Cursed Extra Max HP", heart_fullhp: "Full Health Regeneration", heart_fullhp_temple: "Full Health Regeneration" };
 const CHEST_NAMES = { chest_random: "Treasure Chest", chest_random_super: "Great Treasure Chest", chest_steel: "Treasure Chest", chest_dark: "Dark Chest", chest_light: "Coral Chest", chest_mimic: "Matkija (Mimic)", chest_leggy: "Jalkamatkatavara (Leggy Mimic)" };
 const WAND_NAMES = { wand_good_1: "Wand of Swiftness", wand_good_2: "Wand of Destruction", wand_good_3: "Wand of Multitudes", wand_vihta: "Vihta" };
+// the game's own egg item names (data/translations/common.csv: item_egg_fire, ...; verified in
+// tests/genmap-spawns.test.mjs); the unnamed egg entities fall back to humanize
+export const EGG_NAMES = { egg_fire: "Toasty egg", egg_hollow: "Hollow egg", egg_purple: "Chilly egg", egg_slime: "Slimy egg", egg_worm: "Wiggling egg" };
+// each egg entity's own image_file (data/entities/items/pickup/egg_*.xml)
+export const EGG_ICONS = { egg_fire: "egg_red.png", egg_hollow: "egg_slime.png", egg_monster: "egg.png", egg_purple: "egg_purple.png", egg_red: "egg_red.png", egg_slime: "egg_slime.png", egg_spiders: "egg_purple.png", egg_worm: "egg_worm.png" };
 
 // the display name of a spawn OR a loot entry (uses only id / materials / k; no category prefix)
 export function itemName(e) {
@@ -79,6 +90,7 @@ export function itemName(e) {
   if (id === "powder_stash") return e.materials?.length ? `Pouch of ${matName(e.materials[0])}` : "Powder Pouch";
   if (HEART_NAMES[id]) return HEART_NAMES[id];
   if (CHEST_NAMES[id]) return CHEST_NAMES[id];
+  if (EGG_NAMES[id]) return EGG_NAMES[id];
   if (BOSS_NAMES[id]) return `${BOSS_NAMES[id][0]} (${BOSS_NAMES[id][1]})`;
   if (/^boss_/.test(id)) return humanize(id);
   if (WAND_NAMES[id]) return WAND_NAMES[id];
