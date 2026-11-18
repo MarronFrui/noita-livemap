@@ -740,7 +740,7 @@ function renderWorldExtension(buffers, dataDir, config, seed) {
         towerEdgeFill(buffers, dataDir, config, wx, wy, seed, ty <= -1 ? WALL_BG : DEEP_ROCK); // I64
       } else if (isWallFile(file)) {
         const base = ty <= -1 ? WALL_BG : DEEP_ROCK;
-        if (towerBeside(config, vx, ty)) towerEdgeFill(buffers, dataDir, config, wx, wy, seed, base); // I64: the cursed rock's displaced edge
+        if (config) towerEdgeFill(buffers, dataDir, config, wx, wy, seed, base); // I64 + C187: every neighbour's displaced edge (the px of another biome stay unset: its lanes)
         else fillChunk(buffers, wx, wy, seed, base);
       } else if (/lake\.xml$/.test(file)) {
         if (ty <= -1 && cx === -31) fillStrip(buffers, wx, wy, seed, true); // lake west wall
@@ -907,7 +907,10 @@ export function renderTemplateChunk(buffers, dataDir, file, def, x, y, seed, con
     // solid_wall border/filler columns: dark hell-rock matrix + edge strips
     // (hosted-ref calibrated: (37,21,17)/(55,34,29) family)
     const tx = Math.floor(x / 512) + 35, ty = Math.floor(y / 512) + 14;
-    if (towerBeside(config, tx, ty)) towerEdgeFill(buffers, dataDir, config, x, y, seed, DEEP_ROCK); // I64: the cursed rock's displaced edge
+    // C187 on every side, not only beside the tower: a px whose biomeAtPixel is
+    // another biome stays unset (its own lanes: the lake_deep bulge below the
+    // lake = the I53(a) empty cells the water fills, A33; user report 2026-11-18)
+    if (config) towerEdgeFill(buffers, dataDir, config, x, y, seed, DEEP_ROCK);
     else fillChunk(buffers, x, y, seed, DEEP_ROCK);
   } else if (isTowerFile(file) && config) {
     towerEdgeFill(buffers, dataDir, config, x, y, seed, DEEP_ROCK); // I64: rock_static_cursed (C185) + the edge law

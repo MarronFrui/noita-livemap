@@ -1116,6 +1116,27 @@ describe.skipIf(!hasNoitaData())("scene art over the wang bins", () => {
   }, 240000);
 });
 
+// C187 in the solid_wall fill: the wall paints only its own px (biomeAtPixel);
+// a neighbour's bulge into the wall chunk keeps that neighbour's lanes — below
+// the lake, lake_deep's bulge = I53(a) empty cells the water fills (A33; the
+// capture's water reaches ~40 px into the wall chunk, user report 2026-11-18).
+describe.skipIf(!hasNoitaData())("the solid_wall fill follows the biome-edge law", () => {
+  test("below the lake (col 6, row 88): every px displaced into lake_deep is water (old law: the wall fill)", async () => {
+    const world = await sharedWorld();
+    const { biomeAtPixel } = await import("../../mapgen/lib/biomes.mjs");
+    const { SHADES } = await import("../../mapgen/lib/colorize.mjs");
+    const water = new Set([[35, 61, 56], ...SHADES.water.map((x) => x.rgb)].map(String));
+    let n = 0, ok = 0;
+    for (let x = 6 * CHUNK + 20; x < 7 * CHUNK - 20; x += 5) for (let y = 88 * CHUNK; y < 88 * CHUNK + 48; y += 2) {
+      if (!/lake_deep\.xml$/.test(biomeAtPixel(world.config, x, y - SKY_ROWS * CHUNK)?.filename ?? "")) continue;
+      n++;
+      if (water.has(String(worldColorAt(world, x, y)))) ok++;
+    }
+    expect(n).toBeGreaterThan(300);
+    expect(ok / n).toBeGreaterThan(0.9); // 94.5 %: the rest = pockets under a wall tongue (sideways flow is not modelled, A33); the old fill: rock
+  }, 240000);
+});
+
 // I64: the world-edge cursed rock (solid_wall_tower, columns 0 / 69) =
 // rock_static_cursed's C185 texture; its edge with the solid_wall column =
 // the biome-edge law (biomeAtPixel).
