@@ -391,6 +391,10 @@ export function worldColorAt(world, wx, wy) {
         // per-pixel cell law (explicit solids = C185; grey placeholders =
         // the P-empty classify, which may also yield AIR)
         const pxc = airDark || gateAir ? null : solidCellPx(world, a, ax, ay, wx, wy);
+        if (airDark && !gateAir && world.dataDir && world.config) {
+          const liq = settledTriggerLiquid(world, a, ax, ay, wx, wy); // A33: a trigger cell under a liquid
+          if (liq) return materialColorAt(world.dataDir, liq, wx - DISPLAY_X0, wy - DISPLAY_Y0);
+        }
         if (airDark || gateAir || pxc === AIR_CELL) {
           const sbg = wangSceneBgAt(world, bx, by); // a loaded scene's background_file
           if (sbg) return sbg;
@@ -775,7 +779,8 @@ function edgePixelAt(world, gx, gy, wx, wy) {
   // I53 (a): a pixel displaced INTO a wang biome out of a NOISE chunk (the cave bulging into the wall) reads the global wang image P (driver
   // kind 2, C186) where the chunk has no wang cells: P is memset(0) at Init (SetSize 0x8f95c0 → 0x1033a5e memset), field 0 ≤ 0.5 ⇒ the sampler
   // (0x90e02b) writes no material (the cell stays empty) ⇒ the pixel is the biome backdrop, never the wall.
-  if (!r && pix.templateFile && !laneDef?.templateFile && process.env.MAPGEN_WANG_INTO_WALL !== "0") r = { solid: false };
+  let wangEmpty = false;
+  if (!r && pix.templateFile && !laneDef?.templateFile && process.env.MAPGEN_WANG_INTO_WALL !== "0") { r = { solid: false }; wangEmpty = true; }
   if (!r) return undefined;
   // The display chunk's scene art (the template lane reads the display frame,
   // C145) wins in the strip too: LoadPixelScene writes over the terrain.
@@ -794,6 +799,29 @@ function edgePixelAt(world, gx, gy, wx, wy) {
     const rgb = r.name ? materialColorAt(world.dataDir, r.name, wx - DISPLAY_X0, wy - DISPLAY_Y0) : null;
     return noiseColor(world, Math.floor(gx / CHUNK), Math.floor(gy / CHUNK), 1, rgb);
   }
+  if (wangEmpty && !edgeAir) {
+    const liq = settledLiquidAbove(world, wx, wy);
+    if (liq) return materialColorAt(world.dataDir, liq, wx - DISPLAY_X0, wy - DISPLAY_Y0);
+  }
+  // C184 (backdrop clip, 0x72c180) holds in this lane too: the per-CHUNK
+  // backdrop builder starts a limit-on biome's backdrop at world y = its
+  // height (default 225), so the air above is the sky (the lake_statue
+  // chunks' edges drew background_cave_02 over the sky: a dark frame at the
+  // top of the lake). Which biome owns the backdrop of a displaced px (the
+  // chunk's or the px's) is unread: the capture shows the backdrop when
+  // EITHER is limit-off (pyramid chunk, desert px; hidden-cavern chunk,
+  // coalmine px), so the sky only where both clip it.
+  // In the sky-band rows a scene's background art (the bg planes, C197: art,
+  // never clipped) comes first; in the main band it stays the last fallback
+  // (I49), after the biome backdrop.
+  if (ccy < 62) for (const sb of [world.imageSpawns?.get("bg")?.get(`${ccx},${ccy}`), world.templates?.get("bg")?.get(`${ccx},${ccy}`)]) {
+    if (!sb) continue;
+    const o = 3 * (ly * CHUNK + lx);
+    if (!tplUnset(sb, o) && !tplAir(sb, o)) return [sb[o], sb[o + 1], sb[o + 2]];
+  }
+  const chunkDef = biomeChunkDef(world.config, ccx, ccy - SKY_ROWS);
+  const clips = (d) => !!d && d.limitBackgroundImage !== false && wy - DISPLAY_Y0 < (d.backgroundImageHeight ?? 225);
+  if (clips(chunkDef) && clips(pix)) return world.skyAt?.(gcx, gcy, gx, gy) ?? null;
   const bd = biomeBackdrop(pix, world.dataDir);
   if (!bd) return null;
   if (bd.fill) return bd.fill;
@@ -801,6 +829,99 @@ function edgePixelAt(world, gx, gy, wx, wy) {
   const bx = (((gx % CHUNK) % bd.w) + bd.w) % bd.w, by = (((gy % CHUNK) % bd.h) + bd.h) % bd.h;
   const q = 4 * (by * bd.w + bx);
   return [bd.pixels[q], bd.pixels[q + 1], bd.pixels[q + 2]];
+}
+
+// FLAGGED D (A33, the liquid settle; stand-in for the cell simulation): the
+// generator leaves a cell EMPTY (an I53(a) px displaced into a wang biome
+// out of a noise chunk, a wang spawn-trigger cell), but the game simulates
+// the world before anyone sees it, so a liquid directly above flows in. The
+// capture shows the lake as pure water across the lake | lake_deep band, the
+// lake_deep bulge into the solid_wall below it and lake_deep's trigger cells
+// (user report 2026-11-18). Model: the empty px shows the liquid when the
+// first non-empty px above it (same column, <= SETTLE_SCAN px) is a liquid;
+// a solid above (the rock walls) keeps the I53(a) air. The real flow
+// (sideways spread, the surface drop, I71) is not modelled.
+const SETTLE_SCAN = 64;
+const _settleMats = new WeakMap();
+const flowName = (world, name) => (name && materialRenderClass(world.dataDir, name) === "flow" ? name : null);
+// the material of one raw out_map cell (null = empty: black, air, a script
+// colour, a placeholder that classifies to nothing)
+function binCellMaterial(world, a, raw, ax, ay, wx, wy) {
+  const p = 3 * (ay * raw.w + ax), rr = raw.rgb[p], gg = raw.rgb[p + 1], bb = raw.rgb[p + 2];
+  if (rr === 0 && gg === 0 && bb === 0) return null;
+  let mats = _settleMats.get(world);
+  if (!mats) { mats = loadMaterials(world.dataDir); _settleMats.set(world, mats); }
+  if (rr === gg && gg === bb) {
+    const cell = workCellAt(rr, gg, bb, mats, ensureSurfaceTable(world.dataDir, a.def), wx - DISPLAY_X0, wy - DISPLAY_Y0);
+    return cell.material ?? null;
+  }
+  const m = mats.get(((rr << 16) | (gg << 8) | bb).toString(16).padStart(6, "0"));
+  return m && m !== "air" ? m : null;
+}
+// the material the generator lanes give a display px (the bin cell, else the
+// noise classify), the edge lane excluded: a name, null = empty / air,
+// undefined = no lane serves the px (a bin miss over a wang chunk)
+function laneMaterialAt(world, wx, wy) {
+  const gx = wx + L3_ANCHOR.x, gy = wy + L3_ANCHOR.y;
+  if (wx < 0 || wy < 0 || gx >= WORLD_W || gy >= WORLD_H) return null;
+  const bs = binSampleAt(world, wx, wy, Math.floor(gx / CHUNK), Math.floor(gy / CHUNK), gx, gy);
+  if (bs.idx >= 0) {
+    const a = world.areas[bs.idx];
+    const raw = a?.area ? rawAreaMap(world, a) : null;
+    if (raw) {
+      const { lx, ly } = binLocal(a, raw, bs.x, bs.y, bs.hit);
+      if (lx >= 0 && ly >= 0 && lx < raw.w * 10 && ly < raw.h * 10) return binCellMaterial(world, a, raw, Math.floor(lx / 10), Math.floor(ly / 10), wx, wy);
+    }
+  }
+  const s = world.noiseSolidAt?.(gx, gy);
+  if (s == null) return undefined;
+  if (!s) return null;
+  const m = world.noiseMatAt?.(gx, gy);
+  return m && m.idx !== 255 ? m.names?.[m.idx] ?? null : null;
+}
+// the I53(a) predicate of edgePixelAt (a px displaced into a wang biome out
+// of a noise chunk, no scene art over it)
+function wangIntoNoiseEmpty(world, wx, wy) {
+  const ccx = Math.floor(wx / CHUNK), ccy = Math.floor(wy / CHUNK);
+  const lx = wx - ccx * CHUNK, ly = wy - ccy * CHUNK;
+  const near = (v) => v <= 41 + L3_ANCHOR.x || v >= 471 - L3_ANCHOR.x;
+  if (!near(lx) && !near(ly)) return false;
+  const gx = wx + L3_ANCHOR.x, gy = wy + L3_ANCHOR.y;
+  const laneDef = biomeChunkDef(world.config, Math.floor(gx / CHUNK), Math.floor(gy / CHUNK) - SKY_ROWS);
+  const pix = biomeAtPixel(world.config, wx + (world.pwDx ?? 0), wy - SKY_ROWS * CHUNK);
+  if (!pix || pix === laneDef || !pix.templateFile || laneDef?.templateFile) return false;
+  const tbuf = world.templates?.get(`${ccx},${ccy}`);
+  if (tbuf) { const o = 3 * (ly * CHUNK + lx); if (!tplUnset(tbuf, o)) return false; }
+  return true;
+}
+function settledLiquidAbove(world, wx, wy) {
+  for (let k = 1; k <= SETTLE_SCAN; k++) {
+    if (wangIntoNoiseEmpty(world, wx, wy - k)) continue;
+    const m = laneMaterialAt(world, wx, wy - k);
+    if (m === undefined) continue; // the strip no lane serves: look further up
+    return flowName(world, m);
+  }
+  return null;
+}
+// a wang spawn-trigger cell (a script colour: no material, no field) under a
+// liquid cell takes that liquid (A33)
+function settledTriggerLiquid(world, a, ax, ay, wx, wy) {
+  const raw = rawAreaMap(world, a);
+  if (!raw || ax < 1 || ay < 1 || ax + 1 >= raw.w || ay + 1 >= raw.h) return null;
+  const p = 3 * (ay * raw.w + ax), rr = raw.rgb[p], gg = raw.rgb[p + 1], bb = raw.rgb[p + 2];
+  if ((rr === 0 && gg === 0 && bb === 0) || (rr === gg && gg === bb)) return null;
+  let mats = _settleMats.get(world);
+  if (!mats) { mats = loadMaterials(world.dataDir); _settleMats.set(world, mats); }
+  if (mats.has(((rr << 16) | (gg << 8) | bb).toString(16).padStart(6, "0"))) return null; // a material cell, not a trigger
+  // enclosed only (the conservative form: a bubble inside the liquid body;
+  // the capture cannot rule elsewhere, e.g. the sandcave's wang layout does
+  // not coincide with the capture's)
+  const up = flowName(world, binCellMaterial(world, a, raw, ax, ay - 1, wx, wy - 10));
+  if (!up) return null;
+  for (const [dx, dy] of [[0, 1], [-1, 0], [1, 0]]) {
+    if (flowName(world, binCellMaterial(world, a, raw, ax + dx, ay + dy, wx + 10 * dx, wy + 10 * dy)) !== up) return null;
+  }
+  return up;
 }
 
 // The fill of the adjacent chunk whose biome = def, read at the same

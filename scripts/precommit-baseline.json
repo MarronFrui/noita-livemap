@@ -1,7 +1,7 @@
 {
   "comment": "the I36 count law's reference (dig #156, scripts/precommit-gates-lib.mjs): the full battery must report EXACTLY these vitest summary totals at every gated commit — any deficit = the silent-truncation class, refused with one retry allowed. Updated per dig when the committed test set changes (the dig's own battery run is the source).",
   "filesTotal": 75,
-  "testsTotal": 811,
+  "testsTotal": 815,
   "testsSkipped": 1,
-  "source": "npm test 2026-11-18 (A17 d1l: +tests/mapgen/l3-session-state.test.mjs (5: the time-seeded rand bytes, the shared-LCG census, the residual-region law on both hills fixtures)): expected 75 files / 810 passed | 1 skipped (811)."
+  "source": "npm test 2026-11-18 (A33 liquid settle + C184 in the edge lane: +4 tests in tests/mapgen/world-gen.test.mjs): expected 75 files / 814 passed | 1 skipped (815)."
 }

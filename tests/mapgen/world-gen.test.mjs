@@ -993,6 +993,54 @@ describe.skipIf(!hasNoitaData())("edge lane — the anchor strip keeps the chunk
   }, 240000);
 });
 
+// A33 (the liquid settle) + C184 in the edge lane (user report 2026-11-18:
+// "air bubbles at the top of the lake, a gap at its bottom; it is pure water").
+describe.skipIf(!hasNoitaData())("A33 — the lake is pure water (empty cells under a liquid take it)", () => {
+  const isWater = async (c) => {
+    const { SHADES } = await import("../../mapgen/lib/colorize.mjs");
+    const set = new Set([[35, 61, 56], ...SHADES.water.map((s) => s.rgb)].map(String));
+    return !!c && set.has(String(c));
+  };
+  test("the lake | lake_deep band (cols 4..10, rows 63/64): every px is water (old law: the I53(a) backdrop band)", async () => {
+    const world = await sharedWorld();
+    let n = 0, water = 0;
+    for (let x = 4 * CHUNK + 64; x < 11 * CHUNK - 64; x += 11) for (let y = 64 * CHUNK - 44; y < 64 * CHUNK + 16; y += 3) { // away from the lake's outer walls (cols 3 / 11)
+      n++;
+      if (await isWater(worldColorAt(world, x, y))) water++;
+    }
+    expect(n).toBeGreaterThan(5000);
+    expect(water).toBe(n);
+  }, 240000);
+  test("lake_deep's last row strip (cols 6..7 above row 88): every px whose displaced biome is lake_deep is water (old law: the backdrop seam)", async () => {
+    const world = await sharedWorld();
+    const { biomeAtPixel } = await import("../../mapgen/lib/biomes.mjs");
+    let n = 0, water = 0;
+    for (let x = 6 * CHUNK + 40; x < 8 * CHUNK - 40; x += 7) for (let y = 88 * CHUNK - 30; y < 88 * CHUNK; y += 2) {
+      if (!/lake_deep\.xml$/.test(biomeAtPixel(world.config, x, y - SKY_ROWS * CHUNK)?.filename ?? "")) continue; // C187: the wall / room bulging up keeps its own lanes
+      n++;
+      if (await isWater(worldColorAt(world, x, y))) water++;
+    }
+    expect(n).toBeGreaterThan(500);
+    expect(water / n).toBeGreaterThan(0.99); // 2 / 1,219 px: a pocket under a wall tongue (sideways flow is not modelled)
+  }, 240000);
+  test("lake_deep's spawn-trigger cells inside the water are water (old law: two 10-px backdrop squares)", async () => {
+    const world = await sharedWorld();
+    for (const [x, y] of [[2268, 32795], [2648, 32805]]) expect(await isWater(worldColorAt(world, x, y))).toBe(true);
+  }, 240000);
+  test("C184 in the edge lane: the lake_statue chunk edge above world y 225 is the sky (old law: background_cave_02)", async () => {
+    const world = await sharedWorld();
+    let n = 0, sky = 0;
+    for (let x = 6 * CHUNK + 2; x < 6 * CHUNK + 40; x += 3) for (let y = 62 * CHUNK + 4; y < 62 * CHUNK + 60; y += 5) {
+      n++;
+      const { L3_ANCHOR } = await import("../../mapgen/lib/world-gen.mjs");
+      const gx = x + L3_ANCHOR.x, gy = y + L3_ANCHOR.y;
+      if (String(worldColorAt(world, x, y)) === String(world.skyAt(Math.floor(gx / CHUNK), Math.floor(gy / CHUNK), gx, gy))) sky++;
+    }
+    expect(n).toBeGreaterThan(100);
+    expect(sky).toBe(n);
+  }, 240000);
+});
+
 // I64: the world-edge cursed rock (solid_wall_tower, columns 0 / 69) =
 // rock_static_cursed's C185 texture; its edge with the solid_wall column =
 // the biome-edge law (biomeAtPixel).
