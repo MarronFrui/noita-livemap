@@ -1053,6 +1053,20 @@ describe.skipIf(!hasNoitaData())("the east column wraps to column 0", () => {
   }, 240000);
 });
 
+// BiomeMapGetSize (the BIOME_MAP context: 70 × 48): scale.lua's init (the desert
+// balance) calls utilities.lua check_parallel_pos, which multiplies it (user
+// report 2026-11-18: the balance is missing).
+describe.skipIf(!hasNoitaData())("BiomeMapGetSize — the desert balance", () => {
+  test("scale.lua init loads scale_old.png at (x + 100, y + 382) (old law: nil arithmetic in check_parallel_pos, no scene)", async () => {
+    const { runInitScenes } = await import("../../mapgen/lib/template-render.mjs");
+    const { loadBiomeConfig, biomeAt } = await import("../../mapgen/lib/biomes.mjs");
+    const def = biomeAt(loadBiomeConfig(dataDir), 60, 13).biome;
+    const x = (60 - 35) * CHUNK, y = (13 - 14) * CHUNK;
+    const r = runInitScenes(dataDir, def, CAPTURE_SEED, x, y);
+    expect(r.scenes.map((sc) => [sc.mat, sc.x, sc.y])).toEqual([["data/biome_impl/overworld/scale_old.png", x + 100, y + 382]]);
+  });
+});
+
 // I64: the world-edge cursed rock (solid_wall_tower, columns 0 / 69) =
 // rock_static_cursed's C185 texture; its edge with the solid_wall column =
 // the biome-edge law (biomeAtPixel).

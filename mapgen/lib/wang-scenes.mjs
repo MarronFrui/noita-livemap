@@ -235,6 +235,11 @@ export class WangLuaHost {
     reg("RaytracePlatforms", (Ls) =>
       raytracePlatforms(argNum(Ls, 1), argNum(Ls, 2), argNum(Ls, 3), argNum(Ls, 4), this.blocksAt ?? (() => false)));
     reg("SessionNumbersGetValue", () => "0");
+    // BiomeMapGetSize() -> width, height: the context BIOME_MAP (magic_numbers.xml) set up —
+    // data/scripts/biome_map.lua BiomeMapSetSize(70, 48); the NG+ map gen 64 × 48. utilities.lua
+    // check_parallel_pos (scale.lua init: the balance) multiplies it; unbound it was nil ⇒ the init
+    // errored before its LoadPixelScene (user report 2026-11-18: the desert balance is missing).
+    reg("BiomeMapGetSize", () => [Math.round(this.pwW / 512), 48]);
     reg("LoadPixelScene", (Ls) => {
       const mat = argStr(Ls, 1), vis = argStr(Ls, 2);
       const x = argNum(Ls, 3) - this.pwDx, y = argNum(Ls, 4);

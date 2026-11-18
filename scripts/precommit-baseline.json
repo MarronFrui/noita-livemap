@@ -1,7 +1,7 @@
 {
   "comment": "the I36 count law's reference (dig #156, scripts/precommit-gates-lib.mjs): the full battery must report EXACTLY these vitest summary totals at every gated commit — any deficit = the silent-truncation class, refused with one retry allowed. Updated per dig when the committed test set changes (the dig's own battery run is the source).",
   "filesTotal": 75,
-  "testsTotal": 816,
+  "testsTotal": 817,
   "testsSkipped": 1,
-  "source": "npm test 2026-11-18 (east column 70 = column 0: +1 test in tests/mapgen/world-gen.test.mjs (biomes.test col-70 pin replaced)): expected 75 files / 815 passed | 1 skipped (816)."
+  "source": "npm test 2026-11-18 (BiomeMapGetSize / the desert balance: +1 test in tests/mapgen/world-gen.test.mjs): expected 75 files / 816 passed | 1 skipped (817)."
 }
