@@ -146,6 +146,16 @@ describe.skipIf(!hasNoitaData())("the cell colour law (dig #213, C185)", () => {
   test("no texture ⇒ the <Graphics color> with its alpha over black: water = (35,61,56) = the capture's flat water (wang_color would give (27,48,43))", () => {
     expect(materialColorAt(dataDir, "water", 123, 456)).toEqual([35, 61, 56]);
   });
+  // C208: a translucent cell composites over the px's air (`under`), round((src·a + under·(255 − a)) / 255). The capture's lake
+  // water (noitamap tile 8_25: (39,67,65) 96.7 %, (46,73,73) 3.1 %) = water A0376259 over background_cave_02.png's two colours.
+  test("0/1/N: water over no under / an under returning null = over black (35,61,56); over (12,16,25) = (39,67,65), over (30,32,46) = (46,73,73) — the capture's lake colours (old law: always (35,61,56))", () => {
+    expect(materialColorAt(dataDir, "water", 5, 5, false, () => null)).toEqual([35, 61, 56]);
+    expect(materialColorAt(dataDir, "water", 5, 5, false, () => [12, 16, 25])).toEqual([39, 67, 65]);
+    expect(materialColorAt(dataDir, "water", 5, 5, false, () => [30, 32, 46])).toEqual([46, 73, 73]);
+    let called = 0;
+    expect(materialColorAt(dataDir, "rock_static", 5, 5, false, () => { called++; return [255, 0, 0]; })).toEqual(materialColorAt(dataDir, "rock_static", 5, 5));
+    expect(called).toBe(0); // an opaque cell never asks for its under-colour
+  });
   test("no <Graphics> at all ⇒ the wang_color back-fill (0x7364f0: [cd+0x64] = [cd+0x40]): lava = ff6000", () => {
     expect(materialColorAt(dataDir, "lava", 0, 0)).toEqual([255, 96, 0]);
   });

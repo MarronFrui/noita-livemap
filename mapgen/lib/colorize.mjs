@@ -52,8 +52,10 @@ export function loadMaterials(dataDir) {
 // RGBA bytes). No texture ([cd+0x88] == 0) ⇒ the packed colour [cd+0x64] =
 // the <Graphics color>, which the parser 0x7364f0 back-fills from the
 // parsed wang_color ([cd+0x40]) when absent. The jitter arm ([cd+0x6c] =
-// randomize_colors) has 0 shipped uses. Alpha < 255 composites over black
-// (the capture's flat water (35,61,56) = Graphics A0376259 over black).
+// randomize_colors) has 0 shipped uses. Alpha < 255 composites over the px's
+// AIR colour when the caller passes it (`under`, C208: the lake water = water
+// A0376259 over background_cave_02), else over black (= the sky: the flat
+// water (35,61,56) of the scene water above the C184 clip).
 // Texture phase is offset (0,0) (measured on capture tile 38_14).
 // Scope: own <Graphics> only — no CellDataChild inheritance (none of the
 // 46 biome-classify materials needs it; the inheritance law is unread).
@@ -127,7 +129,12 @@ export function materialTexSize(dataDir, name) {
 // Set per render from the world (tile-worker); the cached bake (line below) stays at the main phase. Measured, ISSUES I16 round 17.
 let TEX_DX = 0;
 export const setTexPhaseX = (v) => { TEX_DX = v | 0; };
-export function materialColorAt(dataDir, name, worldX, worldY, noPhase = false) {
+// `under` (optional, a function → [r,g,b] | null): the colour the px shows WITHOUT the cell (its air: the scene
+// background / the biome backdrop / the sky). A translucent cell (Graphics alpha < 255: the liquids, e.g. water
+// A0376259) composites over it: round((src·a + under·(255 − a)) / 255) — the capture's lake water = water over
+// background_cave_02.png at the display px, 1,296,811 / 1,297,225 px exact (A23 → the liquid law, C208). Without it
+// (or when it returns null) the cell composites over black (= the sky, the frozen91 / scene water above the C184 clip).
+export function materialColorAt(dataDir, name, worldX, worldY, noPhase = false, under = null) {
   if (!noPhase) worldX += TEX_DX;
   const e = loadMaterialGfx(dataDir).get(name);
   if (!e) return null;
@@ -142,8 +149,8 @@ export function materialColorAt(dataDir, name, worldX, worldY, noPhase = false) 
     [r, g, b, a] = e.color;
   } else return null;
   if (a >= 255) return [r, g, b];
-  const k = a / 255;
-  return [Math.round(r * k), Math.round(g * k), Math.round(b * k)];
+  const d = (under && under()) || [0, 0, 0];
+  return [Math.round((r * a + d[0] * (255 - a)) / 255), Math.round((g * a + d[1] * (255 - a)) / 255), Math.round((b * a + d[2] * (255 - a)) / 255)];
 }
 
 // Material name → its materials.xml wang_color RGB (same element pairing as

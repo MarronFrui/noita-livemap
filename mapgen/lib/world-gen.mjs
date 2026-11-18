@@ -163,32 +163,48 @@ export const AIR_CELL = Object.freeze({ air: true });
 // the backdrop shows), else the art colour.
 const tplUnset = (b, o) => b[o] === 9 && b[o + 1] === 9 && b[o + 2] === 9;
 const tplAir = (b, o) => b[o] === 9 && b[o + 1] === 9 && b[o + 2] === 10;
-function placeholderPx(world, a, ax, ay, wx, wy, rr, gg, bb) {
+function placeholderPx(world, a, ax, ay, wx, wy, rr, gg, bb, under = null) {
   if (!a.def?.filename || !world.dataDir) return null;
   const table = ensureSurfaceTable(world.dataDir, a.def);
   world.workMaterials ??= loadMaterials(world.dataDir);
   const x = wx - DISPLAY_X0, y = wy - DISPLAY_Y0;
   const cell = workCellAt(rr, gg, bb, world.workMaterials, table, x, y);
   if (cell.air) return table ? AIR_CELL : null; // no table ⇒ the colorized cell (unknown biome)
-  return materialColorAt(world.dataDir, cell.material, x, y);
+  return materialColorAt(world.dataDir, cell.material, x, y, false, under); // a translucent cell (water) over the px's air (C208)
 }
-// the raw out_map cell's explicit solid material → C185 at the display px
+// The bin lane's AIR colour at a display px (the C109/C110 bin-air arm): a loaded scene's background_file, else the
+// area biome's background_image at the display px (C198; none under a static-tile mask), else the given bin colour.
+function binAirAt(world, a, ax, ay, bx, by, wx, wy, fallback) {
+  const sbg = wangSceneBgAt(world, bx, by);
+  if (sbg) return sbg;
+  const bd = staticBgMasked(a.def, world.dataDir, ax, ay) ? null : biomeBackdrop(a.def, world.dataDir);
+  if (bd) {
+    if (bd.fill) return bd.fill;
+    const qx = ((wx % bd.w) + bd.w) % bd.w, qy = ((wy % bd.h) + bd.h) % bd.h; // backdrop phase = the display px
+    const q = 4 * (qy * bd.w + qx);
+    return [bd.pixels[q], bd.pixels[q + 1], bd.pixels[q + 2]];
+  }
+  return fallback;
+}
+// the raw out_map cell's explicit material → C185 at the display px (solids; the translucent flowing liquids composite
+// over `under`, C208); gases and unknown colours → null (the baked bin colour)
 const _solidHex = new Map();
-function solidCellPx(world, a, ax, ay, wx, wy) {
+function solidCellPx(world, a, ax, ay, wx, wy, under = null) {
   const raw = world.rawMaps?.get(a.key);
   if (!raw || !world.dataDir || ax >= raw.w || ay >= raw.h) return null;
   const p = 3 * (ay * raw.w + ax);
   const rr = raw.rgb[p], gg = raw.rgb[p + 1], bb = raw.rgb[p + 2];
   if (rr === 0 && gg === 0 && bb === 0) return null; // black = air
-  if (rr === gg && gg === bb) return placeholderPx(world, a, ax, ay, wx, wy, rr, gg, bb); // the grey placeholder ramp
+  if (rr === gg && gg === bb) return placeholderPx(world, a, ax, ay, wx, wy, rr, gg, bb, under); // the grey placeholder ramp
   const hex = (rr << 16) | (gg << 8) | bb;
   let name = _solidHex.get(hex);
   if (name === undefined) {
     const m = loadMaterials(world.dataDir).get(hex.toString(16).padStart(6, "0"));
-    name = m && m !== "air" && materialRenderClass(world.dataDir, m) === "solid" ? m : null;
+    const cls = m && m !== "air" ? materialRenderClass(world.dataDir, m) : null;
+    name = cls === "solid" || cls === "flow" ? m : null;
     _solidHex.set(hex, name);
   }
-  return name ? materialColorAt(world.dataDir, name, wx - DISPLAY_X0, wy - DISPLAY_Y0) : null;
+  return name ? materialColorAt(world.dataDir, name, wx - DISPLAY_X0, wy - DISPLAY_Y0, false, under) : null;
 }
 export const binAnchor = (a) => ({ x: 5 + ((a.area.x1 * 512) % 10), y: 5 + ((a.area.y1 * 512) % 10) });
 // Display frame world origin (C145): world px = display px − (35·512, 62·512);
@@ -430,22 +446,14 @@ export function worldColorAt(world, wx, wy) {
           || (r === 16 && g === 16 && b === 18) || (r === 21 && g === 23 && b === 30);
         // per-pixel cell law (explicit solids = C185; grey placeholders =
         // the P-empty classify, which may also yield AIR)
-        const pxc = airDark || gateAir ? null : solidCellPx(world, a, ax, ay, wx, wy);
+        // the px's air (C208: a translucent liquid cell composites over it)
+        const under = () => binAirAt(world, a, ax, ay, bx, by, wx, wy, airDark ? [r, g, b] : SHADES.airDark[0].rgb);
+        const pxc = airDark || gateAir ? null : solidCellPx(world, a, ax, ay, wx, wy, under);
         if (airDark && !gateAir && world.dataDir && world.config) {
           const liq = settledTriggerLiquid(world, a, ax, ay, wx, wy); // A33: a trigger cell under a liquid
-          if (liq) return materialColorAt(world.dataDir, liq, wx - DISPLAY_X0, wy - DISPLAY_Y0);
+          if (liq) return materialColorAt(world.dataDir, liq, wx - DISPLAY_X0, wy - DISPLAY_Y0, false, under);
         }
-        if (airDark || gateAir || pxc === AIR_CELL) {
-          const sbg = wangSceneBgAt(world, bx, by); // a loaded scene's background_file
-          if (sbg) return sbg;
-          const bd = staticBgMasked(a.def, world.dataDir, ax, ay) ? null : biomeBackdrop(a.def, world.dataDir); // static tile mask
-          if (bd) {
-            const bx = ((wx % bd.w) + bd.w) % bd.w, by = ((wy % bd.h) + bd.h) % bd.h; // backdrop phase = the display px
-            const q = 4 * (by * bd.w + bx);
-            return [bd.pixels[q], bd.pixels[q + 1], bd.pixels[q + 2]];
-          }
-          return airDark ? [r, g, b] : SHADES.airDark[0].rgb;
-        }
+        if (airDark || gateAir || pxc === AIR_CELL) return under(); // scene background_file, else the biome backdrop (static tile mask: none)
         if (pxc) return pxc;
         return [r, g, b];
       }
@@ -467,68 +475,81 @@ export function worldColorAt(world, wx, wy) {
   if (nz != null) {
     // ground = the biome <Materials> classify per cell (C76 frame) → the
     // material's colour; unclassified solids keep the band shade.
+    // The px's AIR colour (the C184 clip at row 62, the scene bg planes, the biome backdrop): the air verdict below and
+    // the under-colour of a translucent cell (C208). undefined = no air lane owns the px (the I49 fallback below decides);
+    // null = the black sky.
+    const noiseAir = () => {
+      // C184 (backdrop clip): the per-chunk backdrop builder 0x72c180 starts
+      // the biome backdrop at max(chunk top, height) when the biome's limit
+      // is on (defaults: height 225.0f, limit 1), so a row-62 air cell shows
+      // the sky above the height and the backdrop below; a limit-off biome
+      // shows the backdrop at every height. The limit_y edge sprite occupies
+      // [height − edge.h, height), composited over the sky. World y = display
+      // y − (SKY_ROWS+14)·512 (C145); the chunk's def comes from the
+      // generator tx/ty (approximation in the ≤12 px anchor strip).
+      if (ty === 62) {
+        const bd = world.noiseAt?.(tx, ty)?.backdrop ?? null;
+        const yW = wy - DISPLAY_Y0;
+        const limit = bd?.limit ?? true, h = bd?.height ?? 225;
+        if (limit && yW < h) {
+          const sky = world.skyAt?.(tx, ty, gx, gy) ?? null;
+          const e = bd?.edge;
+          if (e && yW >= h - e.h) {
+            const ex = (((wx % CHUNK) + CHUNK) % CHUNK) - ((CHUNK - e.w) >> 1);
+            const ey = Math.floor(yW - (h - e.h));
+            if (ex >= 0 && ex < e.w && ey >= 0 && ey < e.h) {
+              const q = 4 * (ey * e.w + ex);
+              const a = e.pixels[q + 3] / 255;
+              if (a > 0) {
+                const s = sky ?? [0, 0, 0];
+                return [0, 1, 2].map((k) => Math.round(e.pixels[q + k] * a + s[k] * (1 - a)));
+              }
+            }
+          }
+          return sky;
+        }
+      }
+      // I32: an AIR cell in a procedural chunk composites the chunk biome's
+      // Topology `background_image`; a def with no bg art fills its
+      // `biome_color`. Approximation: the backdrop tiles in the chunk frame;
+      // the game's per-area parallax is not modelled.
+      // I62: a loaded scene's background_file is drawn over the biome
+      // backdrop in its air cells.
+      for (const sb of [world.imageSpawns?.get("bg")?.get(`${ttx},${tty}`), world.templates?.get("bg")?.get(`${ttx},${tty}`)]) {
+        if (!sb) continue;
+        const o = 3 * ((wy - tty * CHUNK) * CHUNK + (wx - ttx * CHUNK));
+        if (!tplUnset(sb, o) && !tplAir(sb, o)) return [sb[o], sb[o + 1], sb[o + 2]];
+      }
+      const bgr = world.bgImageAt?.(tx, ty, wx, wy); // sampled at the display px (the backdrop's phase)
+      return bgr || undefined;
+    };
     const mat = world.noiseMatAt?.(gx, gy);
     let rgb = null;
     if (mat && mat.idx !== 255 && mat.names && mat.names[mat.idx] && world.dataDir) {
-      rgb = materialColorAt(world.dataDir, mat.names[mat.idx], wx - DISPLAY_X0, wy - DISPLAY_Y0);
+      rgb = materialColorAt(world.dataDir, mat.names[mat.idx], wx - DISPLAY_X0, wy - DISPLAY_Y0, false, () => {
+        const v = noiseAir();
+        return v === undefined ? bgPlaneAt(world, ttx, tty, wx, wy) : v;
+      });
     }
     if (nz) return noiseColor(world, tx, ty, nz, rgb);
-    // C184 (backdrop clip): the per-chunk backdrop builder 0x72c180 starts
-    // the biome backdrop at max(chunk top, height) when the biome's limit
-    // is on (defaults: height 225.0f, limit 1), so a row-62 air cell shows
-    // the sky above the height and the backdrop below; a limit-off biome
-    // shows the backdrop at every height. The limit_y edge sprite occupies
-    // [height − edge.h, height), composited over the sky. World y = display
-    // y − (SKY_ROWS+14)·512 (C145); the chunk's def comes from the
-    // generator tx/ty (approximation in the ≤12 px anchor strip).
-    if (ty === 62) {
-      const bd = world.noiseAt?.(tx, ty)?.backdrop ?? null;
-      const yW = wy - DISPLAY_Y0;
-      const limit = bd?.limit ?? true, h = bd?.height ?? 225;
-      if (limit && yW < h) {
-        const sky = world.skyAt?.(tx, ty, gx, gy) ?? null;
-        const e = bd?.edge;
-        if (e && yW >= h - e.h) {
-          const ex = (((wx % CHUNK) + CHUNK) % CHUNK) - ((CHUNK - e.w) >> 1);
-          const ey = Math.floor(yW - (h - e.h));
-          if (ex >= 0 && ex < e.w && ey >= 0 && ey < e.h) {
-            const q = 4 * (ey * e.w + ex);
-            const a = e.pixels[q + 3] / 255;
-            if (a > 0) {
-              const s = sky ?? [0, 0, 0];
-              return [0, 1, 2].map((k) => Math.round(e.pixels[q + k] * a + s[k] * (1 - a)));
-            }
-          }
-        }
-        return sky;
-      }
-    }
-    // I32: an AIR cell in a procedural chunk composites the chunk biome's
-    // Topology `background_image`; a def with no bg art fills its
-    // `biome_color`. Approximation: the backdrop tiles in the chunk frame;
-    // the game's per-area parallax is not modelled.
-    // I62: a loaded scene's background_file is drawn over the biome
-    // backdrop in its air cells.
-    for (const sb of [world.imageSpawns?.get("bg")?.get(`${ttx},${tty}`), world.templates?.get("bg")?.get(`${ttx},${tty}`)]) {
-      if (!sb) continue;
-      const o = 3 * ((wy - tty * CHUNK) * CHUNK + (wx - ttx * CHUNK));
-      if (!tplUnset(sb, o) && !tplAir(sb, o)) return [sb[o], sb[o + 1], sb[o + 2]];
-    }
-    const bgr = world.bgImageAt?.(tx, ty, wx, wy); // sampled at the display px (the backdrop's phase)
-    if (bgr) return bgr;
+    const air = noiseAir();
+    if (air !== undefined) return air;
   }
   // I49: pixel-scene background art (LoadPixelScene background layer,
   // blitBackdrop's bg plane) = the air-only last fallback, consulted only
   // when no bin, fg-template, noise or bgImage lane owns the cell; never
   // preempts a material lane.
-  const bgBuf = world.templates?.get("bg")?.get(`${ttx},${tty}`);
-  if (bgBuf) {
-    const o = 3 * ((wy - tty * CHUNK) * CHUNK + (wx - ttx * CHUNK));
-    if (!tplUnset(bgBuf, o) && !tplAir(bgBuf, o)) {
-      return [bgBuf[o], bgBuf[o + 1], bgBuf[o + 2]];
-    }
-  }
+  const bgp = bgPlaneAt(world, ttx, tty, wx, wy);
+  if (bgp) return bgp;
   return null;
+}
+
+// I49: a pixel scene's background art plane at the display px (null = unset / scene air)
+function bgPlaneAt(world, ttx, tty, wx, wy) {
+  const bgBuf = world.templates?.get("bg")?.get(`${ttx},${tty}`);
+  if (!bgBuf) return null;
+  const o = 3 * ((wy - tty * CHUNK) * CHUNK + (wx - ttx * CHUNK));
+  return !tplUnset(bgBuf, o) && !tplAir(bgBuf, o) ? [bgBuf[o], bgBuf[o + 1], bgBuf[o + 2]] : null;
 }
 
 // FLAGGED D (A24, I62; approximation): a template-less BIOME_WANG_TILE chunk
@@ -851,40 +872,44 @@ function edgePixelAt(world, gx, gy, wx, wy) {
     edgeAir = tplAir(tbuf, o); // I62: the chunk's scene wrote AIR over the terrain
     if (!edgeAir && !tplUnset(tbuf, o)) return [tbuf[o], tbuf[o + 1], tbuf[o + 2]];
   }
+  // the px's AIR colour (the lane's air verdict at the bottom; the under-colour of a translucent cell, C208)
+  const edgeAirAt = () => {
+    // C184 (backdrop clip, 0x72c180) holds in this lane too: the per-CHUNK
+    // backdrop builder starts a limit-on biome's backdrop at world y = its
+    // height (default 225), so the air above is the sky (the lake_statue
+    // chunks' edges drew background_cave_02 over the sky: a dark frame at the
+    // top of the lake). Which biome owns the backdrop of a displaced px (the
+    // chunk's or the px's) is unread: the capture shows the backdrop when
+    // EITHER is limit-off (pyramid chunk, desert px; hidden-cavern chunk,
+    // coalmine px), so the sky only where both clip it.
+    // In the sky-band rows a scene's background art (the bg planes, C197: art,
+    // never clipped) comes first; in the main band it stays the last fallback
+    // (I49), after the biome backdrop.
+    if (ccy < 62) for (const sb of [world.imageSpawns?.get("bg")?.get(`${ccx},${ccy}`), world.templates?.get("bg")?.get(`${ccx},${ccy}`)]) {
+      if (!sb) continue;
+      const o = 3 * (ly * CHUNK + lx);
+      if (!tplUnset(sb, o) && !tplAir(sb, o)) return [sb[o], sb[o + 1], sb[o + 2]];
+    }
+    const chunkDef = biomeChunkDef(world.config, ccx, ccy - SKY_ROWS);
+    const clips = (d) => !!d && d.limitBackgroundImage !== false && wy - DISPLAY_Y0 < (d.backgroundImageHeight ?? 225);
+    if (clips(chunkDef) && clips(pix)) return world.skyAt?.(gcx, gcy, gx, gy) ?? null;
+    const bd = biomeBackdrop(pix, world.dataDir);
+    if (!bd) return null;
+    if (bd.fill) return bd.fill;
+    if (!bd.pixels) return null;
+    const bx = (((gx % CHUNK) % bd.w) + bd.w) % bd.w, by = (((gy % CHUNK) % bd.h) + bd.h) % bd.h;
+    const q = 4 * (by * bd.w + bx);
+    return [bd.pixels[q], bd.pixels[q + 1], bd.pixels[q + 2]];
+  };
   if (r.solid && !edgeAir) {
-    const rgb = r.name ? materialColorAt(world.dataDir, r.name, wx - DISPLAY_X0, wy - DISPLAY_Y0) : null;
+    const rgb = r.name ? materialColorAt(world.dataDir, r.name, wx - DISPLAY_X0, wy - DISPLAY_Y0, false, edgeAirAt) : null;
     return noiseColor(world, Math.floor(gx / CHUNK), Math.floor(gy / CHUNK), 1, rgb);
   }
   if (wangEmpty && !edgeAir) {
     const liq = settledLiquidAbove(world, wx, wy);
-    if (liq) return materialColorAt(world.dataDir, liq, wx - DISPLAY_X0, wy - DISPLAY_Y0);
+    if (liq) return materialColorAt(world.dataDir, liq, wx - DISPLAY_X0, wy - DISPLAY_Y0, false, edgeAirAt);
   }
-  // C184 (backdrop clip, 0x72c180) holds in this lane too: the per-CHUNK
-  // backdrop builder starts a limit-on biome's backdrop at world y = its
-  // height (default 225), so the air above is the sky (the lake_statue
-  // chunks' edges drew background_cave_02 over the sky: a dark frame at the
-  // top of the lake). Which biome owns the backdrop of a displaced px (the
-  // chunk's or the px's) is unread: the capture shows the backdrop when
-  // EITHER is limit-off (pyramid chunk, desert px; hidden-cavern chunk,
-  // coalmine px), so the sky only where both clip it.
-  // In the sky-band rows a scene's background art (the bg planes, C197: art,
-  // never clipped) comes first; in the main band it stays the last fallback
-  // (I49), after the biome backdrop.
-  if (ccy < 62) for (const sb of [world.imageSpawns?.get("bg")?.get(`${ccx},${ccy}`), world.templates?.get("bg")?.get(`${ccx},${ccy}`)]) {
-    if (!sb) continue;
-    const o = 3 * (ly * CHUNK + lx);
-    if (!tplUnset(sb, o) && !tplAir(sb, o)) return [sb[o], sb[o + 1], sb[o + 2]];
-  }
-  const chunkDef = biomeChunkDef(world.config, ccx, ccy - SKY_ROWS);
-  const clips = (d) => !!d && d.limitBackgroundImage !== false && wy - DISPLAY_Y0 < (d.backgroundImageHeight ?? 225);
-  if (clips(chunkDef) && clips(pix)) return world.skyAt?.(gcx, gcy, gx, gy) ?? null;
-  const bd = biomeBackdrop(pix, world.dataDir);
-  if (!bd) return null;
-  if (bd.fill) return bd.fill;
-  if (!bd.pixels) return null;
-  const bx = (((gx % CHUNK) % bd.w) + bd.w) % bd.w, by = (((gy % CHUNK) % bd.h) + bd.h) % bd.h;
-  const q = 4 * (by * bd.w + bx);
-  return [bd.pixels[q], bd.pixels[q + 1], bd.pixels[q + 2]];
+  return edgeAirAt();
 }
 
 // FLAGGED D (A33, the liquid settle; stand-in for the cell simulation): the

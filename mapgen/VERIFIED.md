@@ -293,7 +293,7 @@ new seed captures and the Cheat Engine band-matrix dump (`experiments/ce-dump-ba
      I11 / I14: the Holy Mountain tiles; I71: the lava-lake top (column-dependent).
    - I65: the Cauldron room (native, built by exe code — REA dig for its builder).
    - I6 / I43 / I51(b): wall interior classify, blitScene's fill, the family mix.
-   - Render laws A22 (terrain probe for RaytracePlatforms), A23 (liquid / gas colour).
+   - Render laws A22 (terrain probe for RaytracePlatforms), A23 (gas colour; the liquid law = C208: E0 2024 ref 69.53 → 81.50 %).
 3. **The caves grid as field0 (I31, A17 d1j–d1k):** the FIELD matches the game's CE-dumped grids 97.5–99.5 % per cell
    (desert / pyramid 99.99–100 %, hills / winter 99.1–99.5 %; the 0.6–0.9 % = the per-session spawn-down track, C207 — as
    close as two game sessions of one seed come to each other; §8 row 100 retires the stamp-blend reading). Its
@@ -600,9 +600,11 @@ open work = §9 item 1.
 - **Cell colour = the material texture** (C185): a cell's map colour is
   its material's `<Graphics texture_file>` at the cell's world pixel,
   positive-modulo wrapped (`0x7409B0`/`0x740580`); no texture ⇒ the
-  `<Graphics color>`, back-filled from `wang_color` (`0x7364f0`); alpha
-  composited over black. The noise band paints this (dig #213); the
-  wang-bin lane still uses the hand-calibrated `SHADES` approximation.
+  `<Graphics color>`, back-filled from `wang_color` (`0x7364f0`). A
+  translucent cell (the liquids) composites over the colour its px shows as
+  air — the scene background / the biome backdrop at the display px / the
+  sky (C208, measured 99.97 % on the capture's lake water); the bin, noise
+  and edge lanes paint this. Gases keep a calibrated family (A23).
 - **Static-tile biomes** (barren / darkness / boss_sky / potion_mimics /
   watchtower: `static_tile="1"` + a fixed artwork PNG, no wang header) =
   `buildStaticTileArea` (`lib/world-gen.mjs:339`).

@@ -996,14 +996,24 @@ describe.skipIf(!hasNoitaData())("edge lane — the anchor strip keeps the chunk
   }, 240000);
 });
 
+// The water colours a lake px may show (C208): water (Graphics A0376259) composited over the px's air — the lake / lake_deep /
+// solid_wall backdrop background_cave_02.png (every colour of it), or the black sky (35,61,56) above the C184 clip.
+let _waterSet = null;
+const waterColours = async () => {
+  if (_waterSet) return _waterSet;
+  const { materialColorAt } = await import("../../mapgen/lib/colorize.mjs");
+  const { readPng } = await import("../../mapgen/lib/images.mjs");
+  const bd = readPng(path.join(dataDir, "weather_gfx/background_cave_02.png"));
+  const unders = new Set([[0, 0, 0].join()]);
+  for (let i = 0; i < bd.data.length; i += 4) unders.add([bd.data[i], bd.data[i + 1], bd.data[i + 2]].join());
+  _waterSet = new Set([...unders].map((u) => materialColorAt(dataDir, "water", 0, 0, false, () => u.split(",").map(Number)).join()));
+  return _waterSet;
+};
+
 // A33 (the liquid settle) + C184 in the edge lane (user report 2026-11-18:
 // "air bubbles at the top of the lake, a gap at its bottom; it is pure water").
 describe.skipIf(!hasNoitaData())("A33 — the lake is pure water (empty cells under a liquid take it)", () => {
-  const isWater = async (c) => {
-    const { SHADES } = await import("../../mapgen/lib/colorize.mjs");
-    const set = new Set([[35, 61, 56], ...SHADES.water.map((s) => s.rgb)].map(String));
-    return !!c && set.has(String(c));
-  };
+  const isWater = async (c) => !!c && (await waterColours()).has(String(c));
   test("the lake | lake_deep band (cols 4..10, rows 63/64): every px is water (old law: the I53(a) backdrop band)", async () => {
     const world = await sharedWorld();
     let n = 0, water = 0;
@@ -1124,8 +1134,7 @@ describe.skipIf(!hasNoitaData())("the solid_wall fill follows the biome-edge law
   test("below the lake (col 6, row 88): every px displaced into lake_deep is water (old law: the wall fill)", async () => {
     const world = await sharedWorld();
     const { biomeAtPixel } = await import("../../mapgen/lib/biomes.mjs");
-    const { SHADES } = await import("../../mapgen/lib/colorize.mjs");
-    const water = new Set([[35, 61, 56], ...SHADES.water.map((x) => x.rgb)].map(String));
+    const water = await waterColours();
     let n = 0, ok = 0;
     for (let x = 6 * CHUNK + 20; x < 7 * CHUNK - 20; x += 5) for (let y = 88 * CHUNK; y < 88 * CHUNK + 48; y += 2) {
       if (!/lake_deep\.xml$/.test(biomeAtPixel(world.config, x, y - SKY_ROWS * CHUNK)?.filename ?? "")) continue;
@@ -1227,5 +1236,29 @@ describe.skipIf(!hasNoitaData())("C78 (A17 d1k) — the noise lane registers at 
     try { L3_ANCHOR.x = 11; L3_ANCHOR.y = 12; old = agree(); } finally { Object.assign(L3_ANCHOR, keep); } // measured 0.8332
     expect(now).toBeGreaterThanOrEqual(0.92);
     expect(old).toBeLessThanOrEqual(0.87);
+  }, 240000);
+});
+
+// C208 (the liquid law): a translucent cell composites over the px's air. The noitamap capture's lake_deep tile 8_25 =
+// (39,67,65) 96.7 % + (46,73,73) 3.1 % = water A0376259 over background_cave_02.png at the display px (1,296,811 of 1,297,225
+// water px over 5 lake tiles exact under round((s·a + d·(255 − a))/255)). METER-CLASS: E1.
+describe.skipIf(!hasNoitaData())("C208 — lake water composites over the backdrop at the display px (lake_deep 8_25)", () => {
+  test("every sampled px = water over background_cave_02 at (wx mod 256, wy mod 256); the old over-black (35,61,56) never shows", async () => {
+    const world = await sharedWorld();
+    const { readPng } = await import("../../mapgen/lib/images.mjs");
+    const bd = readPng(path.join(dataDir, "weather_gfx/background_cave_02.png"));
+    const mix = (s, d) => Math.round((s * 160 + d * 95) / 255); // water A0376259: alpha 160, rgb (55,98,89)
+    let n = 0, ok = 0, black = 0, light = 0;
+    for (let y = 0; y < 512; y += 4) for (let x = 0; x < 512; x += 4) {
+      const wx = 8 * CHUNK + x, wy = (25 + SKY_ROWS) * CHUNK + y;
+      const c = worldColorAt(world, wx, wy);
+      const q = 4 * ((wy % bd.height) * bd.width + (wx % bd.width));
+      const want = [mix(55, bd.data[q]), mix(98, bd.data[q + 1]), mix(89, bd.data[q + 2])];
+      n++; if (String(c) === String(want)) ok++; if (String(c) === "35,61,56") black++; if (String(c) === "46,73,73") light++;
+    }
+    expect(n).toBe(128 * 128);
+    expect(ok / n).toBeGreaterThan(0.99);
+    expect(black).toBe(0);
+    expect(light).toBeGreaterThan(100); // the backdrop's (30,32,46) streaks show through the water (2.9 % of the texture)
   }, 240000);
 });
