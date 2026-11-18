@@ -2,10 +2,10 @@
 // stat rows, spell slots with the game's type frames and icons), like Lymm's Telescope. Pure string builders,
 // tested in tests/genmap-tooltip.test.mjs; served at /genmap-tooltip.mjs. `meta` = /gen/spellmeta
 // ({ ID: { icon, frame } }); assets come from /gen/asset/<path under data/>.
-import { catOf, perkIconPath, spawnIconPath } from "./genmap-spawns.mjs";
+import { catOf, perkIconPath, spawnIconPath, itemName, itemHint, humanize } from "./genmap-spawns.mjs";
 
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-export const prettyId = (id) => String(id).replace(/^(boss_|orb_|teleport_|spell:|perk:)/, "").replace(/_/g, " ").toLowerCase().replace(/(^| )\w/g, (c) => c.toUpperCase());
+export const prettyId = (id) => humanize(id); // kept for imports (spell-slot titles); spawn titles use itemName now
 const asset = (rel) => `/gen/asset/${rel}`;
 const seconds = (frames) => (frames / 60).toFixed(2);
 
@@ -38,11 +38,13 @@ export function wandHtml(w, meta) {
 }
 
 const card = (c, meta) => {
-  if (c.wand) return `<div class="item">${wandHtml(c.wand, meta)}</div>`;
-  if (/^spell:/.test(c.id)) return `<div class="item">${spellSlot(c.id.slice(6), meta)} ${esc(prettyId(c.id))}</div>`;
-  if (/^perk:/.test(c.id)) return `<div class="item"><img class="pk" src="${asset(perkIconPath(c.id))}" onerror="this.replaceWith('★')"> ${esc(prettyId(c.id))}</div>`;
-  if (c.materials) return `<div class="item">${esc(prettyId(c.id))}: ${esc(c.materials.join(", "))}</div>`;
-  return `<div class="item">${esc(prettyId(c.id))}</div>`;
+  if (c.wand) {
+    const hint = itemHint({ ...c, k: "wand" }); // loot carries no k; the tier comes from the id like a spawned wand's
+    return `<div class="item"><div class="iname">${esc(itemName(c))}${hint ? ` <span class="dim">· ${esc(hint)}</span>` : ""}</div>${wandHtml(c.wand, meta)}</div>`;
+  }
+  if (/^spell:/.test(c.id)) return `<div class="item">${spellSlot(c.id.slice(6), meta)} ${esc(itemName(c))}</div>`;
+  if (/^perk:/.test(c.id)) return `<div class="item"><img class="pk" src="${asset(perkIconPath(c.id))}" onerror="this.replaceWith('★')"> ${esc(itemName(c))}</div>`;
+  return `<div class="item">${esc(itemName(c))}</div>`;
 };
 
 // a list of loot (chest contents / boss drops): gold nuggets collapse into one line
@@ -55,9 +57,9 @@ function lootHtml(title, list, meta) {
 
 export function tooltipHtml(s, meta) {
   const cat = catOf(s.k);
-  let h = `<div class="ttl" style="color:${cat?.color ?? "#cde"}">${esc(cat?.label ?? s.k)}: ${esc(prettyId(s.id))}${s.shop ? " <i>· for sale</i>" : ""}</div><div class="pos">(${s.x}, ${s.y})</div>`;
+  const hint = itemHint(s);
+  let h = `<div class="ttl" style="color:${cat?.color ?? "#cde"}">${esc(itemName(s))}</div><div class="pos">${hint ? `${esc(hint)} · ` : ""}(${s.x}, ${s.y})</div>`;
   if (s.wand) h += wandHtml(s.wand, meta);
-  if (s.materials) h += `<div class="item">contains ${esc(s.materials.join(", "))}</div>`;
   if (s.contents) h += lootHtml("Contents", s.contents, meta);
   else if (s.k === "chest") h += '<div class="item dim">no on-open script</div>';
   if (s.drops) h += lootHtml("Drops", s.drops, meta);
@@ -76,5 +78,5 @@ export const TOOLTIP_CSS = `
 .sp.unk{background:#222;color:#999;font-size:9px;text-align:center;line-height:20px}
 .ttl{font-weight:bold}.pos{opacity:.55;font-size:11px}.sec{margin-top:6px;color:#ffd479;border-bottom:1px solid #4a3e22}
 .pk{width:14px;height:14px;image-rendering:pixelated;vertical-align:middle}
-.item{margin:2px 0}.dim{opacity:.6}
+.item{margin:2px 0}.iname{color:#ffd479}.dim{opacity:.6}
 `;

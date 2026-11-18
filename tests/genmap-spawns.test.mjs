@@ -1,6 +1,10 @@
 // The spawn overlay's pure logic (src/genmap-spawns.mjs). METER-CLASS: E1 (laws).
+import fs from "node:fs";
+import path from "node:path";
 import { describe, test, expect } from "vitest";
-import { panelCats, SPAWN_CATS, catOf, defaultEnabled, tooltip, visible, hit, counts } from "../src/genmap-spawns.mjs";
+import { panelCats, SPAWN_CATS, catOf, defaultEnabled, tooltip, visible, hit, counts, itemName, itemHint, MATERIAL_NAMES, BOSS_NAMES, titleCase, humanize } from "../src/genmap-spawns.mjs";
+import { sourceExe } from "../scripts/rea-lib.mjs";
+import { dataDir } from "./helpers/data.mjs";
 
 const S = [
   { k: "orb", x: 100, y: 100, id: "orb_03" },
@@ -39,7 +43,7 @@ describe("visible / counts / hit", () => {
 describe("tooltip", () => {
   test("a wand shows its stats and spells; an always-cast is named", () => {
     const t = tooltip(S[1]);
-    expect(t[0]).toBe("wands: wand level 02 (110, 100)");
+    expect(t[0]).toBe("Wand · tier 2 (110, 100)");
     expect(t[1]).toContain("no shuffle");
     expect(t[1]).toContain("delay 0.50s");
     expect(t[1]).toContain("recharge 1.50s");
@@ -47,22 +51,48 @@ describe("tooltip", () => {
   });
   test("a chest folds its gold nuggets, drops the effect entity and names the rest", () => {
     const t = tooltip(S[2]).join("\n");
-    expect(t).toContain("holds 2 gold nuggets, water");
+    expect(t).toContain("holds 2 gold nuggets, Potion of Water");
     expect(t).not.toContain("chest effect");
   });
   test("a boss lists its drops (a wand drop expands to its stats)", () => {
     const t = tooltip(S[3]).join("\n");
-    expect(t).toContain("drops WORM_RAIN, wand [A B C D …]");
+    expect(t).toContain("drops Worm Rain, Wand [A B C D …]");
     expect(t).toContain("4 slots");
   });
   test("a chest without a script says so (not 'holds nothing')", () => {
     expect(tooltip({ k: "chest", x: 0, y: 0, id: "chest_x", contents: null }).join("\n")).toContain("no on-open script");
   });
+  test("NO REPETITION: no category label prefix and no doubled name word in any title (text + HTML)", async () => {
+    const { tooltipHtml } = await import("../src/genmap-tooltip.mjs");
+    const spawns = [
+      { k: "potion", x: 1, y: 1, id: "potion", materials: ["slime"] },
+      { k: "potion", x: 1, y: 1, id: "powder_stash", materials: ["silver"] },
+      { k: "heart", x: 1, y: 1, id: "heart" },
+      { k: "chest", x: 1, y: 1, id: "chest_random" },
+      { k: "boss", x: 1, y: 1, id: "boss_pit" },
+      { k: "wand", x: 1, y: 1, id: "wand_level_02" },
+      { k: "orb", x: 1, y: 1, id: "orb_03" },
+    ];
+    for (const s of spawns) {
+      const tt = tooltip(s)[0], hh = tooltipHtml(s, {});
+      const title = /<div class="ttl"[^>]*>(.*?)<\/div>/.exec(hh)[1];
+      for (const t of [tt, title]) {
+        for (const c of SPAWN_CATS) expect(t.toLowerCase()).not.toMatch(new RegExp(`^\\s*${c.label.replace(/[&/]/g, "\\$&")}\\s*:`));
+      }
+      expect(title).toBe(esc2(itemName(s)));
+      const word = itemName(s).split(" ")[0];
+      expect([...title.matchAll(new RegExp(`\\b${word}\\b`, "gi"))].length).toBe(1);
+    }
+    // the slime potion's title starts with its name and names Potion exactly once
+    const pot = /<div class="ttl"[^>]*>(.*?)<\/div>/.exec(tooltipHtml(spawns[0], {}))[1];
+    expect(pot).toMatch(/^Potion of Slime/);
+    expect((pot.match(/Potion/g) ?? []).length).toBe(1);
+  });
 });
 
 describe("teleporters + shops", () => {
-  test("a temple wand is marked for sale", () => {
-    expect(tooltip({ k: "wand", x: 0, y: 0, id: "wand_level_02", shop: true, wand: { shuffle: false, perCast: 1, delay: 6, recharge: 6, mana: 1, charge: 1, capacity: 1, spells: [], alwaysCast: [] } })[0]).toContain("FOR SALE");
+  test("a temple wand is marked for sale (in the hint, not a FOR SALE suffix)", () => {
+    expect(tooltip({ k: "wand", x: 0, y: 0, id: "wand_level_02", shop: true, wand: { shuffle: false, perCast: 1, delay: 6, recharge: 6, mana: 1, charge: 1, capacity: 1, spells: [], alwaysCast: [] } })[0]).toContain("for sale");
   });
   test("teleporters are always drawn, not listed in the panel; there is no shops category", () => {
     expect(panelCats().some((c) => c.k === "teleporter")).toBe(false);
@@ -73,3 +103,99 @@ describe("teleporters + shops", () => {
     expect(tooltip({ k: "teleporter", x: 1, y: 2, id: "teleport", to: [-677, 280] }).join("\n")).toContain("leads to (-677, 280)");
   });
 });
+
+describe("itemName", () => {
+  test("potions and pouches name their material", () => {
+    expect(itemName({ id: "potion", materials: ["slime"] })).toBe("Potion of Slime");
+    expect(itemName({ id: "potion", materials: ["magic_liquid_random_polymorph"] })).toBe("Potion of Chaotic Polymorphine");
+    expect(itemName({ id: "potion" })).toBe("Potion");
+    expect(itemName({ id: "potion", materials: ["foo_bar"] })).toBe("Potion of Foo Bar");
+    expect(itemName({ id: "powder_stash", materials: ["silver"] })).toBe("Pouch of Silver");
+  });
+  test("hearts and chests use the game's own names", () => {
+    expect(itemName({ id: "heart" })).toBe("Extra Max HP");
+    expect(itemName({ id: "heart_fullhp_temple" })).toBe("Full Health Regeneration");
+    expect(itemHint({ k: "heart", id: "heart_fullhp_temple" })).toBe("Holy Mountain");
+    expect(itemName({ id: "chest_random" })).toBe("Treasure Chest");
+    expect(itemName({ id: "chest_light" })).toBe("Coral Chest");
+    expect(itemName({ id: "chest_mimic" })).toBe("Matkija (Mimic)");
+  });
+  test("bosses carry their wiki nicknames; unknown boss ids humanize", () => {
+    expect(itemName({ id: "boss_pit" })).toBe("Sauvojen tuntija (Connoisseur of Wands)");
+    expect(itemName({ id: "boss_pyramid" })).toBe("Kolmisilmän koipi (Three-Eye's Legs)");
+    expect(itemName({ id: "boss_zzz_top" })).toBe("Zzz Top");
+  });
+  test("wands, orbs, portals, perk / spell spawns and loot specials", () => {
+    expect(itemName({ id: "wand_good_2" })).toBe("Wand of Destruction");
+    expect(itemName({ id: "orb_03" })).toBe("Orb of True Knowledge #3");
+    expect(itemName({ id: "teleport_ending" })).toBe("Portal to The Laboratory");
+    expect(itemName({ id: "teleport_teleroom_3" })).toBe("Portal (Teleroom 3)");
+    expect(itemName({ k: "spell", id: "BOMB" })).toBe("Bomb");
+    expect(itemHint({ k: "spell", id: "BOMB" })).toBe("shop spell");
+    expect(itemName({ id: "perk" })).toBe("Perk");
+    expect(itemName({ id: "spell:WORM_RAIN" })).toBe("Worm Rain");
+    expect(itemName({ id: "wandstone" })).toBe("Sauvan Ydin");
+    expect(itemName({ id: "goldnugget_200" })).toBe("Gold Nugget");
+  });
+  test("titleCase + humanize keep diacritics", () => {
+    expect(titleCase("chaotic polymorphine")).toBe("Chaotic Polymorphine");
+    expect(titleCase("mämmi")).toBe("Mämmi");
+    expect(humanize("SAVING_GRACE")).toBe("Saving Grace");
+    expect(humanize("teleport_bunker_back")).toBe("Bunker Back");
+  });
+});
+
+describe("itemHint", () => {
+  test("wand tiers, better / no shuffle / for sale", () => {
+    expect(itemHint({ k: "wand", id: "wand_level_05_better" })).toBe("tier 5 · better");
+    expect(itemHint({ k: "wand", id: "wand_unshuffle_03" })).toBe("tier 3 · no shuffle");
+    expect(itemHint({ k: "wand", id: "wand_level_02", shop: true })).toBe("tier 2 · for sale");
+    expect(itemHint({ k: "wand", id: "wand_vihta", shop: true })).toBe("for sale");
+  });
+  test("a plain heart has no hint; a multi-material potion names the rest", () => {
+    expect(itemHint({ k: "heart", id: "heart" })).toBeNull();
+    expect(itemHint({ k: "heart", id: "heart_evil" })).toBeNull();
+    expect(itemHint({ k: "potion", id: "potion", materials: ["slime", "water"] })).toBe("also Water");
+    expect(itemHint({ k: "boss", id: "boss_sky_phase2_marker" })).toBe("phase 2 marker");
+    expect(itemHint({ k: "perk", id: "SAVING_GRACE" })).toBe("perk");
+  });
+});
+
+// DATA-BACKED: the names above are the game's own (data/translations/common.csv + materials.xml)
+const CSV = [dataDir && path.join(dataDir, "translations/common.csv"), path.join(path.dirname(sourceExe()), "data/translations/common.csv")].filter(Boolean).find((p) => fs.existsSync(p));
+
+describe.skipIf(!CSV || !dataDir)("game-data names", () => {
+  const en = {};
+  for (const line of fs.readFileSync(CSV, "utf8").split("\n")) {
+    const m = /^([^,]+),("?)(.*?)\2,/.exec(line);
+    if (m && m[1] !== "current_language") en[m[1]] = m[3];
+  }
+  const uiNames = {};
+  const xml = fs.readFileSync(path.join(dataDir, "materials.xml"), "utf8");
+  for (const m of xml.matchAll(/<(CellData|CellDataChild|Cell)\b[^>]*>/g)) {
+    const nm = /name="([^"]+)"/.exec(m[0]), un = /ui_name="([^"]+)"/.exec(m[0]);
+    if (nm && un) uiNames[nm[1]] ??= un[1].replace(/^\$/, "");
+  }
+  test("MATERIAL_NAMES matches the game's translations", () => {
+    for (const [m, name] of Object.entries(MATERIAL_NAMES)) {
+      expect(uiNames[m], `material ${m} has a ui_name in materials.xml`).toBeTruthy();
+      expect(name.toLowerCase()).toBe(en[uiNames[m]].toLowerCase());
+    }
+  });
+  test("chest + heart names match the game's translations", () => {
+    expect(en.item_chest_treasure.toLowerCase()).toBe("treasure chest");
+    expect(en.item_chest_light.toLowerCase()).toBe("coral chest");
+    expect(en.item_chest_dark.toLowerCase()).toBe("dark chest");
+    expect(en.item_heart.toLowerCase()).toBe("extra max hp");
+    expect(en.item_heart_fullhp.toLowerCase()).toBe("full health regeneration");
+  });
+  test("boss real names match the game's translations", () => {
+    for (const [id, [real]] of Object.entries(BOSS_NAMES)) {
+      const key = `animal_${id}`;
+      if (en[key] != null) expect(real.toLowerCase()).toBe(en[key].toLowerCase());
+    }
+  });
+});
+
+// local esc for the no-repetition law (imports the real one where possible)
+import { esc as esc2 } from "../src/genmap-tooltip.mjs";

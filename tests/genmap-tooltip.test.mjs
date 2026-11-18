@@ -30,6 +30,34 @@ describe("tooltipHtml", () => {
     expect(esc("<&>")).toBe("&lt;&amp;&gt;");
   });
   test("unknown spell id -> a text slot", () => expect(spellSlot("ZZZ", meta)).toContain("unk"));
+  test("title = the item name + hint, no category prefix; a boss wand drop names the Wand above its panel", () => {
+    const h = tooltipHtml({ k: "boss", x: 1, y: 2, id: "boss_pit", drops: [{ id: "wand_good_2", wand }] }, meta);
+    expect(h).toContain('class="ttl" style="color:#ff4d4d">Sauvojen tuntija (Connoisseur of Wands)</div>');
+    expect(h).toContain('<div class="iname">Wand of Destruction</div>');
+    expect(h).toContain('class="wand"');
+  });
+  test("a chest names its loot under Contents (hearts, potions); a wand card gets the iname line", () => {
+    const h = tooltipHtml({ k: "chest", x: 1, y: 2, id: "chest_random", contents: [{ id: "heart" }, { id: "potion", materials: ["water"] }, { id: "wand_x", wand }] }, meta);
+    expect(h).toContain('<div class="sec">Contents</div>');
+    expect(h).toContain("Extra Max HP");
+    expect(h).toContain("Potion of Water");
+    expect(h).toContain('<div class="iname">Wand</div>');
+  });
+  test("a tiered wand drop carries its tier hint on the name line (loot has no k)", () => {
+    const h = tooltipHtml({ k: "boss", x: 1, y: 2, id: "boss_pit", drops: [{ id: "wand_unshuffle_05", wand }, { id: "wand_level_06_better", wand }] }, meta);
+    expect(h).toContain('<div class="iname">Wand <span class="dim">· tier 5 · no shuffle</span></div>');
+    expect(h).toContain('<div class="iname">Wand <span class="dim">· tier 6 · better</span></div>');
+  });
+  test("a slime potion spawn: the name says the material; no 'contains ...' line", () => {
+    const h = tooltipHtml({ k: "potion", x: 1, y: 2, id: "potion", materials: ["slime"] }, meta);
+    expect(h).toContain("Potion of Slime");
+    expect(h).not.toContain("contains slime");
+  });
+  test("a shop wand's for-sale flag rides the hint, not a separate <i>", () => {
+    const h = tooltipHtml({ k: "wand", x: 1, y: 2, id: "wand_level_02", shop: true }, meta);
+    expect(h).toContain("for sale");
+    expect(h).not.toContain("<i>");
+  });
 });
 
 describe("ui-assets", () => {

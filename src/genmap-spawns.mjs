@@ -4,15 +4,15 @@
 // game world px; the viewer's canvas frame = world + (17920, 31744).
 
 export const SPAWN_CATS = [
-  { k: "orb", label: "orbs", color: "#ffd84a", glyph: "●", on: true },
-  { k: "boss", label: "bosses", color: "#ff4d4d", glyph: "☠", on: true },
-  { k: "teleporter", label: "teleporters", color: "#4de1ff", glyph: "◈", on: true, always: true },
-  { k: "wand", label: "wands", color: "#ff9d3d", glyph: "/", on: true },
-  { k: "chest", label: "chests", color: "#c8a46a", glyph: "▣", on: true },
-  { k: "perk", label: "perks", color: "#7dff7d", glyph: "★", on: true },
-  { k: "spell", label: "shop spells", color: "#c07dff", glyph: "✦", on: false },
-  { k: "potion", label: "potions / pouches", color: "#6fa8ff", glyph: "⬤", on: false },
-  { k: "heart", label: "hearts", color: "#ff7da8", glyph: "♥", on: false },
+  { k: "orb", label: "Orbs", color: "#ffd84a", glyph: "●", on: true },
+  { k: "boss", label: "Bosses", color: "#ff4d4d", glyph: "☠", on: true },
+  { k: "teleporter", label: "Teleporters", color: "#4de1ff", glyph: "◈", on: true, always: true },
+  { k: "wand", label: "Wands", color: "#ff9d3d", glyph: "/", on: true },
+  { k: "chest", label: "Chests", color: "#c8a46a", glyph: "▣", on: true },
+  { k: "perk", label: "Perks", color: "#7dff7d", glyph: "★", on: true },
+  { k: "spell", label: "Shop spells", color: "#c07dff", glyph: "✦", on: false },
+  { k: "potion", label: "Potions & pouches", color: "#6fa8ff", glyph: "⬤", on: false },
+  { k: "heart", label: "Hearts", color: "#ff7da8", glyph: "♥", on: false },
 ];
 // in-game perk icon of a perk spawn id (PERK ids are upper-case in perk_list.lua; files are lower-case)
 export const perkIconPath = (id) => `ui_gfx/perk_icons/${String(id).replace(/^perk:/, "").toLowerCase()}.png`;
@@ -23,18 +23,111 @@ export const catOf = (k) => SPAWN_CATS.find((c) => c.k === k);
 export const panelCats = () => SPAWN_CATS.filter((c) => !c.always);
 export const defaultEnabled = () => new Set(SPAWN_CATS.filter((c) => c.on).map((c) => c.k));
 
-const nice = (id) => String(id).replace(/^(boss_|orb_|teleport_)/, "").replace(/_/g, " ");
+// English display names, from the game's own data/translations/common.csv + materials.xml (verified in
+// tests/genmap-spawns.test.mjs); the boss nicknames: https://noita.wiki.gg/wiki/Category:Bosses
+export const MATERIAL_NAMES = {
+  lava: "lava", water: "water", blood: "blood", alcohol: "whiskey", oil: "oil", slime: "slime", acid: "acid",
+  radioactive_liquid: "toxic sludge", gunpowder_unstable: "gunpowder", liquid_fire: "fire", blood_cold: "freezing liquid",
+  magic_liquid_unstable_teleportation: "unstable teleportatium", magic_liquid_polymorph: "polymorphine",
+  magic_liquid_random_polymorph: "chaotic polymorphine", magic_liquid_berserk: "berserkium", magic_liquid_charm: "pheromone",
+  magic_liquid_invisibility: "invisiblium", material_confusion: "flummoxium", magic_liquid_movement_faster: "acceleratium",
+  magic_liquid_faster_levitation: "levitatium", magic_liquid_worm_attractor: "worm pheromone", magic_liquid_protection_all: "ambrosia",
+  magic_liquid_mana_regeneration: "concentrated mana", magic_liquid_hp_regeneration: "healthium", purifying_powder: "purifying powder",
+  magic_liquid_weakness: "diminution", sima: "sima", beer: "beer", juhannussima: "juhannussima", mammi: "mämmi",
+  sand: "sand", soil: "soil", snow: "snow", salt: "salt", coal: "coal", gunpowder: "gunpowder", fungisoil: "fungal soil",
+  copper: "copper", silver: "silver", gold: "gold", brass: "brass", bone: "bone dust", fungi: "weird fungus",
+};
+// boss id -> [real name, nickname] (from the game's own translations; nicknames from the wiki)
+export const BOSS_NAMES = {
+  boss_pit: ["Sauvojen tuntija", "Connoisseur of Wands"],
+  boss_dragon: ["Suomuhauki", "Dragon"],
+  boss_pyramid: ["Kolmisilmän koipi", "Three-Eye's Legs"],
+  boss_limbs: ["Kolmisilmän koipi", "Three-Eye's Legs"],
+  fish_giga: ["Syväolento", "Creature of the Deep"],
+  boss_fish: ["Syväolento", "Creature of the Deep"],
+  boss_sky: ["Kivi", "Stone"],
+  boss_sky_phase2_marker: ["Kivi", "Stone"],
+  boss_ghost: ["Unohdettu", "Forgotten"],
+  boss_wizard: ["Mestarien mestari", "Master of Masters"],
+  boss_alchemist: ["Ylialkemisti", "High Alchemist"],
+  boss_robot: ["Kolmisilmän silmä", "Three-Eye's Eye"],
+  boss_centipede: ["Kolmisilmä", "Three-Eye"],
+  boss_meat: ["Kolmisilmän sydän", "Three-Eye's Heart"],
+  maggot_tiny: ["Limatoukka", "Slime Maggot"],
+  gate_monster_a: ["Veska", "Goalkeeper"],
+  gate_monster_b: ["Molari", "Goalkeeper"],
+  gate_monster_c: ["Mokke", "Goalkeeper"],
+  gate_monster_d: ["Seula", "Sieve"],
+  islandspirit: ["Tapion vasalli", "Tapio's Vassal"],
+  friend: ["Toveri", "Friend"],
+};
+
+// "chaotic polymorphine" -> "Chaotic Polymorphine" (keeps ä etc.)
+export const titleCase = (s) => String(s).toLowerCase().replace(/(^| )\w/g, (c) => c.toUpperCase());
+// "WORM_RAIN" -> "Worm Rain"; "teleport_bunker_back" -> "Bunker Back"
+export const humanize = (id) => titleCase(String(id).replace(/^(spell:|perk:|boss_|orb_|teleport_)/, "").replace(/_/g, " "));
+
+const matName = (m) => titleCase(MATERIAL_NAMES[m] ?? humanize(m));
+const HEART_NAMES = { heart: "Extra Max HP", heart_better: "Large Extra Max HP", heart_evil: "Cursed Extra Max HP", heart_fullhp: "Full Health Regeneration", heart_fullhp_temple: "Full Health Regeneration" };
+const CHEST_NAMES = { chest_random: "Treasure Chest", chest_random_super: "Great Treasure Chest", chest_steel: "Treasure Chest", chest_dark: "Dark Chest", chest_light: "Coral Chest", chest_mimic: "Matkija (Mimic)", chest_leggy: "Jalkamatkatavara (Leggy Mimic)" };
+const WAND_NAMES = { wand_good_1: "Wand of Swiftness", wand_good_2: "Wand of Destruction", wand_good_3: "Wand of Multitudes", wand_vihta: "Vihta" };
+
+// the display name of a spawn OR a loot entry (uses only id / materials / k; no category prefix)
+export function itemName(e) {
+  const id = String(e?.id ?? "");
+  if (id === "potion") return e.materials?.length ? `Potion of ${matName(e.materials[0])}` : "Potion";
+  if (id === "powder_stash") return e.materials?.length ? `Pouch of ${matName(e.materials[0])}` : "Powder Pouch";
+  if (HEART_NAMES[id]) return HEART_NAMES[id];
+  if (CHEST_NAMES[id]) return CHEST_NAMES[id];
+  if (BOSS_NAMES[id]) return `${BOSS_NAMES[id][0]} (${BOSS_NAMES[id][1]})`;
+  if (/^boss_/.test(id)) return humanize(id);
+  if (WAND_NAMES[id]) return WAND_NAMES[id];
+  if (/^experimental_wand/.test(id)) return "Experimental Wand";
+  if (/wand/.test(id) && id !== "wandstone") return "Wand";
+  const orb = /^orb_(\d+)$/.exec(id);
+  if (orb) return `Orb of True Knowledge #${Number(orb[1])}`;
+  if (id === "teleport_ending") return "Portal to The Laboratory";
+  if (id === "mystery_teleport") return "Portal to the Tower";
+  if (id === "mystery_teleport_back") return "Portal back to the Mountain";
+  if (/teleport/.test(id)) return `Portal (${humanize(id)})`;
+  if (id === "wandstone") return "Sauvan Ydin";
+  if (/^goldnugget/.test(id)) return "Gold Nugget";
+  if (e?.k === "perk" || e?.k === "spell") return humanize(id);
+  return humanize(id);
+}
+
+// a short dim qualifier for a SPAWN, or null; never repeats the name
+export function itemHint(s) {
+  let h = null;
+  if (s.k === "wand") {
+    const lvl = /^wand_level_(\d+)(_better)?$/.exec(s.id);
+    const uns = /^wand_unshuffle_(\d+)$/.exec(s.id);
+    if (lvl) h = `tier ${Number(lvl[1])}${lvl[2] ? " · better" : ""}`;
+    else if (uns) h = `tier ${Number(uns[1])} · no shuffle`;
+    if (s.shop) h = `${h ? `${h} · ` : ""}for sale`;
+    return h;
+  }
+  if (s.id === "heart_fullhp_temple") h = "Holy Mountain";
+  else if (s.id === "boss_sky_phase2_marker") h = "phase 2 marker";
+  else if (s.k === "perk") h = "perk";
+  else if (s.k === "spell") h = "shop spell";
+  else if ((s.k === "potion" || s.id === "powder_stash") && s.materials?.length > 1)
+    h = `also ${s.materials.slice(1).map(matName).join(", ")}`;
+  return h;
+}
+
 const wandLine = (w) =>
   `${w.shuffle ? "shuffle" : "no shuffle"} · cast ${w.perCast} · delay ${(w.delay / 60).toFixed(2)}s · recharge ${(w.recharge / 60).toFixed(2)}s · mana ${w.mana} (+${w.charge}/s) · ${w.capacity} slots`;
 const spellsLine = (w) => (w.alwaysCast?.length ? `always: ${w.alwaysCast.join(", ")} · ` : "") + (w.spells?.length ? w.spells.join(" ") : "(no spells)");
-const what = (c) => (/^(spell|perk):/.test(c.id) ? c.id.replace(/^(spell|perk):/, "") : c.wand ? `wand [${c.wand.spells.slice(0, 4).join(" ")}${c.wand.spells.length > 4 ? " …" : ""}]` : c.materials ? c.materials.join("+") : nice(c.id));
+const wandShort = (c) => `${itemName(c)} [${c.wand.spells.slice(0, 4).join(" ")}${c.wand.spells.length > 4 ? " …" : ""}]`;
+const what = (c) => (c.wand ? wandShort(c) : itemName(c));
 
 // tooltip lines of one spawn (an array of strings; the first is the title)
 export function tooltip(s) {
-  const t = [`${catOf(s.k)?.label ?? s.k}: ${nice(s.id)} (${s.x}, ${s.y})`];
-  if (s.shop) t[0] += " · FOR SALE (holy mountain wand shop)";
+  const name = itemName(s), hint = itemHint(s);
+  const t = [`${name}${hint ? ` · ${hint}` : ""} (${s.x}, ${s.y})`];
   if (s.wand) t.push(wandLine(s.wand), spellsLine(s.wand));
-  if (s.materials) t.push(`contains ${s.materials.join(", ")}`);
+  if (s.materials && !/^(Potion|Pouch) of /.test(name)) t.push(`contains ${s.materials.join(", ")}`); // a potion/pouch spawn's name already says it
   if (s.contents) {
     const gold = s.contents.filter((c) => /^goldnugget/.test(c.id)).length;
     const rest = s.contents.filter((c) => !/^goldnugget|^chest_effect/.test(c.id));
