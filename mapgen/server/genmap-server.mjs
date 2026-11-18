@@ -32,6 +32,7 @@ import { buildSpawnReport, allUnlockFlags } from "../lib/spawn-report.mjs";
 import { loadPersistentFlags } from "../lib/actions-table.mjs";
 import { CAPTURE_SEED, CAPTURE_DEFAULT } from "./capture-layer.mjs";
 import { loadSpellMeta, readAsset } from "./ui-assets.mjs";
+import { fungalAssetPaths, loadFungalMaterials } from "./fungal-assets.mjs";
 import { TilePool } from "./tile-pool.mjs";
 import {
   ensureWorld,
@@ -163,10 +164,12 @@ const VIEWER_MODULES = {
   "/genmap-viewer.mjs": path.join(repoRoot, "src/genmap-viewer.mjs"),
   "/genmap-spawns.mjs": path.join(repoRoot, "src/genmap-spawns.mjs"),
   "/genmap-tooltip.mjs": path.join(repoRoot, "src/genmap-tooltip.mjs"),
+  "/genmap-fungal.mjs": path.join(repoRoot, "src/genmap-fungal.mjs"),
 };
 
 // spawn reports (lib/spawn-report.mjs): one per (seed, unlock mode), built on first ask (~20 s), cached
 let spellMeta = null;
+let fungalMaterials = null; // the fungal shift panel's material table (Noitool's data, fungal-assets.mjs)
 const spawnReports = new Map();
 const ngWorlds = new Map(); // `${seed}|${ng}|${pw}|${mode}` -> a spawn-only NG+ / parallel world (LRU 3)
 function unlockFlags(mode) {
@@ -301,6 +304,18 @@ const server = http.createServer(async (req, res) => {
       spellMeta ??= loadSpellMeta(dataDir);
       res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "public, max-age=3600" });
       res.end(JSON.stringify(spellMeta));
+      return;
+    }
+    // the fungal shift panel: Noitool's engine + material table, from the vendor/noita-tools submodule
+    if (url.pathname === "/fungal/FungalShift.wasm") {
+      res.writeHead(200, { "Content-Type": "application/wasm", "Cache-Control": "no-cache" });
+      res.end(fs.readFileSync(fungalAssetPaths(repoRoot).wasm));
+      return;
+    }
+    if (url.pathname === "/fungal/materials") {
+      fungalMaterials ??= loadFungalMaterials(repoRoot);
+      res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-cache" });
+      res.end(JSON.stringify(fungalMaterials));
       return;
     }
     if ((m = url.pathname.match(/^\/gen\/asset\/(.+)$/))) {

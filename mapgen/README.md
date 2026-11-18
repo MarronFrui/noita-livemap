@@ -12,9 +12,10 @@ the method charter lives in `AGENTS.md`.
 
 **Authority (2026-09-08):** all facts stand on our own Ghidra asm work +
 game oracles. **`vendor/noita-tools` (noitool) is OBSOLETE** — historical
-reference only, never a comparison target or authority (its wasm output was
+reference only for world generation, never a comparison target or authority (its wasm output was
 eliminated as game terrain, and its shipped hax code is a silent no-op due
-to constant/data mismatch). See `VERIFIED.md` header.
+to constant/data mismatch). See `VERIFIED.md` header. (Separately, its fungal shift engine powers the
+viewer's Fungal shifts panel — a product feature, checked against the game's `fungal_shift.lua`.)
 
 **Goal**: given a seed, produce the same world the game produces, verified
 against the noitamap capture of seed `78633191`.

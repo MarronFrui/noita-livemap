@@ -59,7 +59,7 @@ bridge, there are no manual controls.
 ├── scripts/             # Build helpers
 ├── src/                 # Vite frontend
 ├── vendor/noitamap/     # Forked noitamap submodule
-└── vendor/noita-tools/  # noitool submodule — OBSOLETE reference (data container only)
+└── vendor/noita-tools/  # noitool submodule (our fork) — powers the viewer's Fungal shifts panel; OBSOLETE as a mapgen reference
 ```
 
 ## Roadmap

@@ -120,6 +120,7 @@ The byte side of every dig reads `noita_dev.exe` through the REA MCP server
 | `src/main.ts`, `src/style.css` | Vite frontend; embeds noitamap iframe |
 | `src/live-link.mjs` | The telemetry-bridge link state machine (off/connecting/waiting/live/stale/retrying), shared by `src/main.ts` and `public/genmap.html`; pure `transition()` + `describe()` (the only status text) — `tests/live-link.test.mjs` |
 | `src/genmap-viewer.mjs` | The genmap viewer's tile-entry (retry), status-poll (one loop) and status-line machines — `tests/genmap-viewer.test.mjs`; served with live-link by the genmap server |
+| `src/genmap-fungal.mjs` | The genmap viewer's Fungal shifts panel (TOOLS button): calls Noitool's `FungalShift.wasm`, shapes rows (flask sides, self-material drop, the re-roll flag), per-seed progress + 5-min cooldown; checked against the game's own `fungal_shift.lua` in WangLuaHost — `tests/genmap-fungal.test.mjs` |
 | `src/genmap-spawns.mjs` | The genmap spawn overlay's pure logic (categories, hit-test, tooltips); fed by `/gen/spawns/:seed` (`mapgen/lib/spawn-report.mjs`); served by the genmap server — `tests/genmap-spawns.test.mjs` |
 | `index.html` | Vite entry point |
 | `scripts/copy-noitamap.mjs` | Copies built noitamap assets into `public/noitamap/` |
@@ -129,7 +130,7 @@ The byte side of every dig reads `noita_dev.exe` through the REA MCP server
 | `public/noitamap/` | **Generated** — do not edit; comes from `vendor/noitamap/public` |
 | `dist/` | Build output — do not edit |
 | `vendor/noitamap/` | Git submodule (fork of acidflow-noita/noitamap) |
-| `vendor/noita-tools/` | Git submodule (TwoAbove/noita-tools) — **OBSOLETE reference**: data container only (the coalmine overlay, `lib/has-path.mjs`); never a comparison target (see `mapgen/VERIFIED.md`) |
+| `vendor/noita-tools/` | Git submodule (our fork MarronFrui/noita-tools of TwoAbove/noita-tools, MIT) — **OBSOLETE as a mapgen reference**: never a comparison target for world generation (see `mapgen/VERIFIED.md`); a data container (the coalmine overlay, `lib/has-path.mjs`) and the **product engine of the fungal shift panel** (`FungalShift.wasm` + its material table, served by `mapgen/server/fungal-assets.mjs`) |
 | `SESSION_CONTEXT.md` | **The session context loader** (gitignored by design) — read at session start |
 
 ## Campaign method charter

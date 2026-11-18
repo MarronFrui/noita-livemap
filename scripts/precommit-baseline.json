@@ -1,7 +1,7 @@
 {
   "comment": "the I36 count law's reference (dig #156, scripts/precommit-gates-lib.mjs): the full battery must report EXACTLY these vitest summary totals at every gated commit — any deficit = the silent-truncation class, refused with one retry allowed. Updated per dig when the committed test set changes (the dig's own battery run is the source).",
-  "filesTotal": 76,
-  "testsTotal": 859,
+  "filesTotal": 77,
+  "testsTotal": 968,
   "testsSkipped": 1,
-  "source": "npm test 2026-11-19 (C208, the liquid law: +1 test in tests/mapgen/colorize.test.mjs (0/1/N under-colour), +1 in tests/mapgen/world-gen.test.mjs (lake_deep 8_25); the A33 / solid_wall water predicates widened to the composite family): expected 76 files / 858 passed | 1 skipped (859)."
+  "source": "npm test 2026-11-19 (the Fungal shifts panel: tests/genmap-fungal.test.mjs = +1 file / +109 tests over C208's 76 / 859 — Noitool's engine vs the game's fungal_shift.lua, 100 seeds x 20 shifts): 77 files / 967 passed | 1 skipped (968)."
 }

@@ -45,6 +45,35 @@
       #spawnpanel .cnt { margin-left: auto; opacity: .6; font-variant-numeric: tabular-nums; }
       #spawnpanel .dimline { opacity: .6; }
       #spawnpanel .err { color: #f88; }
+      #fungalpanel {
+        position: fixed; top: 8px; right: 8px; z-index: 11; color: #cde; background: rgba(10,14,20,.94);
+        width: 360px; max-height: calc(100vh - 64px); overflow-y: auto; padding: 8px 10px; border-radius: 6px;
+        font-size: 12px; font-family: monospace; line-height: 1.45; box-sizing: border-box;
+      }
+      #fungalpanel .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+      #fungalpanel h3 { margin: 0; font-size: 13px; color: #ffd479; letter-spacing: .5px; }
+      #fungalpanel .x { border: 0; background: none; color: #9bd; font: inherit; font-size: 14px; cursor: pointer; padding: 0 2px; }
+      #fungalpanel .sub { opacity: .65; font-size: 11px; margin: 2px 0 6px; }
+      #fungalpanel .cd { margin: 0 0 6px; padding: 3px 6px; border-radius: 4px; background: rgba(255,255,255,.05); }
+      #fungalpanel .cd.ready { color: #7ce38b; }
+      #fungalpanel .cd.wait { color: #ffd479; }
+      #fungalpanel table { border-collapse: collapse; width: 100%; }
+      #fungalpanel td { vertical-align: top; padding: 4px 3px; border-top: 1px solid #1f2c3a; }
+      #fungalpanel td.n { width: 34px; white-space: nowrap; opacity: .8; }
+      #fungalpanel td.n input { margin: 0 3px 0 0; vertical-align: -2px; cursor: pointer; }
+      #fungalpanel td.arr { width: 14px; opacity: .55; text-align: center; }
+      #fungalpanel td.side { width: 46%; }
+      #fungalpanel tr.done { opacity: .38; }
+      #fungalpanel tr.next td { background: rgba(255,212,121,.08); }
+      #fungalpanel .m { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+      #fungalpanel .sw { width: 10px; height: 10px; flex: 0 0 10px; border: 1px solid #8899aa88; border-radius: 2px; }
+      #fungalpanel .fl { color: #59b8ff; cursor: help; }
+      #fungalpanel .or { opacity: .5; font-size: 11px; }
+      #fungalpanel .alt { opacity: .7; font-size: 11px; }
+      #fungalpanel .warn { color: #f0a030; font-size: 11px; cursor: help; }
+      #fungalpanel .foot { opacity: .55; font-size: 11px; margin-top: 6px; }
+      #fungalpanel .foot a { color: #9bd; }
+      #fungalpanel .err { color: #f88; }
       #status { position: fixed; bottom: 8px; left: 8px; z-index: 10; color: #9bd; font-size: 12px; background: rgba(10,14,20,.7); padding: 4px 8px; border-radius: 4px; }
       #telemetry {
         position: fixed; bottom: 40px; left: 8px; z-index: 10; color: #cde; background: rgba(10,14,20,.85);
@@ -75,6 +104,11 @@
         <button id="capture" title="capture-composite layer: at the captured seed (78633191) show the game's own capture pixels where the generator's runtime-computed lanes are still partial (ISSUES A10). Default OFF.">capture: off</button>
       </div>
       <hr />
+      <h3>TOOLS</h3>
+      <div class="btns">
+        <button id="fungal" title="Fungal shifts: the seed's 20 shifts, each with its source and target materials and the 5-minute cooldown timer. Calculated with Noitool's own engine (github.com/TwoAbove/noita-tools). Press again to close.">Fungal shifts</button>
+      </div>
+      <hr />
       <div class="btns"><button id="live">live: off</button><button id="regen" title="delete this seed's generated cache and regenerate from scratch">regen</button></div>
       <div class="note" id="hint">drag = pan · wheel = zoom (z <span id="zlabel"></span>)</div>
       </div>
@@ -96,6 +130,7 @@
       <b style="color:#ffffff66">▯</b> chunk grid
     </div>
     <div id="spawnpanel" style="display:none"></div>
+    <div id="fungalpanel" style="display:none"></div>
     <div id="tip" style="position:fixed;z-index:20;pointer-events:none;color:#eef;background:rgba(8,10,16,.94);border:1px solid #456;padding:5px 8px;border-radius:5px;font-size:12px;line-height:1.45;word-break:break-word;overflow:hidden;display:none;width:max-content;max-width:min(420px,calc(100vw - 24px));max-height:calc(100vh - 24px)"></div>
     <canvas id="cv"></canvas>
     <script type="module">
@@ -105,6 +140,7 @@
       import { createLiveLink, describe as describeLink } from "./live-link.mjs";
       import { createTileCache, createStatusPoller, composeStatus, notice as makeNotice } from "./genmap-viewer.mjs";
       import { tooltipHtml, TOOLTIP_CSS } from "./genmap-tooltip.mjs";
+      import { instantiateFungal, pickShifts, shiftRows, progressKey, parseProgress, toggleShift, cooldownLeft, fmtCooldown, MAX_SHIFTS } from "./genmap-fungal.mjs";
       import { SPAWN_CATS, perkIconPath, spawnIconPath, panelCats, defaultEnabled, visible, hit, counts, tooltip } from "./genmap-spawns.mjs";
 
       // canvas px = virtual-map px * 512; chunk (0,0) = biome px (0,-48) = world (-17920,-31744)
@@ -303,6 +339,7 @@
         spawnData = null;
         if (showZones) loadZones();
         if (spawnOn) loadSpawns();
+        if (fungalOpen) renderFungal();
         seedInput.value = String(seed);
         history.replaceState(null, "", `?seed=${seed}${urlWorld()}${STATIC_DEMO ? "&static=1" : ""}`);
         if (!STATIC_DEMO) poller.follow(seed); // supersedes the previous seed's poll loop
@@ -374,6 +411,7 @@
         else if (spawnPanelOpen) spawnPanelOpen = false; // 2nd press: fold the panel, the marks stay
         else spawnOn = false; // 3rd press: the overlay off entirely
         spawnPanel.style.display = spawnOn && spawnPanelOpen ? "block" : "none";
+        placeFungalPanel();
         spawnsBtn.classList.toggle("on", spawnOn);
         if (!spawnPanelOpen) tip.style.display = "none";
         if (spawnOn && !spawnData) loadSpawns();
@@ -596,6 +634,74 @@
         if (followMarker) centerOnPlayer();
       };
 
+      // FUNGAL SHIFTS — its own panel, opened by the TOOLS button. The shifts come from Noitool's engine
+      // (FungalShift.wasm + its material table, served from the vendor/noita-tools submodule); the row
+      // shaping, the per-seed progress and the cooldown = /genmap-fungal.mjs (tests/genmap-fungal.test.mjs).
+      const fungalBtn = document.getElementById("fungal"), fungalPanel = document.getElementById("fungalpanel");
+      let fungalOpen = false, fungalEngine = null, fungalTimer = null;
+      const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+      const loadFungalEngine = () => (fungalEngine ??= Promise.all([
+        fetch("/fungal/FungalShift.wasm").then((r) => { if (!r.ok) throw new Error(`engine: HTTP ${r.status}`); return r.arrayBuffer(); }).then(instantiateFungal),
+        fetch("/fungal/materials").then((r) => { if (!r.ok) throw new Error(`materials: HTTP ${r.status}`); return r.json(); }),
+      ]).then(([wasm, table]) => ({ wasm, table, ids: table.map((m) => m.id) })).catch((e) => { fungalEngine = null; throw e; }));
+      const fungalProgress = () => parseProgress(localStorage.getItem(progressKey(seed)));
+      // the panel sits at the top right; with the Wand / Items panel open it moves to that panel's left
+      function placeFungalPanel() { fungalPanel.style.right = spawnOn && spawnPanelOpen ? "246px" : "8px"; }
+      const swatch = (g) => `<span class="sw" style="background:${g.color ?? "transparent"}"></span>`;
+      const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1); // Noitool's names mix cases ("water", "Peat")
+      const mat = (g) => `<div class="m" title="${esc(g.ids.join(", "))}">${swatch(g)}${esc(cap(g.name))}</div>`;
+      const FLASK_TIP = "If you hold a flask or powder pouch when this shift fires, its material takes this side (the seed fixes which side).";
+      function renderCooldown() {
+        const el = fungalPanel.querySelector(".cd");
+        if (!el) return;
+        const p = fungalProgress(), left = cooldownLeft(p, Date.now());
+        el.className = `cd ${left ? "wait" : "ready"}`;
+        el.textContent = p.done >= MAX_SHIFTS ? `all ${MAX_SHIFTS} shifts done`
+          : `${p.done} / ${MAX_SHIFTS} done · ${left ? `next shift possible in ${fmtCooldown(left)}` : "next shift ready"}`;
+        if (!left && fungalTimer) { clearInterval(fungalTimer); fungalTimer = null; }
+      }
+      async function renderFungal() {
+        clearInterval(fungalTimer); fungalTimer = null;
+        const forSeed = seed;
+        const head = `<div class="head"><h3>FUNGAL SHIFTS</h3><button class="x" title="close">✕</button></div><div class="sub">seed ${forSeed ?? "—"}</div>`;
+        const wire = () => { fungalPanel.querySelector(".x").onclick = () => setFungalOpen(false); };
+        if (forSeed == null) { fungalPanel.innerHTML = head + `<div class="sub">load a seed first</div>`; wire(); return; }
+        let eng;
+        try {
+          if (!fungalEngine) { fungalPanel.innerHTML = head + `<div class="sub">loading Noitool's engine…</div>`; wire(); }
+          eng = await loadFungalEngine();
+        } catch (e) {
+          fungalPanel.innerHTML = head + `<div class="err">fungal shift engine failed to load (${esc(e.message)}). Is the vendor/noita-tools submodule checked out?</div>`; wire(); return;
+        }
+        if (forSeed !== seed || !fungalOpen) return;
+        const rows = shiftRows(pickShifts(eng.wasm, eng.ids, forSeed), eng.table), p = fungalProgress();
+        fungalPanel.innerHTML = head + `<div class="cd"></div><table>` + rows.map((r) => {
+          const from = (r.flaskFrom ? `<div class="fl" title="${FLASK_TIP}">your flask</div><div class="or">or, without one:</div>` : "") + r.from.map(mat).join("");
+          const to = (r.flaskTo ? `<div class="fl" title="${FLASK_TIP}">your flask</div>` +
+              (r.goldTo ? `<div class="alt" title="a held gold flask becomes this instead">gold flask → ${esc(cap(r.goldTo.name))}</div>` : "") +
+              (r.grassTo ? `<div class="alt" title="a held holy grass flask becomes this instead">holy grass → ${esc(cap(r.grassTo.name))}</div>` : "") +
+              `<div class="or">or, without one:</div>` : "") + mat(r.to);
+          const warn = r.reroll ? `<div class="warn" title="Every source material here is already the target, so nothing converts. Without a flask the game then re-rolls this shift on a new seed, and Noitool's engine does not predict the re-roll.">⚠ ${r.flaskFrom || r.flaskTo ? "without a flask, " : ""}this shift re-rolls (outcome not predicted)</div>` : "";
+          const cls = r.n <= p.done ? "done" : r.n === p.done + 1 ? "next" : "";
+          return `<tr class="${cls}"><td class="n"><label title="mark shifts done up to here (starts the 5-minute cooldown)"><input type="checkbox" data-n="${r.n}" ${r.n <= p.done ? "checked" : ""}/>${r.n}</label></td>` +
+            `<td class="side">${from}${warn}</td><td class="arr">→</td><td class="side">${to}</td></tr>`;
+        }).join("") + `</table><div class="foot">Shifts calculated by <a href="https://github.com/TwoAbove/noita-tools" target="_blank" rel="noopener">Noitool</a>'s engine. Progress is saved per seed in this browser.</div>`;
+        wire();
+        for (const cb of fungalPanel.querySelectorAll("input[data-n]")) cb.onchange = () => {
+          localStorage.setItem(progressKey(forSeed), JSON.stringify(toggleShift(fungalProgress(), Number(cb.dataset.n), Date.now())));
+          renderFungal();
+        };
+        renderCooldown();
+        if (cooldownLeft(fungalProgress(), Date.now())) fungalTimer = setInterval(renderCooldown, 1000);
+      }
+      function setFungalOpen(on) {
+        fungalOpen = on;
+        fungalBtn.classList.toggle("on", on);
+        fungalPanel.style.display = on ? "block" : "none";
+        if (on) { placeFungalPanel(); renderFungal(); } else { clearInterval(fungalTimer); fungalTimer = null; }
+      }
+      fungalBtn.onclick = () => setFungalOpen(!fungalOpen);
+
       function load() {
         const v = parseInt(seedInput.value, 10);
         if (Number.isNaN(v)) return;
@@ -670,7 +776,7 @@
           staticRev = m.rev;
           staticSeed = m.seed;
           staticBakedAt = m.bakedAt;
-          for (const id of ["live", "zones", "spawns", "capture", "regen", "center", "ngn", "pw", "pwauto", "mode", "unlocks"]) {
+          for (const id of ["live", "zones", "spawns", "fungal", "capture", "regen", "center", "ngn", "pw", "pwauto", "mode", "unlocks"]) {
             document.getElementById(id)?.closest("label.f")?.style.setProperty("display", "none");
             const el = document.getElementById(id);
             if (el) el.style.display = "none";
