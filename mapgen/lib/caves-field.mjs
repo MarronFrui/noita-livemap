@@ -317,6 +317,31 @@ export function stampBlendLerp(grid, gridW, gridH, cx, cy, radius, vArg) {
   }
 }
 
+// The spawn pick shared by the walk chain (0x8ef3cf..0x8ef3f9) and the L2 / L3 coin lanes (0x8f24ca..0x8f255d, 0x8f2e..0x8f2efb):
+// D4 = one draw (trunc(101u) < 95 ⇒ the small-enemies index, else items; cmovl), then the scatter 0x8EEAD0 = two draws (x, y;
+// offsets trunc to 0 for scale <= 1) at (tx, ty), then cell < 0.5 ⇒ the recorder 0x8FAFC0 (byte := idx + 1; 0 draws).
+function spawnPick(sp, grid, gridW, gridH, tx, ty, prng, scale) {
+  const pick = Math.trunc(prng.next() * 101); // D4
+  sp.d3++;
+  const idx = pick >= 95 ? sp.idxItems : sp.idxSmall;
+  if (pick >= 95) sp.items++; else sp.small++;
+  // the scatter 0x8EEAD0 (scale arg xmm3 = the walk's radius [ebp-0x20] @0x8ef3df; L2/L3 = 1.0 @0x8f251d): k = trunc(0.5·scale)
+  // (edi = trunc(−0.5·scale) = −k, esi = 1 − trunc(−0.5·scale) = 1 + k); x += trunc(u1·(1 + 2k)) − k, then y += trunc(u2·(1 + 2k)) − k.
+  const k = Math.trunc(Math.fround(scale) * 0.5);
+  const x = tx + Math.trunc(prng.next() * (1 + 2 * k)) - k;
+  const y = ty + Math.trunc(prng.next() * (1 + 2 * k)) - k;
+  if (x < 0 || y < 0 || x >= gridW || y >= gridH) return; // @0x8eec2c..0x8eec3b
+  if (grid[y * gridW + x] < 0.5) {
+    sp.recorded++;
+    if (sp.bytes && idx != null) sp.bytes[y * gridW + x] = idx + 1;
+    if (sp.records && idx != null) {
+      const kk = y * gridW + x;
+      if (sp.recIndex.has(kk)) sp.records[sp.recIndex.get(kk)].idx = idx;
+      else { sp.recIndex.set(kk, sp.records.length); sp.records.push({ x, y, idx }); }
+    }
+  }
+}
+
 // The fnA walk (C82); the caller (C81) supplies cursor/budget/d0sq/dy/
 // growth/childCounter. Per iteration: trunc pair → plain box exit → cursor
 // gate → (the loop-top carve exit @0x8ef109 = the cursor gate, xmm3 ≡ 0; A17 d1g) → the
@@ -378,25 +403,7 @@ export function walkChain(grid, gridW, gridH, prng, x0, y0, cursor, budget, walk
     // 0x8FAFC0 recorder (0 PRNG draws; its byte-plane write stays the I38 stand-in, NOT done here).
     const sp = walk.spawn;
     if (sp && sp.percent > 0 && sp.keys) {
-      if (sp.percent > Math.fround(prng.next())) { // D3
-        const pick = Math.trunc(prng.next() * 101); // D4
-        sp.d3++;
-        const idx = pick >= 95 ? sp.idxItems : sp.idxSmall; // cmovl: < 95 ⇒ the small-enemies index
-        if (pick >= 95) sp.items++; else sp.small++;
-        prng.next(); prng.next(); // scatter x, y (offsets = 0)
-        if (grid[ty * gridW + tx] < 0.5) {
-          sp.recorded++;
-          // the recorder 0x8FAFC0(x, y, idx) (A17 step 3, X-row 8fafc0): value := idx + 1 (@0x8fb022, must be in 1..254),
-          // byte plane [P+0x58][y·w + x] := idx + 1 (@0x8fb1d3); the 12-byte record (x, y, idx) in the vector at P+0x80 is
-          // updated in place when (x, y) exists (@0x8fb244) else pushed (0x92eb70). 0 PRNG draws.
-          if (sp.bytes && idx != null) sp.bytes[ty * gridW + tx] = idx + 1;
-          if (sp.records && idx != null) {
-            const k = ty * gridW + tx;
-            if (sp.recIndex.has(k)) sp.records[sp.recIndex.get(k)].idx = idx;
-            else { sp.recIndex.set(k, sp.records.length); sp.records.push({ x: tx, y: ty, idx }); }
-          }
-        }
-      }
+      if (sp.percent > Math.fround(prng.next())) spawnPick(sp, grid, gridW, gridH, tx, ty, prng, radius); // D3 → D4 + scatter + recorder
     }
     let bias = 0;
     // bias gate 1 (0x8ef433..0x8ef499): trunc(101u) < 25 → [−0x24] := −1.0
@@ -526,7 +533,8 @@ export function makeCavesRandom(worldSeed) {
  * chain's spawn lane (C46 call-site census).
  */
 // The wang_scripts.csv name-vector indices the walk's chain pushes to the recorder (A17 step 3): the vector = the unique CSV colors in
-// ASCENDING unsigned order (map 0x933fe0; loader 0x7EC4E0 -> add 0x7EB020 at index = size). spawn_items = 0, spawn_small_enemies = 22.
+// ASCENDING unsigned order of the R/B-SWAPPED color (0x454d90; map 0x933fe0; loader 0x7EC4E0 -> add 0x7EB020 at index = size).
+// spawn_small_enemies = 1, spawn_items = 5 (CE byte planes: values 2 / 6, A17 d1i).
 const _wsi = new Map();
 export function wangScriptIndices(dataDir) {
   if (!dataDir) return { idxSmall: null, idxItems: null };
@@ -535,7 +543,7 @@ export function wangScriptIndices(dataDir) {
   try {
     const rows = fs.readFileSync(path.join(dataDir, "scripts/wang_scripts.csv"), "utf8").replace(/\r/g, "").split("\n").slice(1).filter((l) => l.includes(","));
     const byColor = new Map();
-    for (const l of rows) { const [c, n] = l.split(","); const k = parseInt(c, 16) >>> 0; if (!byColor.has(k)) byColor.set(k, n); }
+    for (const l of rows) { const [c, n] = l.split(","); const v = parseInt(c, 16) >>> 0; const k = ((v & 0xff00ff00) | ((v & 0xff) << 16) | ((v >>> 16) & 0xff)) >>> 0; if (!byColor.has(k)) byColor.set(k, n); /* 0x454d90: R/B bytes swapped */ }
     const names = [...byColor.keys()].sort((a, b) => a - b).map((k) => byColor.get(k));
     r = { idxSmall: names.indexOf("spawn_small_enemies"), idxItems: names.indexOf("spawn_items") };
   } catch { /* no data dir: the recorder write is skipped (draw counts unaffected) */ }
@@ -602,6 +610,8 @@ export function buildCavesField(dataDir, def, seed, paintStamps = false) {
   let X = 0, Y = 0; // Y is overwritten by case B before its first use
   let flag = 0, switchCnt = 0;
   const walkList = [];
+  const spawnObj = { percent: bc.spawnPercent ?? 0, keys: !!def.luaScript, d3: 0, small: 0, items: 0, recorded: 0,
+    ...wangScriptIndices(dataDir), bytes, records: spawnRecords, recIndex: spawnRecIndex };
   for (let walkIndex = 0; walkIndex < caveCount; walkIndex++) {
     // the fresh per-walk cursor: lerp(cave_strength min,max, draw)
     let cursor = lerp(bc.caveStrengthMin ?? 0.2, bc.caveStrengthMax ?? 1, prng.next());
@@ -659,9 +669,7 @@ export function buildCavesField(dataDir, def, seed, paintStamps = false) {
     setPhase("walk");
     const ccBox = { n: cc };
     walkChain(field, w, h, prng, X, Y, cursor, budget, {
-      d0sq: d0 * d0, dy, growth, cc: ccBox,
-      spawn: { percent: bc.spawnPercent ?? 0, keys: !!def.luaScript, d3: 0, small: 0, items: 0, recorded: 0,
-        ...wangScriptIndices(dataDir), bytes, records: spawnRecords, recIndex: spawnRecIndex },
+      d0sq: d0 * d0, dy, growth, cc: ccBox, spawn: spawnObj,
     });
     // the walk's args as the game's call log shows them (a2 cursor, a4 budget (post ÷dy), a5 d0sq, a6 dy, a7 growth) + the
     // children spawned (cc decrements) — the E1 ledger tests/mapgen/caves-field.test.mjs checks against the CE walk list
@@ -739,7 +747,10 @@ export function buildCavesField(dataDir, def, seed, paintStamps = false) {
   setPhase("records");
   const overlays = paintStamps ? [] : null;
   for (const rec of bc.structures ?? []) {
-    caveRecordStamp(rec, prng, bytes, w, h, field, paintStamps, overlays);
+    // A17 d1i: the game's byte plane holds ONLY the recorder values (CE dump: 2 / 6) — the record lane's stencil writes nothing
+    // into it (the old C136 'stencil = the plane's writer' premise is falsified); the stencil runs on a scratch plane and only
+    // for the opt-in stamp painter (SURFACE_STAMPS); otherwise the draws-only consumer (same draw budget).
+    caveRecordStamp(rec, prng, paintStamps ? new Uint8Array(w * h) : null, w, h, field, paintStamps, overlays);
   }
 
   setPhase("l2");
@@ -795,7 +806,10 @@ export function buildCavesField(dataDir, def, seed, paintStamps = false) {
       chain = Math.min(4.0, Math.max(0.75, chain * (prng.next() + 0.5)));
       vel = Math.min(2.5, Math.max(-2.5, vel + (0.5 * prng.next() - 0.25)));
       x += vel;
-      prng.next(); // the spawn coin — the items index 0 gate (JLE) skips the rest (A17)
+      // the spawn coin trunc(101u) < 5, then both indices > 0 (JLE @0x8f2474/0x8f2481: small 1, items 5 ⇒ pass when the biome has a script)
+      if (Math.trunc(101 * prng.next()) < 5 && spawnObj.keys && spawnObj.idxSmall > 0 && spawnObj.idxItems > 0) {
+        spawnPick(spawnObj, field, w, h, Math.trunc(x), Math.trunc(y), prng, 1.0);
+      }
       l2Calls++;
     }
   }
@@ -844,7 +858,10 @@ export function buildCavesField(dataDir, def, seed, paintStamps = false) {
       chain = Math.min(hi, Math.max(lo, chain * (prng.next() + 0.5)));
       vel = Math.min(1.0, Math.max(-1.0, vel + (0.3 * prng.next() - 0.15)));
       x += vel;
-      prng.next(); // the spawn coin — the items index 0 gate (JLE) skips the rest (A17)
+      // the spawn coin trunc(101u) < 5, then both indices > 0 (JLE @0x8f2474/0x8f2481: small 1, items 5 ⇒ pass when the biome has a script)
+      if (Math.trunc(101 * prng.next()) < 5 && spawnObj.keys && spawnObj.idxSmall > 0 && spawnObj.idxItems > 0) {
+        spawnPick(spawnObj, field, w, h, Math.trunc(x), Math.trunc(y), prng, 1.0);
+      }
       l3Calls++;
     }
   }

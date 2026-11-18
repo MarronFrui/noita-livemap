@@ -311,7 +311,8 @@ describe.skipIf(!hasData)("composed-content laws (dig #144, I34/I33)", () => {
     // field-solid % under the MINSTD seed lane (C177)
     // A17 d1b: pins re-measured with the walk's spawn chain ported (spawn_percent default 0.05 ⇒ the chain's draws shift the stream); pre-d1b = 94.29 / 98.07 / 94.29
     // A17 d1g (the game-derived Random + the walks running to budget): pre-d1g 94.74 / 99.13 / 94.52; the game's own hills grid = 73.2 % solid
-    const pins = { _EMPTY_: 72.96, desert: 89.77, winter: 72.91 };
+    // A17 d1i (L2/L3 spawn chain + the radius-scaled scatter offsets): 72.96 / 89.77 / 72.91 before; the game's own byte plane = 2.27 % nonzero (hills)
+    const pins = { _EMPTY_: 73.21, desert: 89.81, winter: 73.25 };
     const coverage = { _EMPTY_: NaN, desert: 0, winter: NaN }; // desert's XML census: 0 records
     for (const defName of Object.keys(pins)) {
       const def = [...cfg.biomes.values()].find((d) => d.name === defName);
@@ -329,8 +330,8 @@ describe.skipIf(!hasData)("composed-content laws (dig #144, I34/I33)", () => {
         // writes nothing (0.00%); the capture's 65.19% solid comes from
         // another writer.
         expect((def.bitmapCaves.structures ?? []).length, "desert record census").toBe(0);
-        // A17 step 3: the walk chain's recorder (0x8FAFC0) is the only writer here: byte = idx + 1 ∈ {1 (items), 23 (small enemies)}
-        expect(cf.bytes.every((v) => v === 0 || v === 1 || v === 23), "desert byte plane: only recorder values").toBe(true);
+        // A17 step 3: the walk chain's recorder (0x8FAFC0) is the only writer here: byte = idx + 1 ∈ {2 (small enemies), 6 (items)} (A17 d1i)
+        expect(cf.bytes.every((v) => v === 0 || v === 2 || v === 6), "desert byte plane: only recorder values (idx 1 small / 5 items + 1)").toBe(true);
         coverage.desert = pct;
       } else {
         expect(pct, `${defName} nonzero-byte coverage > 0.5% — FAILS the old constant-zero plane (0.00%)`).toBeGreaterThan(0.5);

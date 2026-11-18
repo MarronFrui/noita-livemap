@@ -1,8 +1,8 @@
 // A17 step 1: the L2/L3 spawn lanes (0x8efdd0, scatter sites 0x8f255d / 0x8f2efb) gate on `index > 0` (JLE), the walk (0x8eec70) on
 // `index >= 0` (JL). The vector index = rank of the CSV color in the ASCENDING color map (map compare = unsigned less, 0x933fe0 @0x934000
 // `cmp [node+0x10],key; jnc`; the loader 0x7ec4e0 iterates begin..end and the add path 0x7eb020 pushes at index = size).
-// wang_scripts.csv: spawn_items = 0xff00ff00 = the smallest color = index 0; spawn_small_enemies = index 22.
-// => the walk's chain runs (0 >= 0) but the L2/L3 coin lanes skip after the coin draw (items index 0 <= 0): no selector / scatter draws.
+// CORRECTED A17 d1i: the map key = the colour with R/B bytes swapped (0x454d90); spawn_small_enemies = index 1, spawn_items = 5 (the CE
+// byte planes hold 2 / 6) ⇒ both indices > 0 ⇒ the L2/L3 coin lanes DO run the selector + scatter (the earlier 'items = 0 ⇒ skip' was wrong).
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
@@ -37,14 +37,14 @@ describe.skipIf(!exe)("A17 L2/L3 spawn gates (exe-gated)", () => {
   });
 });
 
-describe.skipIf(!hasNoitaData())("A17 L2/L3 spawn gates — the CSV ranks (data side)", () => {
-  it("spawn_items = index 0, spawn_small_enemies = index 22 (ascending unique colors)", () => {
-    const csv = fs.readFileSync(path.join(dataDir, "scripts/wang_scripts.csv"), "utf8").replace(/\r/g, "").split("\n").slice(1).filter(Boolean);
-    const byColor = new Map();
-    for (const l of csv) { const [c, n] = l.split(","); const k = parseInt(c, 16) >>> 0; if (!byColor.has(k)) byColor.set(k, n); }
-    const names = [...byColor.keys()].sort((a, b) => a - b).map((k) => byColor.get(k));
-    expect(names.indexOf("spawn_items")).toBe(0);
-    expect(names.indexOf("spawn_small_enemies")).toBe(22);
+describe.skipIf(!hasNoitaData())("A17 spawn key indices — the CSV ranks (data side)", () => {
+  it("vector order = ascending unsigned R/B-SWAPPED colour (0x454d90): spawn_small_enemies = 1, spawn_items = 5 (the CE planes hold 2 / 6)", () => {
+    const csv = fs.readFileSync(path.join(dataDir, "scripts/wang_scripts.csv"), "utf8").replace(/\r/g, "").split("\n").slice(1).filter((l) => l.includes(","));
+    const byKey = new Map();
+    for (const l of csv) { const [c, n] = l.split(","); const v = parseInt(c, 16) >>> 0; const k = ((v & 0xff00ff00) | ((v & 0xff) << 16) | ((v >>> 16) & 0xff)) >>> 0; if (!byKey.has(k)) byKey.set(k, n); }
+    const names = [...byKey.keys()].sort((a, b) => a - b).map((k) => byKey.get(k));
+    expect(names.indexOf("spawn_small_enemies")).toBe(1);
+    expect(names.indexOf("spawn_items")).toBe(5);
   });
 });
 

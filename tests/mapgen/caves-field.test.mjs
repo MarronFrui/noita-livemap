@@ -597,3 +597,18 @@ describe.skipIf(!hasNoitaData())("the CE full-grid bar — the game's hills grid
     });
   }
 });
+
+// ── the CE byte-plane bar (A17 d1i): the game's plane = the recorder's writes only (values idx+1 = 2 small / 6 items) ──────────
+describe.skipIf(!hasNoitaData())("the CE byte plane — desert, both seeds (A17 d1i)", () => {
+  for (const seed of [78633191, 78633192]) {
+    test(`seed ${seed}: the port's plane equals the game's cell for cell (values included)`, () => {
+      const pl = fs.readFileSync(path.join(repoRoot, `mapgen/fixtures/oracle/ce-plane-desert-${seed}.u8`));
+      const def = [...loadBiomeConfig(dataDir).biomes.values()].find((d) => d.name === "desert" && d.bitmapCaves);
+      const r = buildCavesField(dataDir, def, seed);
+      let diff = 0, nz = 0;
+      for (let i = 0; i < pl.length; i++) { if (pl[i]) nz++; if (pl[i] !== r.bytes[i]) diff++; }
+      expect(nz).toBeGreaterThan(500);
+      expect(diff).toBe(0); // fails the old lane (no L2/L3 chain, unscaled scatter, wrong indices, stencil 1s)
+    });
+  }
+});
