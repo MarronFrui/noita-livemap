@@ -65,7 +65,8 @@ data containers (e.g. the overlay bytes), never as authority.
 - **The fill's RNG** = poro Random on a **thread-local state** (TLS+0x14, lazily allocated by FUN_008ebf00, whose unconditional tail `Next()` is absorbed by the seed convention). 🔬 ABOUT_MATH §7.7, §7.9.
 - **All fill draws are `nextU() % m`:** vertex coloring (0x8eca9e), rep-reduce reroll (0x8ec950, `(p+1+rand%(cc−1))%cc` or weighted), choose-tile (0x8ec855, 2-pass count-then-pick, one draw per placement). 🔬 ABOUT_MATH §7.8.
 - 16807 is a **primitive root** mod 2³¹−1 (order 2147483646) → orbit distances are well-defined; every nonzero state is reachable. ✅ (computed) ABOUT_MATH §7.9.
-- Ruled out as fill sources: the global poro stream (order-independence), the global LCG ×214013+2531011 (all consumers are gameplay), mt19937 / 64-bit LCGs (0 fingerprint hits). See §8.
+- **The global LCG ×214013+2531011 = `[0x132a388]`, time-seeded per process** (CRT initializer `0x413c40`: `srand(_time64(0))`, state = `_time64(0) ^ 0xC`; 697 inlined steps, gameplay) — its one world-gen consumer is the caves L3 setup (4 draws), so the spawn-down track of the do_beginning_down grids varies per SESSION (C207, A17 d1l). ✅ bytes + two CE dumps of one seed.
+- Ruled out as fill sources: the global poro stream (order-independence), the global LCG ×214013+2531011 (gameplay + the caves L3 setup, C207), mt19937 / 64-bit LCGs (0 fingerprint hits). See §8.
 
 ## 3. Wang atlas format
 
@@ -259,6 +260,7 @@ of these mechanisms, cite the row instead of re-running it.
 | 97 | **"The caves field (fnC1's P grid) is read by the sampler `0x90D860` as a direct cell read (`idx = W·y + x`, `> 0.5` ⇒ solid, byte gate `== 0` ⇒ air) — the V3 consumer (rows 41 / 72 / 73, C100(a) / C136 / C164 / C165)"** | **PROVEN WRONG A17 d1j (C206, X239):** the sampler is the scene-image drawer — its first gate is `cmp dword [image px], 0` on the world-grid's loaded IMAGE (`0x90cfb0` @0x90d104 `0x90e060` ← `[wg+0xc]`), its float embed (`wg+0x9c`) is `0x8fa930` on that same image; it never touches fnC1's P. The grid's consumer = surfaceField `0x90A860`'s P != NULL arm: `[config+0x1d4]` = fnC1's return (X235 @0x8f377d..0x8f37ae), read by the smoothstep bilinear of `0x9fe620` at u = (0.49162514·x + [P+0x94 = 2560.0])·0.1, v = (…·y)·0.1 (20.34 px / texel, wrap 10,414 px), re-read while field0 < 1 (the kind-0 copy @0x90ac28 — the only reachable one, surfaceField's sole caller being the driver's kind-0 arm, A17 d1k — = simplex `0x8fc020`: field0 += n·(1−field0)·0.495), r' = r·field0. Measured: the V3 direct-read lane painted 91 % of the desert rows 15–19 solid (E0 15.3 % px-exact on those 25 tiles); the P arm = 72–74 %. Also: the case-3 / case-2 trig is COS (`0x1033a22` = `jmp *0x114a514`), not acos (NaN for \|x\| > 1024). Do not re-test the direct-read consumer or acos. | C206; X239; ISSUES A17 d1j |
 | 98 | **"The noitamap ref (build 2024-08-12) arbitrates the caves-grid P arm's phase"** (A17 d1j's open question: `P(capture line \| our solid)` 27–39 % on desert 45–49 × 15–19 read as 'the phase is wrong') | **PROVEN WRONG A17 d1k:** the ref holds a DIFFERENT BitmapCaves realization — its desert carve layout correlates with the game's CE desert grid at no texel offset (max z 2.05 over all 131,072 offsets; port offset z −1.77; master-stream draws 0–10 max z 1.68–2.76; positive control z 8.29), while the current-build capture frozen91 peaks at the port's offset (z 12.35) and agrees per px 0.909 (P-less 0.808). The phase (world frame, x = 0 on texel W/2) is right. Do not re-test the caves lane's phase against the 2024 ref; its arbiter = frozen91 (`REF=frozen91`). | C206; X240; ISSUES A17 d1k |
 | 99 | **"The noise / edge / Work lanes register to the capture by the constant (+11, +12)"** (C78's scope over the generator lanes after row 86) | **PROVEN WRONG A17 d1k:** the noise lane was never fitted (dig #100: it 'rode the shared-frame interpretation'); the byte driver feeds world px + 0.5 with no offset (@0x908f7e), the current-build capture frozen91 peaks at (0, 0) per px (desert 0.9086 vs 0.7772 at (11, 12)), and both E0 meters improve at (0, 0) (2024 ref 69.16 → 69.33 %, frozen91 74.21 → 75.17 %). L3_ANCHOR = (0, 0). Do not re-fit a registration constant for these lanes. | C78; ISSUES A17 d1k |
+| 100 | **"The hills / winter caves-field residual (0.6–0.9 %) = the CaveStructure record stamps' field blend (A17 d2, the C32 decode); the stamp paint lane (`SURFACE_STAMPS=1`) models it"** | **PROVEN WRONG A17 d1l:** only 0–1.7 % of the residual lies inside the port's stamp rects, inside them the unpainted field equals the CE grids 99.6–100 % (the stamps write nothing to the field), and painting drops the agreement (winter 91 99.46 → 97.45 %, hills 91 99.09 → 96.67 %). The residual = the per-session spawn-down track (C207). Do not re-test a stamp-blend decode against these grids. | C207; ISSUES A17 d1l |
 
 ## 9. Open frontier (ranked)
 
@@ -293,14 +295,14 @@ new seed captures and the Cheat Engine band-matrix dump (`experiments/ce-dump-ba
    - I6 / I43 / I51(b): wall interior classify, blitScene's fill, the family mix.
    - Render laws A22 (terrain probe for RaytracePlatforms), A23 (liquid / gas colour).
 3. **The caves grid as field0 (I31, A17 d1j–d1k):** the FIELD matches the game's CE-dumped grids 97.5–99.5 % per cell
-   (desert / pyramid 99.99–100 %, hills / winter 99.1–99.5 %; the 0.6–0.9 % = the CaveStructure stamp blend, A17 d2). Its
+   (desert / pyramid 99.99–100 %, hills / winter 99.1–99.5 %; the 0.6–0.9 % = the per-session spawn-down track, C207 — as
+   close as two game sessions of one seed come to each other; §8 row 100 retires the stamp-blend reading). Its
    consumer = surfaceField's P arm (C206: the kind-0 copy, the only reachable one) and its PHASE is settled (A17 d1k): the
    current-build capture frozen91 agrees with the arm at the world frame (desert 0.909 per px vs P-less 0.808); the 2024-08-12
    noitamap ref holds a different grid realization and cannot arbitrate this lane (§8 row 98). Only kind-0 biomes read the grid
    (sandcave / coalmine_alt / orbroom / winter_caves / vault_frozen are wang or grid-less: their losses are the wang lane's).
    The noise lane reads at the display px (C78 = (0, 0), §8 row 99) and per pixel (C76; E0 2024 ref 69.33 → 69.36 %, frozen91
-   75.17 → 75.66 %). Next: the CaveStructure stamp blend (A17 d2), the objects, and the wang main-band lane (35 % px-exact, the
-   largest E0 loss).
+   75.17 → 75.66 %). Next: the objects (rank 1) and the wang main-band lane (35 % px-exact, the largest E0 loss).
 4. **Parallel worlds + NG+ render (I16, I70, A32):** after the main world is
    byte-exact; the NG+ render needs an NG+ capture or Telescope run headless.
 5. **Housekeeping:** I29 (canon audit stages 2–3), I72 (audit the next stale group).

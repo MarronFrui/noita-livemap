@@ -159,8 +159,9 @@ export function caveRecordStamp({ countMin, countMax, imageFile, aabbMinX, aabbM
               // fn870 blend (0x8EF870): dst' = dst + src_val·(strength − dst),
               // src_val = the stamp's decoded pixel (0x949ad0 read). Low-
               // strength stamps (pit family, ≤ 0.65) pull cells below the 0.5
-              // gate = the carve. src_val = alpha is a stand-in (C32 decode
-              // open, flagged A17 d2). Gated on paintField (SURFACE_STAMPS=1).
+              // gate = the carve. src_val = alpha is a stand-in. Gated on paintField (SURFACE_STAMPS=1, OFF):
+              // FALSIFIED as a model of the game's field (A17 d1l, VERIFIED §8 row 100) — inside the stamp
+              // rects the CE grids equal the UNpainted field 99.6–100 %, and painting drops the agreement.
               if (paintField && field) {
                 const idx = gy * gridW + gx;
                 // srcVal = alpha: measured blends reach the target exactly
@@ -551,7 +552,7 @@ export function wangScriptIndices(dataDir) {
   return r;
 }
 
-export function buildCavesField(dataDir, def, seed, paintStamps = false) {
+export function buildCavesField(dataDir, def, seed, paintStamps = false, opts = {}) {
   const bc = def.bitmapCaves;
   if (!bc || !bc.sizeX || !bc.sizeY) return null;
   const w = bc.sizeX, h = bc.sizeY;
@@ -817,8 +818,8 @@ export function buildCavesField(dataDir, def, seed, paintStamps = false) {
   setPhase("l3");
   // ── (5) layer-3 chain (L3 @0x8f259b..0x8f2f17).
   // Gate: config[+0x31] = do_beginning_down, `cmpb $0,0x31(%eax); je
-  // 0x8f2fa5` — hills.xml declares 1. The setup runs a separate MSVC C-rand
-  // LCG with a persistent global (0x132a388):
+  // 0x8f2fa5` — hills.xml declares 1. The setup runs the game's shared rand()
+  // LCG on the process global 0x132a388 (time-seeded, per session — below):
   //   state' = state·0x343fd + 0x269ec3 (int32); r = (state' >> 16) & 0x7fff
   //   ÷ 32767.0 (0x11e04bc) — 3 draws @0x8f25ab..0x8f2626, state stored
   //   back once after r₃:
@@ -833,9 +834,13 @@ export function buildCavesField(dataDir, def, seed, paintStamps = false) {
   // (0x11df9f0/0x11df99c; ±1.0 = 0x11dfbf0/0x11e05a8); same spawn coin.
   let l3Calls = 0;
   if (bc.doBeginningDown) {
-    // the port-local LCG state (the game's global seed is unknowable → a
-    // fixed seed; deterministic per call ⇒ the build stays pure)
-    let crand = 0x132a388;
+    // The LCG state is the game's SHARED rand() global [0x132a388] (A17 d1l): a CRT static initializer (0x413c40, the
+    // _initterm table entry @0x114b660) runs srand(_time64(0)) and stores _time64(0) ^ 0xC into it (@0x413c7c..0x413c86;
+    // IAT 0x114a388 = MSVCR120 _time64, 0x114a484 = srand), and ~697 inlined LCG steps across the whole exe advance it
+    // during play. So this chain's four setup draws (lo, hi, x0, vel) — and with them the spawn-down track — are a
+    // per-SESSION value, not a function of the world seed (two CE dumps of seed 78633191 differ only along this track).
+    // The port cannot know it: opts.l3State (default the fixed stand-in 0x132a388) keeps the build pure; FLAGGED A17 (d1l).
+    let crand = opts.l3State ?? 0x132a388;
     const msvcRand = () => {
       crand = (Math.imul(crand, 0x343fd) + 0x269ec3) | 0;
       return (crand >> 16) & 0x7fff;
