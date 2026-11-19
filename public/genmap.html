@@ -141,7 +141,7 @@
       import { createTileCache, createStatusPoller, composeStatus, notice as makeNotice } from "./genmap-viewer.mjs";
       import { tooltipHtml, TOOLTIP_CSS } from "./genmap-tooltip.mjs";
       import { instantiateFungal, pickShifts, shiftRows, progressKey, parseProgress, toggleShift, cooldownLeft, fmtCooldown, MAX_SHIFTS } from "./genmap-fungal.mjs";
-      import { SPAWN_CATS, perkIconPath, spawnIconPath, panelCats, defaultEnabled, visible, hit, counts, tooltip } from "./genmap-spawns.mjs";
+      import { SPAWN_CATS, perkIconPath, spawnIconPath, panelCats, defaultEnabled, enabledAtZoom, visible, hit, counts, tooltip } from "./genmap-spawns.mjs";
 
       // canvas px = virtual-map px * 512; chunk (0,0) = biome px (0,-48) = world (-17920,-31744)
       // 71x144 chunks = clamped virtual map (48 sky rows + 70x48 band + 48 deep rows + 1 east col)
@@ -503,8 +503,7 @@
           ctx.font = "bold 13px sans-serif";
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
-          for (const sp of visible(spawnData.spawns, spawnEnabled)) {
-            if (sp.k === "prop" && zF < 2) continue; // props are dense (~4.5k / world): only when zoomed in
+          for (const sp of visible(spawnData.spawns, enabledAtZoom(spawnEnabled, zF))) { // props only when zoomed in (zF < 2; higher zF = zoomed out)
             const sx = (sp.x + W2C.x - cam.x) * scale + cv.width / 2;
             const sy = (sp.y + W2C.y - cam.y) * scale + cv.height / 2;
             if (sx < -10 || sy < -10 || sx > cv.width + 10 || sy > cv.height + 10) continue;
@@ -728,7 +727,7 @@
           const r = cv.getBoundingClientRect();
           const wx = cam.x + (e.clientX - r.left - cv.width / 2) / scale - W2C.x;
           const wy = cam.y + (e.clientY - r.top - cv.height / 2) / scale - W2C.y;
-          const h = hit(spawnData.spawns, spawnEnabled, wx, wy, 11 / scale);
+          const h = hit(spawnData.spawns, enabledAtZoom(spawnEnabled, zF), wx, wy, 11 / scale);
           if (h) {
             tip.innerHTML = tooltipHtml(h, spellMeta);
             tip.style.display = "block";

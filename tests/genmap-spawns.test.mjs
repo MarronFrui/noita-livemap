@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, test, expect } from "vitest";
-import { panelCats, SPAWN_CATS, catOf, defaultEnabled, tooltip, visible, hit, counts, itemName, itemHint, MATERIAL_NAMES, BOSS_NAMES, EGG_NAMES, EGG_ICONS, STONE_NAMES, STONE_ICONS, PROP_NAMES, PROP_ICONS, titleCase, humanize, spawnIconPath } from "../src/genmap-spawns.mjs";
+import { panelCats, SPAWN_CATS, catOf, defaultEnabled, enabledAtZoom, tooltip, visible, hit, counts, itemName, itemHint, MATERIAL_NAMES, BOSS_NAMES, EGG_NAMES, EGG_ICONS, STONE_NAMES, STONE_ICONS, PROP_NAMES, PROP_ICONS, titleCase, humanize, spawnIconPath } from "../src/genmap-spawns.mjs";
 import { sourceExe } from "../scripts/rea-lib.mjs";
 import { dataDir } from "./helpers/data.mjs";
 
@@ -37,6 +37,15 @@ describe("visible / counts / hit", () => {
     expect(hit(S, on, 100, 100, 5).id).toBe("orb_03");
     expect(hit(S, on, 300, 300, 50)).toBeNull();
     expect(hit(S, new Set(["orb"]), 110, 100, 5)).toBeNull(); // the wand sits there but is disabled
+  });
+  test("props only show zoomed IN: zF 0/1 keep them, zF >= 2 (zoomed out; scale = 1/2^zF) drops them; other kinds untouched", () => {
+    const on = new Set(["orb", "prop"]);
+    expect([...enabledAtZoom(on, 0)]).toEqual(["orb", "prop"]);
+    expect([...enabledAtZoom(on, 1.9)]).toEqual(["orb", "prop"]);
+    expect([...enabledAtZoom(on, 2)]).toEqual(["orb"]);
+    expect([...enabledAtZoom(on, 7)]).toEqual(["orb"]);
+    const off = new Set(["orb"]);
+    expect(enabledAtZoom(off, 7)).toBe(off); // no prop category -> no copy
   });
 });
 

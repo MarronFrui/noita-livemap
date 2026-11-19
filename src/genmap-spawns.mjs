@@ -182,6 +182,11 @@ export function tooltip(s) {
   return t;
 }
 
+// Props are dense (~4.5k / world): drawn / hit-tested only zoomed IN. zF is the viewer's continuous zoom,
+// where a HIGHER zF = zoomed OUT (scale = 1 / 2^zF); props show for zF < PROP_MAX_ZF.
+export const PROP_MAX_ZF = 2;
+export const enabledAtZoom = (enabled, zF) => (zF < PROP_MAX_ZF || !enabled.has("prop") ? enabled : new Set([...enabled].filter((k) => k !== "prop")));
+
 export const visible = (spawns, enabled) => spawns.filter((s) => enabled.has(s.k));
 
 // nearest visible spawn within `radius` world px of (wx, wy), or null
