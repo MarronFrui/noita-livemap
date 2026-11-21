@@ -13,7 +13,7 @@ import { WangLuaHost } from "../mapgen/lib/wang-scenes.mjs";
 import { repoRoot, dataDir } from "./helpers/data.mjs";
 
 const P = fungalAssetPaths(repoRoot);
-const vendored = fs.existsSync(P.wasm); // the vendor/noita-tools submodule is checked out
+const vendored = fs.existsSync(P.wasm); // the vendor/noita-tools clone is present
 let wasmIds, fungal, table;
 beforeAll(async () => {
   if (!vendored) return;
@@ -192,6 +192,6 @@ describe("panel laws", () => {
   });
 });
 
-test("the server's asset paths point into the vendor/noita-tools submodule", () => {
+test("the server's asset paths point into the vendor/noita-tools clone", () => {
   for (const p of Object.values(P)) expect(path.relative(repoRoot, p)).toMatch(/^vendor[\\/]noita-tools[\\/]/);
 });

@@ -1,5 +1,5 @@
 // The fungal shift panel's server side: Noitool's own engine + data files, read straight from the
-// vendor/noita-tools submodule (our fork github.com/MarronFrui/noita-tools, MIT). Nothing is ported:
+// vendor/noita-tools clone (upstream github.com/TwoAbove/noita-tools, MIT; gitignored). Nothing is ported:
 // /fungal/FungalShift.wasm is their compiled engine, /fungal/materials is their material-id order
 // (wasm/materials.ts) joined with their English names + colours. Logic: src/genmap-fungal.mjs.
 import fs from "node:fs";

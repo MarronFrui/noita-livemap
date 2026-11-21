@@ -18,3 +18,6 @@ mapgen/extractions/*
 # REA: the pinned RE target copy (scripts/rea-target.mjs)
 mapgen/re/target/
 CLAUDE.md
+
+# vendor/noita-tools: a plain upstream clone (not a submodule, not maintained here)
+vendor/noita-tools/

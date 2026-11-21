@@ -23,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # vendor/noitamap and vendor/noita-tools are submodules;
+          # vendor/noitamap is a submodule (vendor/noita-tools is an optional local clone, not needed in CI);
           # copy-noitamap.mjs reads vendor/noitamap/public at build time.
           submodules: recursive
       - uses: actions/setup-node@v4

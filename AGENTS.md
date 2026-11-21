@@ -30,7 +30,8 @@ the world map for the live seed using our own Ghidra-reconstructed generation
 
 ```bash
 # One-time setup (submodules required)
-git submodule update --init --recursive
+git submodule update --init --recursive   # vendor/noitamap only
+git clone https://github.com/TwoAbove/noita-tools vendor/noita-tools && git -C vendor/noita-tools checkout 0c7f27c   # plain clone, optional (fungal panel + has-path data)
 npm install
 cd bridge && npm install
 cd ../vendor/noitamap && npm install && npm run build
@@ -130,7 +131,7 @@ The byte side of every dig reads `noita_dev.exe` through the REA MCP server
 | `public/noitamap/` | **Generated** — do not edit; comes from `vendor/noitamap/public` |
 | `dist/` | Build output — do not edit |
 | `vendor/noitamap/` | Git submodule (fork of acidflow-noita/noitamap) |
-| `vendor/noita-tools/` | Git submodule (our fork MarronFrui/noita-tools of TwoAbove/noita-tools, MIT) — **OBSOLETE as a mapgen reference**: never a comparison target for world generation (see `mapgen/VERIFIED.md`); a data container (the coalmine overlay, `lib/has-path.mjs`) and the **product engine of the fungal shift panel** (`FungalShift.wasm` + its material table, served by `mapgen/server/fungal-assets.mjs`) |
+| `vendor/noita-tools/` | Plain gitignored clone of upstream TwoAbove/noita-tools (MIT; `git clone https://github.com/TwoAbove/noita-tools vendor/noita-tools`, pinned to 0c7f27c, never updated or modified) — **OBSOLETE as a mapgen reference**: never a comparison target for world generation (see `mapgen/VERIFIED.md`); a data container (the coalmine overlay, `lib/has-path.mjs`) and the **product engine of the fungal shift panel** (`FungalShift.wasm` + its material table, served by `mapgen/server/fungal-assets.mjs`) |
 | `SESSION_CONTEXT.md` | **The session context loader** (gitignored by design) — read at session start |
 
 ## Campaign method charter

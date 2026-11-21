@@ -1,7 +1,7 @@
 // The genmap viewer's FUNGAL SHIFT panel — pure logic (browser + node).
 //
 // The shift sequence is NOT ours: it is Noitool's own engine (github.com/TwoAbove/noita-tools, MIT;
-// our fork github.com/MarronFrui/noita-tools = the vendor/noita-tools submodule), used as shipped:
+// plain clone in vendor/noita-tools), used as shipped:
 // its compiled Zig module FungalShift.wasm (src/services/SeedInfo/wasm/entries/fungal.zig), its
 // material-id order (wasm/materials.ts `wasmMaterials`) and its material names / colours
 // (SeedInfo/data/materials.json + public/locales/en/materials.json). The genmap server serves those
