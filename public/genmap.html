@@ -31,6 +31,8 @@
       }
       #spawnpanel .head { display: flex; justify-content: space-between; align-items: center; }
       #spawnpanel h3 { margin: 0; font-size: 13px; color: #ffd479; letter-spacing: .5px; }
+      #spawnpanel .bar { height: 4px; margin: 3px 4px 2px; border-radius: 2px; background: rgba(255,255,255,.12); overflow: hidden; }
+      #spawnpanel .bar i { display: block; height: 100%; background: #ffd479; transition: width .6s linear; }
       #spawnpanel .total { opacity: .6; font-variant-numeric: tabular-nums; }
       #spawnpanel .lnks { display: flex; gap: 8px; margin: 2px 0 4px; }
       #spawnpanel .lnk { border: 0; background: none; padding: 0; font: inherit; font-size: 12px; color: #9bd; cursor: pointer; }
@@ -99,7 +101,7 @@
       <hr />
       <h3>LAYERS</h3>
       <div class="btns">
-        <button id="spawns" title="wand / items overlay: orbs, bosses (+ drops), wands, chests (+ contents), perks, shop spells, potions, eggs, stones (Ukkoskivi …), hearts, props (barrels, boxes, tanks — dense, shown only zoomed in) — all from the game's own scripts (first load of a seed takes ~20 s). Press again to fold the panel (the marks stay on the map), once more to turn the overlay off">Wand / Items</button>
+        <button id="spawns" title="wand / items overlay: orbs, bosses (+ drops), wands, chests (+ contents), perks, shop spells, potions, eggs, stones (Ukkoskivi …), hearts, props (barrels, boxes, tanks — dense, shown only zoomed in) — all from the game's own scripts (built once per seed, usually in the background before you press this). Press again to fold the panel (the marks stay on the map), once more to turn the overlay off">Wand / Items</button>
         <button id="zones" title="chunk classification overlay">zones</button>
         <button id="capture" title="capture-composite layer: at the captured seed (78633191) show the game's own capture pixels where the generator's runtime-computed lanes are still partial (ISSUES A10). Default OFF.">capture: off</button>
       </div>
@@ -141,7 +143,7 @@
       import { createTileCache, createStatusPoller, composeStatus, notice as makeNotice } from "./genmap-viewer.mjs";
       import { tooltipHtml, TOOLTIP_CSS } from "./genmap-tooltip.mjs";
       import { instantiateFungal, pickShifts, shiftRows, progressKey, parseProgress, toggleShift, cooldownLeft, fmtCooldown, MAX_SHIFTS } from "./genmap-fungal.mjs";
-      import { SPAWN_CATS, perkIconPath, spawnIconPath, panelCats, defaultEnabled, enabledAtZoom, visible, hit, counts, tooltip } from "./genmap-spawns.mjs";
+      import { SPAWN_CATS, perkIconPath, spawnIconPath, panelCats, defaultEnabled, enabledAtZoom, visible, hit, counts, tooltip, describeSpawnLoad } from "./genmap-spawns.mjs";
 
       // canvas px = virtual-map px * 512; chunk (0,0) = biome px (0,-48) = world (-17920,-31744)
       // 71x144 chunks = clamped virtual map (48 sky rows + 70x48 band + 48 deep rows + 1 east col)
@@ -387,7 +389,7 @@
             const on = spawnEnabled.has(k.k), n = spawnData ? c[k.k] ?? 0 : null;
             return `<label class="row${on ? "" : " off"}${n === 0 ? " zero" : ""}"><input class="chk" type="checkbox" data-k="${k.k}" ${on ? "checked" : ""}/><span class="ic">${icon(k)}</span>${k.label}<span class="cnt">${n ?? "…"}</span></label>`;
           }).join("") +
-          (spawnData ? "" : `<div class="dimline">loading… (first load of a seed ~20 s)</div>`) +
+          (spawnData ? "" : `<div class="dimline">${spawnProg ? `${spawnProg.text}</div><div class="bar"><i style="width:${spawnProg.pct}%"></i>` : "loading…"}</div>`) +
           (spawnData?.errors?.length ? `<div class="err">${spawnData.errors.length} script errors</div>` : "");
         const setAll = (on) => { spawnEnabled = new Set([...(on ? panelCats() : []).map((k) => k.k), "teleporter"]); renderSpawnPanel(); draw(); };
         for (const b of spawnPanel.querySelectorAll("button.lnk")) b.onclick = () => setAll(b.dataset.all === "1");
@@ -397,13 +399,31 @@
           draw();
         };
       }
+      // the server builds a report once (then memory / disk) and usually BEFORE the button is pressed (eager build);
+      // while one is still being built the panel shows its stage + progress (/gen/spawns-status)
+      let spawnProg = null;
+      async function pollSpawnProgress(asked, forSeed, query) {
+        while (asked === spawnAsk && forSeed === seed && !spawnData) {
+          try {
+            const st = await (await fetch(`/gen/spawns-status/${forSeed}${query}`)).json();
+            if (asked !== spawnAsk || spawnData) return;
+            spawnProg = describeSpawnLoad(st);
+            setNotice(`loading wands / items: ${spawnProg.text}`);
+            renderSpawnPanel();
+          } catch { /* a poll miss just waits for the next one */ }
+          await new Promise((r) => setTimeout(r, 700));
+        }
+      }
       function loadSpawns() {
         const asked = ++spawnAsk, forSeed = seed;
         spawnData = null;
+        spawnProg = null;
         renderSpawnPanel();
-        setNotice("loading wands / items (the first load of a seed takes ~20 s)…");
-        fetch(`/gen/spawns/${forSeed}?unlocks=${unlocksSel.value}&ng=${ngValue()}&pw=${pwValue()}`).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
-          .then((d) => { if (asked === spawnAsk && forSeed === seed) { spawnData = d; setNotice(`${d.ng ? `NG+${d.ng} · ` : ""}${d.pw ? `${pwName(d.pw)} · ` : ""}${d.count} wands / items loaded`); renderSpawnPanel(); draw(); } })
+        setNotice("loading wands / items…");
+        const query = `?unlocks=${unlocksSel.value}&ng=${ngValue()}&pw=${pwValue()}`;
+        if (!STATIC_DEMO) pollSpawnProgress(asked, forSeed, query);
+        fetch(`/gen/spawns/${forSeed}${query}`).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+          .then((d) => { if (asked === spawnAsk && forSeed === seed) { spawnData = d; spawnProg = null; setNotice(`${d.ng ? `NG+${d.ng} · ` : ""}${d.pw ? `${pwName(d.pw)} · ` : ""}${d.count} wands / items loaded`); renderSpawnPanel(); draw(); } })
           .catch((e) => { if (asked === spawnAsk) setNotice(`wands / items overlay failed: ${e.message}`); });
       }
       spawnsBtn.onclick = () => {

@@ -697,8 +697,10 @@ export async function buildWangScenes(world) {
   const csv = loadWangScriptsCsv(world.dataDir);
   const hosts = new Map();
   const log = [];
+  const luaAreas = world.areas.filter((a) => a.def.luaScript).length;
   for (const a of world.areas) {
     if (!a.def.luaScript) continue;
+    world.onSpawnProgress?.("wang", log.length, luaAreas);
     // static-tile areas (the secret sky temples) are fixed artwork: their trigger px still call the biome Lua, so
     // their ENTITIES are recorded; their scenes are not blitted (the render lane draws the artwork itself)
     const spawnOnlyArea = !!a.def.staticTile;
@@ -717,7 +719,8 @@ export async function buildWangScenes(world) {
     // paint into the Holy Mountain below). The biome at a pixel = GetBiomeAt
     // with the C187 edge displacement.
     const gate = (X, Y) => biomeAtPixel(world.config, X + world.config.originX * CHUNK, Y + 14 * CHUNK) === a.def;
-    for (const sc of spawnOnlyArea ? [] : r.scenes) {
+    // a spawn-only world (the report's) renders nothing: the recorded calls / entities are all it keeps
+    for (const sc of spawnOnlyArea || world.spawnOnly ? [] : r.scenes) {
       if (sc.mat) blitScene(scenes, world.dataDir, a.def, sc.mat, sc.vis || null, sc.x, sc.y, a.def.name, world.seed, gate);
       if (sc.bg) blitBackdrop(scenes, world.dataDir, sc.bg, sc.x, sc.y, gate);
     }
@@ -774,15 +777,16 @@ function splicedNames(world) {
   return new Set([...xml.matchAll(/<File>data\/biome_impl\/spliced\/([a-z_0-9]+)\.xml<\/File>/g)].map((m) => m[1]));
 }
 function buildImageSpawns(world) {
-  // A34 (D): the entity picks here are frozen with the BUILD-TIME flags (the splice triggers'
-  // HasFlagPersistent gates) — the same freeze the wang lane had; the report re-derives only the
-  // wang + temple lanes (b:qjf9). Debt row: ISSUES §A34.
+  // A34 (D): the entity picks here follow world.flags — the BUILD-TIME flags (the splice triggers'
+  // HasFlagPersistent gates) of a full world, the report's own in the server's spawn-only report worlds;
+  // a report on a full world re-derives only the wang + temple lanes (b:qjf9). Debt row: ISSUES §A34.
   const store = new LazyChunkStore();
   const csv = loadWangScriptsCsv(world.dataDir);
   const hosts = new Map();
   // The holy mountains' lane runs FIRST (the perk deck is dealt in load order, TEMPLE_NEXT_PERK_INDEX);
   // the placed scenes' hosts continue its globals — the seventh holy mountain is a fixed scene.
   world.templeSpawns = buildTempleSpawns(world, { flags: world.flags });
+  world.onSpawnProgress?.("lanes", 1, 3);
   const hostFor = (x, y) => {
     // rows above / below the biome map (heaven, hell: the_end_shop.png at y -13954 / 24576) have no area: the game
     // samples the map with a clamped row (GetBiomeAt chunk fetch 0x909c70, C187), so fall back to the clamped chunk
@@ -809,6 +813,7 @@ function buildImageSpawns(world) {
   const readImage = (rel) => { try { return readPng(path.join(world.dataDir, rel.replace(/^data\//, ""))); } catch { return null; } };
   let calls = [];
   try { calls = sceneImageSpawnCalls(world.dataDir, images, hostFor, readImage); } catch { calls = []; }
+  world.onSpawnProgress?.("lanes", 2, 3);
   for (const sc of calls) {
     if (sc.mat) blitScene(store, world.dataDir, { materialBands: [] }, sc.mat, sc.vis || null, sc.x, sc.y, "", world.seed);
     if (sc.bg) blitBackdrop(store, world.dataDir, sc.bg, sc.x, sc.y);
@@ -1084,7 +1089,9 @@ function workColorAt(world, tx, ty, gx, gy, wx, wy) {
 // `pw` = the PARALLEL WORLD index (0 = main, +1 east, -1 west): the same terrain at world x + pw·W, but every spawn
 // function / init Lua runs at the shifted position, so the position-seeded picks (wands, chests, scene variants,
 // drops) differ from the main world's. The map, the fill and the tiles stay in the main world's frame.
-export function ensureWorld(baseSeed, dataDir, { cacheDir = null, onProgress = () => {}, flags = null, ng = 0, spawnOnly = false, pw = 0 } = {}) {
+// `spawnLanes: false` (with spawnOnly) = the FILL only (zones: grid / areas / errors): no scene / init / temple / wang
+// entity lanes — `ready` then resolves once every area map is built.
+export function ensureWorld(baseSeed, dataDir, { cacheDir = null, onProgress = () => {}, flags = null, ng = 0, spawnOnly = false, pw = 0, spawnLanes = true, onSpawnProgress = null } = {}) {
   const seed = baseSeed + ng; // the effective seed of every fill / Lua lane below
   let map;
   if (ng > 0) {
@@ -1105,8 +1112,10 @@ export function ensureWorld(baseSeed, dataDir, { cacheDir = null, onProgress = (
   world.pixelTable = ng ? "_pixel_scenes_newgame_plus" : "_pixel_scenes";
   world.maps = new Map();
   if (!spawnOnly) world.templates = renderTemplateWorld(dataDir, world.config, seed, { pwDx: world.pwDx, pwW: world.pwW, pixelTable: world.pixelTable }); // template biomes (sync, cached art)
-  world.imageSpawns = buildImageSpawns(world); // spawn triggers inside the spliced/fixed scene images (the tree's pillars)
-  if (spawnOnly) world.initEntities = runInitLane(dataDir, world.config, seed, world.pwDx, world.pwW);
+  world.spawnLanes = spawnLanes || !spawnOnly;
+  world.onSpawnProgress = onSpawnProgress; // (stage, done, total): the report job's progress feed
+  if (world.spawnLanes) world.imageSpawns = buildImageSpawns(world); // spawn triggers inside the spliced/fixed scene images (the tree's pillars)
+  if (spawnOnly) { if (world.spawnLanes) { world.initEntities = runInitLane(dataDir, world.config, seed, world.pwDx, world.pwW); world.onSpawnProgress?.("lanes", 3, 3); } }
   else attachNoiseTerrain(world, dataDir, seed); // noise terrain; the seed reaches the caves-field lane
   world.ready = Promise.all(
     world.areas.map(
@@ -1196,7 +1205,7 @@ export function ensureWorld(baseSeed, dataDir, { cacheDir = null, onProgress = (
   ).then(() =>
     // the wang spawn-scene lane needs every area's raw out_map (the Lua
     // hosts are per biome script and shared across its areas)
-    buildWangScenes(world)
+    world.spawnLanes ? buildWangScenes(world) : undefined
   );
   return world;
 }

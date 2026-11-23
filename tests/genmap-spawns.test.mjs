@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, test, expect } from "vitest";
-import { panelCats, SPAWN_CATS, catOf, defaultEnabled, enabledAtZoom, tooltip, visible, hit, counts, itemName, itemHint, MATERIAL_NAMES, BOSS_NAMES, EGG_NAMES, EGG_ICONS, STONE_NAMES, STONE_ICONS, PROP_NAMES, PROP_ICONS, titleCase, humanize, spawnIconPath } from "../src/genmap-spawns.mjs";
+import { panelCats, SPAWN_CATS, catOf, defaultEnabled, enabledAtZoom, tooltip, visible, hit, counts, itemName, itemHint, MATERIAL_NAMES, BOSS_NAMES, EGG_NAMES, EGG_ICONS, STONE_NAMES, STONE_ICONS, PROP_NAMES, PROP_ICONS, titleCase, humanize, spawnIconPath, describeSpawnLoad } from "../src/genmap-spawns.mjs";
 import { sourceExe } from "../scripts/rea-lib.mjs";
 import { dataDir } from "./helpers/data.mjs";
 
@@ -272,3 +272,18 @@ describe.skipIf(!CSV || !dataDir)("game-data names", () => {
 
 // local esc for the no-repetition law (imports the real one where possible)
 import { esc as esc2 } from "../src/genmap-tooltip.mjs";
+
+describe("describeSpawnLoad (the panel's progress line)", () => {
+  test("none / queued / building / ready", () => {
+    expect(describeSpawnLoad(null)).toEqual({ text: "starting…", pct: 0 });
+    expect(describeSpawnLoad({ state: "none" })).toEqual({ text: "starting…", pct: 0 });
+    expect(describeSpawnLoad({ state: "queued" })).toEqual({ text: "waiting for the generator…", pct: 0 });
+    expect(describeSpawnLoad({ state: "ready", frac: 1 })).toEqual({ text: "loading wands / items…", pct: 100 });
+    expect(describeSpawnLoad({ state: "building", label: "running the biome scripts", frac: 0.4178, elapsed: 8.6 })).toEqual({ text: "running the biome scripts · 42 % · 8 s", pct: 42 });
+  });
+  test("building never reads 100 % (the report is not delivered yet) nor a negative / missing fraction; no elapsed under 1 s", () => {
+    expect(describeSpawnLoad({ state: "building", label: "x", frac: 1, elapsed: 0.2 })).toEqual({ text: "x · 99 %", pct: 99 });
+    expect(describeSpawnLoad({ state: "building", frac: -3, elapsed: 0 })).toEqual({ text: "building · 0 %", pct: 0 });
+    expect(describeSpawnLoad({ state: "building" }).pct).toBe(0);
+  });
+});

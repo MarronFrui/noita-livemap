@@ -206,3 +206,14 @@ export function counts(spawns) {
   for (const s of spawns) c[s.k] = (c[s.k] ?? 0) + 1;
   return c;
 }
+
+// The loading line / bar of the Wand / Items panel, from /gen/spawns-status/:seed
+// ({ state: ready | building | queued | none, label, frac 0..1, elapsed s }) -> { text, pct } (pct 0..100).
+export function describeSpawnLoad(st) {
+  const secs = (n) => `${Math.floor(n)} s`;
+  if (!st || st.state === "none") return { text: "starting…", pct: 0 };
+  if (st.state === "ready") return { text: "loading wands / items…", pct: 100 };
+  if (st.state === "queued") return { text: "waiting for the generator…", pct: 0 };
+  const pct = Math.max(0, Math.min(99, Math.round((st.frac ?? 0) * 100)));
+  return { text: `${st.label ?? "building"} · ${pct} %${st.elapsed >= 1 ? ` · ${secs(st.elapsed)}` : ""}`, pct };
+}

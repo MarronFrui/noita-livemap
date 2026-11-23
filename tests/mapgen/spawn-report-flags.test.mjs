@@ -45,4 +45,35 @@ describe.skipIf(!hasNoitaData)("spawn report unlock flags (data)", () => {
     expect(wangEntities(w, new Set())).toBe(fresh); // same flag set -> the cached log, same identity
     expect(wangEntities(w, allUnlockFlags(dataDir))).not.toBe(fresh); // a different set -> a different log
   }, 120000);
+
+  // the server's report world = spawn-only, built WITH the report's flags (one wang pass, no render lanes)
+  test("a spawn-only world built with the report's flags: same spawns as the full world's report, no wang re-pass, scene-lane picks follow the flags", async () => {
+    const w = await load();
+    const key = (s) => JSON.stringify(s);
+    const multiset = (rep) => rep.spawns.map(key).sort();
+    const spawnOnly = async (flags) => {
+      const so = ensureWorld(BUG_SEED, dataDir, { cacheDir: GEN_CACHE_DIR, onProgress: () => {}, spawnOnly: true, flags });
+      await so.ready;
+      return so;
+    };
+    const noneW = await spawnOnly(new Set());
+    const none = buildSpawnReport(noneW, { flags: new Set() });
+    expect(multiset(none)).toEqual(multiset(buildSpawnReport(w, { flags: new Set() }))); // E0 for the empty set
+    expect(noneW.wangEntitiesByFlags).toBeUndefined(); // the build's own pass was reused: no re-pass
+    const all = allUnlockFlags(dataDir);
+    const allW = await spawnOnly(all);
+    const allRep = buildSpawnReport(allW, { flags: all });
+    expect(allW.wangEntitiesByFlags).toBeUndefined();
+    expect(shopSpells(allRep)).toEqual(["CLUSTERMOD", "BOUNCE_SPARK", "CHAOS_POLYMORPH_FIELD", "CIRCLE_ACID", "HEAVY_SHOT"]);
+    // A34 (scene lane): the heaven / hell shops' spell picks used to be the world's frozen ones whatever the flags
+    const heaven = (rep) => rep.spawns.filter((s) => s.source === "scene" && s.k === "spell" && s.y === 24724).sort((a, b) => a.x - b.x).map((s) => s.id);
+    expect(heaven(allRep).length).toBeGreaterThan(0);
+    expect(heaven(allRep)).not.toEqual(heaven(none));
+    // and nothing else moves: the all-flags reports differ from the full world's only in scene-lane spells
+    const full = new Set(multiset(buildSpawnReport(w)));
+    const diff = multiset(allRep).filter((k) => !full.has(k)).map(JSON.parse);
+    expect(diff.length).toBeGreaterThan(0);
+    expect(diff.every((s) => s.k === "spell" && s.source === "scene")).toBe(true);
+    releaseWorld(noneW); releaseWorld(allW);
+  }, 240000);
 });

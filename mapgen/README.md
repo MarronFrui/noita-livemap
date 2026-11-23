@@ -70,7 +70,8 @@ graduates into `lib/` or `pipeline/`.
 
 | File | Purpose |
 | ---- | ------- |
-| `genmap-server.mjs` | The genmap MVP tile server (`npm run gen:server`, port `GENMAP_PORT` 8082): `/gen/tile/:seed/:z/:x/:y.png` (± `?c=1`/`?c=0` to override the capture-composite layer, default off), `/gen/status/:seed`, `/gen/zones/:seed`, viewer at `/` (`public/genmap.html`) |
+| `genmap-server.mjs` | The genmap MVP tile server (`npm run gen:server`, port `GENMAP_PORT` 8082): `/gen/tile/:seed/:z/:x/:y.png` (± `?c=1`/`?c=0` to override the capture-composite layer, default off), `/gen/status/:seed`, `/gen/zones/:seed`, `/gen/spawns/:seed` + `/gen/spawns-status/:seed` (the Wand / Items report and its build progress), viewer at `/` (`public/genmap.html`) |
+| `spawn-service.mjs`, `spawn-job.mjs`, `spawn-worker.mjs` | The spawn-report pipeline of the genmap server: one build per (seed, ng, pw, unlock flags, source revision) on a dedicated worker thread (`spawn-job.mjs`: a spawn-only world built with the report's flags, then `lib/spawn-report.mjs`), queued low-priority as soon as a seed's tiles are built and kept on disk (`mapgen/out/spawn-cache/<rev>/`, plus a game-data pack `spawn-cache/data-pack/`), so the Wand / Items button usually finds it ready; progress at `/gen/spawns-status/:seed` — `tests/spawn-service.test.mjs`, `tests/data-cache.test.mjs` |
 | `gen-cache.mjs` | Cache-clearing helper shared by the server endpoints and the CLI |
 | `gen-cache-clear.mjs` | CLI: `npm run gen:clear [-- --seed N]` — wipes the generated-world disk cache |
 

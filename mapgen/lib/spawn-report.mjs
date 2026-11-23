@@ -48,20 +48,28 @@ function teleDest(dataDir, e) {
 export const allUnlockFlags = (dataDir) => new Set(loadActions(dataDir).map((a) => a.requiresFlag).filter(Boolean));
 
 // world = ensureWorld() result (awaited). Returns { seed, flags: n, count, spawns: [{ k, x, y, id, label, ...detail }] }.
-export function buildSpawnReport(world, { flags = allUnlockFlags(world.dataDir) } = {}) {
-  const w = Object.assign(Object.create(Object.getPrototypeOf(world)), world, { flags, templeSpawns: undefined });
+// onProgress(k): 0..1 over the build (the report job's progress feed)
+export function buildSpawnReport(world, { flags = allUnlockFlags(world.dataDir), onProgress = () => {} } = {}) {
   // the wang lane's entity picks are frozen with the build-time flags (b:qjf9): a report with a
   // DIFFERENT unlock set re-runs the recording pass under its own flags, so the header's
-  // `flags: n` holds for every spell record (the temple lane already re-derives via templeSpawns: undefined)
+  // `flags: n` holds for every spell record (the temple lane re-derives via templeSpawns: undefined).
+  // A report world built with the report's own flags (the server's spawn-only worlds) reuses both.
   const built = world.flags ?? new Set();
-  if (built.size !== flags.size || [...built].some((f) => !flags.has(f))) w.wangSceneLog = wangEntities(world, flags);
+  const same = built.size === flags.size && [...built].every((f) => flags.has(f));
+  const w = Object.assign(Object.create(Object.getPrototypeOf(world)), world, { flags, templeSpawns: same ? world.templeSpawns : undefined });
+  if (!same) w.wangSceneLog = wangEntities(world, flags);
   const all = collectSpawns(w);
+  onProgress(0.3);
   const host = worldHost(w, { flags });
   const out = [];
   const push = (k, e, extra = {}) => out.push({ k, x: Math.round(e.x), y: Math.round(e.y), id: short(e.path), source: e.source, ...extra });
 
   const chests = new Map(chestContents(w, all, { flags }).map((c) => [c.chest, c.contents]));
+  onProgress(0.4);
   const drops = new Map(allBossDrops(w, all, { flags }).map((b) => [`${Math.round(b.x)},${Math.round(b.y)},${b.boss}`, b]));
+  onProgress(0.45);
+  let wandsSeen = 0;
+  const wandsTotal = all.filter((e) => e.category === "wand").length || 1;
 
   for (const e of all) {
     switch (e.category) {
@@ -73,6 +81,7 @@ export function buildSpawnReport(world, { flags = allUnlockFlags(world.dataDir) 
       }
       case "chest": push("chest", e, { contents: chests.get(e)?.map((c) => ({ id: short(c.path), ...summarize(c) })) ?? null }); break;
       case "wand": {
+        if (++wandsSeen % 16 === 0) onProgress(0.45 + 0.5 * (wandsSeen / wandsTotal));
         if (!WAND_RE.test(e.path)) break;
         const d = e.wand ?? host.describeWand(host.loadEntity(e.path, e.x, e.y).id);
         push("wand", e, { ...(d ? { wand: fmtWand(d) } : {}), ...(e.source === "temple" ? { shop: true } : {}) });

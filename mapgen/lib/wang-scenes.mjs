@@ -132,6 +132,27 @@ setmetatable(_G, { __index = function(t, k)
 end })
 `;
 
+// A Lua source is parsed ONCE per process: the first load dumps the chunk's bytecode, every later load of the same
+// (name, source) — each EntityHost / WangLuaHost is a fresh Lua state, and an entity's init script is re-run per load —
+// undumps it (8x faster than the fengari lexer + parser on gun_actions.lua, ~7.8 s of a 42 s report build).
+// The chunk runs exactly as before (its own _ENV upvalue, same top-level effects); only the parse is skipped.
+const chunkCache = new Map(); // name -> { src, bytes }
+export function loadChunk(L, src, name) {
+  const hit = chunkCache.get(name);
+  if (hit && hit.src === src) return lauxlib.luaL_loadbuffer(L, hit.bytes, null, to_luastring(name));
+  const st = lauxlib.luaL_loadbuffer(L, to_luastring(src), null, to_luastring(name));
+  if (st === lua.LUA_OK) {
+    const parts = [];
+    lua.lua_dump(L, (_L, p, sz) => { parts.push(Uint8Array.from(p.subarray(0, sz))); return 0; }, null, false);
+    const bytes = new Uint8Array(parts.reduce((n, a) => n + a.length, 0));
+    let o = 0;
+    for (const a of parts) { bytes.set(a, o); o += a.length; }
+    chunkCache.set(name, { src, bytes });
+  }
+  return st;
+}
+export const chunkCacheSize = () => chunkCache.size;
+
 export class WangLuaHost {
   constructor(dataDir, scriptRel, seed, engineTable) {
     this.dataDir = dataDir;
@@ -274,7 +295,7 @@ export class WangLuaHost {
   }
   run(src, name) {
     const L = this.L;
-    const st = lauxlib.luaL_loadbuffer(L, to_luastring(src), null, to_luastring(name));
+    const st = loadChunk(L, src, name);
     if (st !== lua.LUA_OK || lua.lua_pcall(L, 0, 0, 0) !== lua.LUA_OK) {
       this.errors.push(`${name}: ${to_jsstring(lua.lua_tostring(L, -1) ?? to_luastring("?"))}`);
       lua.lua_pop(L, 1);

@@ -19,7 +19,7 @@ import { readTextCached } from "./data-cache.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import fengari from "fengari";
-import { WangLuaHost, roundHalfEven } from "./wang-scenes.mjs";
+import { WangLuaHost, roundHalfEven, loadChunk } from "./wang-scenes.mjs";
 import { seededPrng } from "./wang-js.mjs";
 import { parseXml } from "./xml-mini.mjs";
 import { loadActions } from "./actions-table.mjs";
@@ -207,7 +207,7 @@ export class EntityHost extends WangLuaHost {
       return false;
     }
     const L = this.L;
-    const st = lauxlib.luaL_loadbuffer(L, to_luastring(src), null, to_luastring(rel));
+    const st = loadChunk(L, src, rel);
     if (st === lua.LUA_OK) {
       lua.lua_getglobal(L, to_luastring("__getenv"));
       lua.lua_pushstring(L, to_luastring(this.envKey));
