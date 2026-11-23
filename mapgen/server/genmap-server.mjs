@@ -175,6 +175,7 @@ const VIEWER_MODULES = {
   "/genmap-spawns.mjs": path.join(repoRoot, "src/genmap-spawns.mjs"),
   "/genmap-tooltip.mjs": path.join(repoRoot, "src/genmap-tooltip.mjs"),
   "/genmap-fungal.mjs": path.join(repoRoot, "src/genmap-fungal.mjs"),
+  "/genmap-alchemy.mjs": path.join(repoRoot, "src/genmap-alchemy.mjs"),
 };
 
 // spawn reports (lib/spawn-report.mjs, built by spawn-job.mjs): one per (seed, unlock mode, ng, pw), cached
@@ -329,6 +330,11 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === "/fungal/FungalShift.wasm") {
       res.writeHead(200, { "Content-Type": "application/wasm", "Cache-Control": "no-cache" });
       res.end(fs.readFileSync(fungalAssetPaths(repoRoot).wasm));
+      return;
+    }
+    if (url.pathname === "/fungal/Alchemy.wasm") {
+      res.writeHead(200, { "Content-Type": "application/wasm", "Cache-Control": "no-cache" });
+      res.end(fs.readFileSync(fungalAssetPaths(repoRoot).alchemyWasm));
       return;
     }
     if (url.pathname === "/fungal/materials") {

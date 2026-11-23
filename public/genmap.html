@@ -76,6 +76,23 @@
       #fungalpanel .foot { opacity: .55; font-size: 11px; margin-top: 6px; }
       #fungalpanel .foot a { color: #9bd; }
       #fungalpanel .err { color: #f88; }
+      #alchpanel {
+        position: fixed; top: 8px; right: 8px; z-index: 11; color: #cde; background: rgba(10,14,20,.94);
+        width: 300px; max-height: calc(100vh - 64px); overflow-y: auto; padding: 8px 10px; border-radius: 6px;
+        font-size: 12px; font-family: monospace; line-height: 1.45; box-sizing: border-box;
+      }
+      #alchpanel .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+      #alchpanel h3 { margin: 0; font-size: 13px; color: #ffd479; letter-spacing: .5px; }
+      #alchpanel h4 { margin: 0; font-size: 13px; color: #cde; }
+      #alchpanel .x { border: 0; background: none; color: #9bd; font: inherit; font-size: 14px; cursor: pointer; padding: 0 2px; }
+      #alchpanel .sub { opacity: .65; font-size: 11px; margin: 2px 0 6px; }
+      #alchpanel .card { margin: 0 0 8px; padding: 5px 7px; border-radius: 4px; background: rgba(255,255,255,.05); }
+      #alchpanel .card .m { display: flex; align-items: center; gap: 5px; white-space: nowrap; padding: 1px 0; }
+      #alchpanel .sw { width: 10px; height: 10px; flex: 0 0 10px; border: 1px solid #8899aa88; border-radius: 2px; }
+      #alchpanel .foot { opacity: .55; font-size: 11px; margin-top: 6px; }
+      #alchpanel .foot a { color: #9bd; }
+      #alchpanel .err { color: #f88; }
+      #alchpanel .warn { color: #f0a030; font-size: 11px; cursor: help; margin: 0 0 6px; }
       #status { position: fixed; bottom: 8px; left: 8px; z-index: 10; color: #9bd; font-size: 12px; background: rgba(10,14,20,.7); padding: 4px 8px; border-radius: 4px; }
       #telemetry {
         position: fixed; bottom: 40px; left: 8px; z-index: 10; color: #cde; background: rgba(10,14,20,.85);
@@ -109,6 +126,7 @@
       <h3>TOOLS</h3>
       <div class="btns">
         <button id="fungal" title="Fungal shifts: the seed's 20 shifts, each with its source and target materials and the 5-minute cooldown timer. Calculated with Noitool's own engine (github.com/TwoAbove/noita-tools). Press again to close.">Fungal shifts</button>
+        <button id="alchemy" title="Alchemy recipes: the seed's Healthium (Lively Concoction) and Midas (Alchemic Precursor) recipes — three materials each, in any order. Calculated with Noitool's own engine (github.com/TwoAbove/noita-tools). Press again to close.">Alchemy recipes</button>
       </div>
       <hr />
       <div class="btns"><button id="live">live: off</button><button id="regen" title="delete this seed's generated cache and regenerate from scratch">regen</button></div>
@@ -133,6 +151,7 @@
     </div>
     <div id="spawnpanel" style="display:none"></div>
     <div id="fungalpanel" style="display:none"></div>
+    <div id="alchpanel" style="display:none"></div>
     <div id="tip" style="position:fixed;z-index:20;pointer-events:none;color:#eef;background:rgba(8,10,16,.94);border:1px solid #456;padding:5px 8px;border-radius:5px;font-size:12px;line-height:1.45;word-break:break-word;overflow:hidden;display:none;width:max-content;max-width:min(420px,calc(100vw - 24px));max-height:calc(100vh - 24px)"></div>
     <canvas id="cv"></canvas>
     <script type="module">
@@ -143,6 +162,7 @@
       import { createTileCache, createStatusPoller, composeStatus, notice as makeNotice } from "./genmap-viewer.mjs";
       import { tooltipHtml, TOOLTIP_CSS } from "./genmap-tooltip.mjs";
       import { instantiateFungal, pickShifts, shiftRows, progressKey, parseProgress, toggleShift, cooldownLeft, fmtCooldown, MAX_SHIFTS } from "./genmap-fungal.mjs";
+      import { instantiateAlchemy, pickAlchemy, recipeCards } from "./genmap-alchemy.mjs";
       import { SPAWN_CATS, perkIconPath, spawnIconPath, panelCats, defaultEnabled, enabledAtZoom, visible, hit, counts, tooltip, describeSpawnLoad } from "./genmap-spawns.mjs";
 
       // canvas px = virtual-map px * 512; chunk (0,0) = biome px (0,-48) = world (-17920,-31744)
@@ -342,6 +362,7 @@
         if (showZones) loadZones();
         if (spawnOn) loadSpawns();
         if (fungalOpen) renderFungal();
+        if (alchOpen) renderAlchemy();
         seedInput.value = String(seed);
         history.replaceState(null, "", `?seed=${seed}${urlWorld()}${STATIC_DEMO ? "&static=1" : ""}`);
         if (!STATIC_DEMO) poller.follow(seed); // supersedes the previous seed's poll loop
@@ -431,7 +452,7 @@
         else if (spawnPanelOpen) spawnPanelOpen = false; // 2nd press: fold the panel, the marks stay
         else spawnOn = false; // 3rd press: the overlay off entirely
         spawnPanel.style.display = spawnOn && spawnPanelOpen ? "block" : "none";
-        placeFungalPanel();
+        placeFungalPanel(); placeAlchPanel();
         spawnsBtn.classList.toggle("on", spawnOn);
         if (!spawnPanelOpen) tip.style.display = "none";
         if (spawnOn && !spawnData) loadSpawns();
@@ -665,7 +686,9 @@
       ]).then(([wasm, table]) => ({ wasm, table, ids: table.map((m) => m.id) })).catch((e) => { fungalEngine = null; throw e; }));
       const fungalProgress = () => parseProgress(localStorage.getItem(progressKey(seed)));
       // the panel sits at the top right; with the Wand / Items panel open it moves to that panel's left
-      function placeFungalPanel() { fungalPanel.style.right = spawnOn && spawnPanelOpen ? "246px" : "8px"; }
+      function placeFungalPanel() { fungalPanel.style.right = spawnOn && spawnPanelOpen ? "246px" : "8px"; placeAlchPanel(); }
+      // the alchemy panel takes the same slot; with the Fungal panel open too it moves to that panel's left
+      function placeAlchPanel() { alchPanel.style.right = (spawnOn && spawnPanelOpen ? 246 : 8) + (fungalOpen ? 368 : 0) + "px"; }
       const swatch = (g) => `<span class="sw" style="background:${g.color ?? "transparent"}"></span>`;
       const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1); // Noitool's names mix cases ("water", "Peat")
       const mat = (g) => `<div class="m" title="${esc(g.ids.join(", "))}">${swatch(g)}${esc(cap(g.name))}</div>`;
@@ -717,9 +740,46 @@
         fungalOpen = on;
         fungalBtn.classList.toggle("on", on);
         fungalPanel.style.display = on ? "block" : "none";
+        placeAlchPanel();
         if (on) { placeFungalPanel(); renderFungal(); } else { clearInterval(fungalTimer); fungalTimer = null; }
       }
       fungalBtn.onclick = () => setFungalOpen(!fungalOpen);
+
+      // ALCHEMY RECIPES — its own panel (TOOLS button). The two recipes come from Noitool's engine (Alchemy.wasm +
+      // the fungal panel's material table); shaping = /genmap-alchemy.mjs (tests/genmap-alchemy.test.mjs).
+      const alchBtn = document.getElementById("alchemy"), alchPanel = document.getElementById("alchpanel");
+      let alchOpen = false, alchEngine = null;
+      const loadAlchEngine = () => (alchEngine ??= Promise.all([
+        fetch("/fungal/Alchemy.wasm").then((r) => { if (!r.ok) throw new Error(`engine: HTTP ${r.status}`); return r.arrayBuffer(); }).then(instantiateAlchemy),
+        loadFungalEngine().then((f) => f.table),
+      ]).then(([wasm, table]) => ({ wasm, table, ids: table.map((m) => m.id) })).catch((e) => { alchEngine = null; throw e; }));
+      async function renderAlchemy() {
+        const forSeed = seed;
+        const head = `<div class="head"><h3>ALCHEMY RECIPES</h3><button class="x" title="close">✕</button></div><div class="sub">seed ${forSeed ?? "—"}</div>`;
+        const wire = () => { alchPanel.querySelector(".x").onclick = () => setAlchOpen(false); };
+        if (forSeed == null) { alchPanel.innerHTML = head + `<div class="sub">load a seed first</div>`; wire(); return; }
+        let eng;
+        try {
+          if (!alchEngine) { alchPanel.innerHTML = head + `<div class="sub">loading Noitool's engine…</div>`; wire(); }
+          eng = await loadAlchEngine();
+        } catch (e) {
+          alchPanel.innerHTML = head + `<div class="err">alchemy engine failed to load (${esc(e.message)}). Is the vendor/noita-tools clone present?</div>`; wire(); return;
+        }
+        if (forSeed !== seed || !alchOpen) return;
+        const rec = pickAlchemy(eng.wasm, eng.ids, forSeed), cards = recipeCards(rec, eng.table);
+        alchPanel.innerHTML = head + (rec.stable ? "" : `<div class="warn" title="Noitool's engine answers differently from call to call for seeds this close to the top of the 32-bit range (an engine bug). Treat these recipes as unreliable.">⚠ unreliable seed: the engine is not deterministic here</div>`) + cards.map((c) =>
+          `<div class="card"><h4>${esc(c.title)}</h4><div class="sub">${esc(c.sub)}</div>` +
+          c.ingredients.map((g) => `<div class="m" title="${esc(g.id)}">${swatch(g)}${esc(cap(g.name))}</div>`).join("") + `</div>`).join("") +
+          `<div class="foot">Any order, all three together. Recipes calculated by <a href="https://github.com/TwoAbove/noita-tools" target="_blank" rel="noopener">Noitool</a>'s engine.</div>`;
+        wire();
+      }
+      function setAlchOpen(on) {
+        alchOpen = on;
+        alchBtn.classList.toggle("on", on);
+        alchPanel.style.display = on ? "block" : "none";
+        if (on) { placeAlchPanel(); renderAlchemy(); }
+      }
+      alchBtn.onclick = () => setAlchOpen(!alchOpen);
 
       function load() {
         const v = parseInt(seedInput.value, 10);

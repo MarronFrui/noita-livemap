@@ -11,6 +11,7 @@ export function fungalAssetPaths(repoRoot) {
   const si = path.join(nt, "src/services/SeedInfo");
   return {
     wasm: path.join(si, "infoHandler/InfoProviders/FungalShift/FungalShift.wasm"),
+    alchemyWasm: path.join(si, "infoHandler/InfoProviders/Alchemy/Alchemy.wasm"),
     materialsTs: path.join(si, "wasm/materials.ts"),
     materialsJson: path.join(si, "data/materials.json"),
     localeJson: path.join(nt, "public/locales/en/materials.json"),

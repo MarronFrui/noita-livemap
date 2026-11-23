@@ -10,7 +10,7 @@ function copyViewerModules(): Plugin {
   return {
     name: 'copy-viewer-modules',
     closeBundle() {
-      for (const f of ['live-link.mjs', 'genmap-viewer.mjs', 'genmap-spawns.mjs', 'genmap-tooltip.mjs', 'genmap-fungal.mjs']) {
+      for (const f of ['live-link.mjs', 'genmap-viewer.mjs', 'genmap-spawns.mjs', 'genmap-tooltip.mjs', 'genmap-fungal.mjs', 'genmap-alchemy.mjs']) {
         fs.copyFileSync(path.resolve(`src/${f}`), path.resolve(`dist/${f}`));
       }
     },
