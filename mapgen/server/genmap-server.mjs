@@ -7,6 +7,7 @@
 //                                      display layer for this request
 //                                      (ISSUES A10; default off, applies
 //                                      only at seed 78633191)
+//   Every /gen route takes `&mode=nightmare` (a game mode, lib/game-mode.mjs; absent / `normal` = the plain game; a mode + ng / pw = 400).
 //   GET /gen/spawns/:seed?unlocks=all|save|none&ng=N&pw=P   the notable spawns (lib/spawn-report.mjs): built once on a
 //                                      worker thread (spawn-service.mjs), kept in memory + on disk, queued eagerly
 //                                      once a seed's tiles are built
@@ -41,13 +42,24 @@ import { loadSpellMeta, readAsset } from "./ui-assets.mjs";
 import { fungalAssetPaths, loadFungalMaterials } from "./fungal-assets.mjs";
 import { TilePool } from "./tile-pool.mjs";
 import { WORLD_CHUNKS_W, WORLD_CHUNKS_H } from "../lib/world-gen.mjs";
+import { normalizeMode, modeStamps } from "../lib/game-mode.mjs";
+import { formatWorldId, parseWorldId } from "./world-id.mjs";
 
 const PORT = Number(process.env.GENMAP_PORT ?? 8082);
 const dataDir = findNoitaDataDir();
 const cacheDir = GEN_CACHE_DIR;
 
-// world id: "<seed>" or "<seed>_ng<N>" — the pool / tile-service key (tile-worker.mjs parseWorldId)
-const worldId = (seed, ng, pw = 0) => `${seed}${ng ? `_ng${ng}` : ""}${pw ? `_pw${pw}` : ""}`;
+// world id: "<seed>[_ng<N>][_<mode>][_pw<P>]" — the pool / tile-service key (world-id.mjs)
+const worldId = (seed, ng, pw = 0, mode = null) => formatWorldId({ seed, ng, pw, mode });
+// ?mode= : a game mode ("nightmare"; absent / "normal" = the plain game). Unknown ids and the combinations the generator does
+// not produce (a mode + NG+ / a parallel world) answer 400 instead of showing a world that is not the game's.
+class BadRequest extends Error {}
+const modeParam = (url, ng = 0, pw = 0) => {
+  let mode;
+  try { mode = normalizeMode(url.searchParams.get("mode")); } catch (e) { throw new BadRequest(e.message); }
+  if (mode && (ng > 0 || pw)) throw new BadRequest(`${mode} + ${ng > 0 ? "NG+" : "a parallel world"} is not generated`);
+  return mode;
+};
 // ?pw= : the parallel world shown (-1 west, 0 main, +1 east; the game generates further ones, the viewer offers these)
 const pwParam = (url) => Math.min(9, Math.max(-9, Math.trunc(Number(url.searchParams.get("pw") ?? 0)) || 0));
 const ngParam = (url) => Math.min(99, Math.max(0, Math.trunc(Number(url.searchParams.get("ng") ?? 0)) || 0));
@@ -55,7 +67,7 @@ const ngParam = (url) => Math.min(99, Math.max(0, Math.trunc(Number(url.searchPa
 // The main thread holds NO render world any more (the tile workers render): `zones` needs only a seed's
 // FILL (grid / areas / errors) = a spawn-only world without the spawn lanes, a few kept (LRU); the spawn
 // reports are built by spawn-job.mjs (a spawn-only world per report, dropped after the build).
-const zoneWorlds = new Map(); // seed -> Promise<world>
+const zoneWorlds = new Map(); // world key (seed, or seed_mode) -> Promise<world>
 const MAX_ZONE_WORLDS = Math.max(1, Number(process.env.GENMAP_MAX_WORLDS ?? 3));
 // The tile revision: a hash of the generator + tile-law
 // sources, the gen-cache rev and the paint-affecting env flags. Tiles persist
@@ -71,7 +83,7 @@ const TILE_REV = sourceRevision(
     path.join(repoRoot, "mapgen/server/tile-worker.mjs"),
     path.join(repoRoot, "mapgen/server/capture-layer.mjs"),
   ],
-  [path.basename(cacheDir), dataDir, ...["SURFACE_V2", "SURFACE_V3", "CAPTURE_LAYER"].map((k) => `${k}=${process.env[k] ?? ""}`)].join("|")
+  [path.basename(cacheDir), dataDir, modeStamps(), ...["SURFACE_V2", "SURFACE_V3", "CAPTURE_LAYER"].map((k) => `${k}=${process.env[k] ?? ""}`)].join("|")
 );
 // Spawn reports persist on disk (mapgen/out/spawn-cache/<rev>/<seed>_ng_pw_<flags hash>.json) under a revision of the
 // generator sources + the game data they read: a restart keeps every report, a code / data change can never serve a stale one.
@@ -90,18 +102,19 @@ const SPAWN_REV = sourceRevision(
     path.join(repoRoot, "mapgen/server/spawn-job.mjs"),
     path.join(repoRoot, "mapgen/server/spawn-worker.mjs"),
   ],
-  `${dataDir}|${dataStamp}`
+  `${dataDir}|${dataStamp}|${modeStamps()}`
 );
 let clears = 0;
 const epochNow = () => `${TILE_REV}.${clears}`;
 
-function zoneWorld(seed) {
-  let p = zoneWorlds.get(seed);
-  if (p) { zoneWorlds.delete(seed); zoneWorlds.set(seed, p); return p; } // LRU: most recent last
+function zoneWorld(seed, mode = null) {
+  const key = mode ? `${seed}_${mode}` : seed;
+  let p = zoneWorlds.get(key);
+  if (p) { zoneWorlds.delete(key); zoneWorlds.set(key, p); return p; } // LRU: most recent last
   while (zoneWorlds.size >= MAX_ZONE_WORLDS) zoneWorlds.delete(zoneWorlds.keys().next().value);
-  p = buildFillWorld({ seed, dataDir, cacheDir });
-  p.catch(() => zoneWorlds.delete(seed));
-  zoneWorlds.set(seed, p);
+  p = buildFillWorld({ seed, dataDir, cacheDir, mode });
+  p.catch(() => zoneWorlds.delete(key));
+  zoneWorlds.set(key, p);
   return p;
 }
 
@@ -136,7 +149,8 @@ function prewarm(seed) {
   const k = `${seed}`;
   if (prewarmed.has(k)) return;
   prewarmed.add(k);
-  const SPAWN = { x: 35 * 512, y: 62 * 512 };
+  const id = parseWorldId(seed);
+  const SPAWN = { x: (id.ng || id.mode ? 32 : 35) * 512, y: 62 * 512 }; // the 64-wide NG+ / Nightmare maps: world x 0 = canvas chunk 32
   const ring = (z, rx, ry) => {
     const span = 512 * 2 ** z, out = [];
     const cx = Math.floor(SPAWN.x / span), cy = Math.floor(SPAWN.y / span);
@@ -193,23 +207,27 @@ function unlockFlagsMemo(mode) {
   if (!saveFlagsMemo || Date.now() - saveFlagsMemo.t > 5000) saveFlagsMemo = { t: Date.now(), flags: unlockFlags("save") };
   return saveFlagsMemo.flags;
 }
-const spawnJob = (seed, { mode = "all", ng = 0, pw = 0 }) => ({ seed, mode, ng, pw, flags: unlockFlagsMemo(mode) });
-const spawnJobOf = (seed, url) => spawnJob(seed, {
-  mode: ["all", "save", "none"].includes(url.searchParams.get("unlocks")) ? url.searchParams.get("unlocks") : "all",
-  ng: ngParam(url), pw: pwParam(url),
-});
+// (`mode` = the unlock mode here; `gameMode` = the game mode, "nightmare" or null)
+const spawnJob = (seed, { mode = "all", ng = 0, pw = 0, gameMode = null }) => ({ seed, mode, ng, pw, gameMode, flags: unlockFlagsMemo(mode) });
+const spawnJobOf = (seed, url) => {
+  const ng = ngParam(url), pw = pwParam(url);
+  return spawnJob(seed, {
+    mode: ["all", "save", "none"].includes(url.searchParams.get("unlocks")) ? url.searchParams.get("unlocks") : "all",
+    ng, pw, gameMode: modeParam(url, ng, pw),
+  });
+};
 // EAGER build: once a world's tiles are built (its fill is then on disk — the report job reads it instead of redoing
 // it), queue its default report at low priority, so the Wand / Items button usually finds it done. The default mode =
 // the viewer's: "my save" when save00 holds unlock flags, else "all unlocks".
 const eagerSeen = new Set();
-function eagerSpawns(seed, ng, pw) {
-  const wid = worldId(seed, ng, pw);
+function eagerSpawns(seed, ng, pw, gameMode = null) {
+  const wid = worldId(seed, ng, pw, gameMode);
   if (eagerSeen.has(wid)) return;
   eagerSeen.add(wid);
   const t0 = Date.now();
   const tick = () => {
     if (!eagerSeen.has(wid)) return; // cleared meanwhile
-    if (pool.progress(wid).ready) { spawns.prewarm(spawnJob(seed, { mode: saveFlagsCount() > 0 ? "save" : "all", ng, pw })); return; }
+    if (pool.progress(wid).ready) { spawns.prewarm(spawnJob(seed, { mode: saveFlagsCount() > 0 ? "save" : "all", ng, pw, gameMode })); return; }
     if (Date.now() - t0 < 10 * 60_000) setTimeout(tick, 1000).unref();
   };
   tick();
@@ -229,8 +247,8 @@ const server = http.createServer(async (req, res) => {
     let m;
     if ((m = url.pathname.match(/^\/gen\/tile\/(-?\d+)\/(\d+)\/(\d+)\/(\d+)\.png$/))) {
       const seed = Number(m[1]) >>> 0;
-      const ng = ngParam(url), pw = pwParam(url);
-      const wid = worldId(seed, ng, pw);
+      const ng = ngParam(url), pw = pwParam(url), gameMode = modeParam(url, ng, pw);
+      const wid = worldId(seed, ng, pw, gameMode);
       const z = Number(m[2]), x = Number(m[3]), y = Number(m[4]);
       const scale = 2 ** z;
       const gw = Math.ceil(WORLD_CHUNKS_W / scale), gh = Math.ceil(WORLD_CHUNKS_H / scale);
@@ -241,20 +259,20 @@ const server = http.createServer(async (req, res) => {
       const cParam = url.searchParams.get("c");
       const captureOn = cParam != null ? cParam !== "0" : CAPTURE_DEFAULT;
       prewarm(wid);
-      const png = await tiles.png(wid, z, x, y, ng || pw ? false : captureOn);
+      const png = await tiles.png(wid, z, x, y, ng || pw || gameMode ? false : captureOn);
       res.writeHead(200, { "Content-Type": "image/png", "Cache-Control": "public, max-age=31536000, immutable" });
       res.end(png);
       return;
     }
     if ((m = url.pathname.match(/^\/gen\/status\/(-?\d+)$/))) {
       const seed = Number(m[1]) >>> 0;
-      const ng = ngParam(url), pw = pwParam(url);
-      const wid = worldId(seed, ng, pw);
+      const ng = ngParam(url), pw = pwParam(url), gameMode = modeParam(url, ng, pw);
+      const wid = worldId(seed, ng, pw, gameMode);
       prewarm(wid); // the viewer polls status first: start the seed's workers now
-      eagerSpawns(seed, ng, pw);
+      eagerSpawns(seed, ng, pw, gameMode);
       const st = pool.progress(wid);
       res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-cache" });
-      res.end(JSON.stringify({ ready: st.ready, done: st.done, total: st.total, errors: [], epoch: epochNow(), capture: !ng && !pw && CAPTURE_DEFAULT && seed === CAPTURE_SEED, pool: pool.stats, tiles: tiles.stats, saveFlags: saveFlagsCount() }));
+      res.end(JSON.stringify({ ready: st.ready, done: st.done, total: st.total, errors: [], epoch: epochNow(), capture: !ng && !pw && !gameMode && CAPTURE_DEFAULT && seed === CAPTURE_SEED, pool: pool.stats, tiles: tiles.stats, saveFlags: saveFlagsCount() }));
       return;
     }
     if ((m = url.pathname.match(/^\/gen\/clear(?:\/(-?\d+))?$/))) {
@@ -267,7 +285,7 @@ const server = http.createServer(async (req, res) => {
       spawns.clear(seed);
       for (const k of [...eagerSeen]) if (seed === null || k === `${seed}` || k.startsWith(`${seed}_`)) eagerSeen.delete(k);
       if (seed === null) zoneWorlds.clear();
-      else zoneWorlds.delete(seed);
+      else for (const k of [...zoneWorlds.keys()]) if (k === seed || String(k).startsWith(`${seed}_`)) zoneWorlds.delete(k);
       for (const wid of seed === null ? [null] : [`${seed}`, ...[...prewarmed].filter((k) => k.startsWith(`${seed}_`))]) {
         tiles.clear(wid);
         pool.dropSeed(wid);
@@ -286,7 +304,7 @@ const server = http.createServer(async (req, res) => {
       // tags: 0 template/sky/no-wang · 1 wang generated · 2 unsupported atlas ·
       //       3 no attempt accepted · 5 Holy Mountain band (non-wang)
       const seed = Number(m[1]) >>> 0;
-      const w = await zoneWorld(seed); // error tags need the fill, not the spawn lanes
+      const w = await zoneWorld(seed, modeParam(url)); // error tags need the fill, not the spawn lanes
       const HM_ROWS = new Set([64, 67, 71, 74, 78, 82, 87]); // biome rows +48 (canvas)
       const tags = new Array(WORLD_CHUNKS_W * WORLD_CHUNKS_H);
       for (let ty = 0; ty < WORLD_CHUNKS_H; ty++) {
@@ -317,7 +335,7 @@ const server = http.createServer(async (req, res) => {
       }
       const report = await spawns.get(job);
       res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-cache" });
-      res.end(JSON.stringify({ ...report, unlocks: job.mode, ng: job.ng, pw: job.pw }));
+      res.end(JSON.stringify({ ...report, unlocks: job.mode, ng: job.ng, pw: job.pw, gameMode: job.gameMode }));
       return;
     }
     if (url.pathname === "/gen/spellmeta") {
@@ -362,6 +380,7 @@ const server = http.createServer(async (req, res) => {
     }
     res.writeHead(404).end("not found");
   } catch (e) {
+    if (e instanceof BadRequest) { res.writeHead(400).end(e.message); return; }
     console.error("[genmap]", e);
     res.writeHead(500).end(String(e.message ?? e));
   }

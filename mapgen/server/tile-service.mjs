@@ -152,7 +152,7 @@ export class TileService {
       const png = encodeTilePng(rgba);
       this.remember(k, png);
       fs.promises.mkdir(path.dirname(f), { recursive: true })
-        .then(() => fs.promises.writeFile(f, png))
+        .then(async () => { const tmp = `${f}.${process.pid}.tmp`; await fs.promises.writeFile(tmp, png); await fs.promises.rename(tmp, f); }) // atomic: a kill mid-write must not leave a truncated tile that is served forever
         .catch((e) => this.log(`[tiles] disk write failed ${k}: ${e.message}`));
       return { png, rgba };
     })();

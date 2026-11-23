@@ -239,7 +239,7 @@ export function makeBandDriver(config, seed) {
 }
 
 function buildBandDriver(config, seed) {
-  const w = 70, h = 48;                      // C119: driver[+0x50]/[+0x54] = the Phase-G dims
+  const w = config.map?.width ?? 70, h = config.map?.height ?? 48; // C119: driver[+0x50]/[+0x54] = the Phase-G dims = the biome-map image's (70x48 base, 64x48 NG+ / Nightmare)
   const { xBase } = phaseSXBase(seed);       // C119: driver[+0x48] = Phase-S u2 (live)
   const bandMemo = new Map();                // biome def -> band block | null (per driver)
   // FLAGGED (D, ISSUES §A A4 residual): the band-matrix value producer
@@ -431,7 +431,7 @@ export function noiseChunkMask(config, tx, ty, seed = 0, xShift = 0) { // xShift
     // 10·(tx·51.2+cx+0.5)). The field build feeds world px (C80: wx =
     // canvas − 17920, wy = canvas − 31744). The BitmapCaves wrapper above
     // takes canvas args (it subtracts the origins itself).
-    const worldX0 = 35 * CHUNK; // 17920 — C80 world x origin (biome px 35)
+    const worldX0 = (config.originX ?? 35) * CHUNK; // 17920 — C80 world x origin (biome px 35; originX · 512 = baseX = w·256 for any map width, C119)
     const worldY0 = (SKY_ROWS + 14) * CHUNK; // 31744 — C80 world y origin (biome row 14)
     for (let cy = 0; cy < 52; cy++) {
       for (let cx = 0; cx < 52; cx++) {
@@ -543,12 +543,12 @@ export function noiseChunkMask(config, tx, ty, seed = 0, xShift = 0) { // xShift
         const v = stampAt(wx, wy);
         if (v != null) return v;
       }
-      return cavesShapedCellAt(field, fw, fh, wx, wy);
+      return cavesShapedCellAt(field, fw, fh, wx, wy, config.map.width * 256); // G2 = w·256 (C119)
     };
     gradKind = "caves";
   }
   const bandTopPx = SKY_ROWS * CHUNK; // 24576 — classify y frame origin (C76)
-  const worldX0 = 35 * CHUNK; // 17920 — C80 world x origin (biome px 35)
+  const worldX0 = (config.originX ?? 35) * CHUNK; // 17920 — C80 world x origin (biome px 35; originX · 512 = baseX = w·256 for any map width, C119)
   const worldY0 = (SKY_ROWS + 14) * CHUNK; // 31744 — C80 world y origin (biome row 14)
   // Value logger: SURFACE_LOG=<path> ⇒ every evaluated cell is appended as
   // one JSONL record — lane x/y (C76), world wx/wy (C80), gradKind
@@ -828,7 +828,7 @@ export function noisePixelFor(config, def, seed, gx, gy, dataDir = dataDirRef.da
   if (!lane) return null;
   // the per-pixel driver law: the walk calls 0x908f40 at every px, which adds 0.5 (0x11dfdd8) before surfaceField
   const x = Math.floor(gx), y = Math.floor(gy);
-  const worldX0 = 35 * CHUNK, worldY0 = (SKY_ROWS + 14) * CHUNK;
+  const worldX0 = (config.originX ?? 35) * CHUNK, worldY0 = (SKY_ROWS + 14) * CHUNK;
   const v = surfaceField(lane.uid, x - worldX0 + 0.5, y - worldY0 + 0.5, DEF_SEED);
   const rec = classify(lane.table, x, y - worldY0, v);
   if (!rec) return { solid: 0, name: null };

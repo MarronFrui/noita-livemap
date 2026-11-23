@@ -34,10 +34,10 @@ export function clearGenCache({ seed = null, root = GEN_CACHE_ROOT } = {}) {
   }
   for (const rev of revisions) {
     const targets = seed === null ? [path.join(root, rev)] : [path.join(root, rev, String(seed))];
-    // NG+ worlds cache under `<seed+ng>_ng<ng>_<seed>` (world-gen cacheKey): drop them with their base seed
+    // NG+ worlds cache under `<seed+ng>_ng<ng>_<seed>`, a game mode's world under `<seed>_<mode>` (world-gen cacheKey): drop them with their base seed
     if (seed !== null) {
       try {
-        for (const d of fs.readdirSync(path.join(root, rev))) if (new RegExp(`^\\d+_ng\\d+_${Number(seed)}$`).test(d)) targets.push(path.join(root, rev, d));
+        for (const d of fs.readdirSync(path.join(root, rev))) if (new RegExp(`^(\\d+_ng\\d+_${Number(seed)}|${Number(seed)}_[a-z]+)$`).test(d)) targets.push(path.join(root, rev, d));
       } catch { /* no revision dir */ }
     }
     for (const target of targets) {

@@ -4,14 +4,14 @@
 //   prewarm(job)  -> start a build in the background (priority "low"; a later get() promotes it) — no-op if cached
 //   state(job)    -> { state: "ready" | "building" | "queued" | "none", stage, frac, elapsed }  (the viewer's progress feed)
 // Builds run one at a time (a CPU-bound job; the high queue goes first) through `run(job, onProgress)` — in the server
-// a dedicated worker thread (workerRunner), in tests a fake. job = { seed, ng, pw, flags: Set<string> }.
+// a dedicated worker thread (workerRunner), in tests a fake. job = { seed, ng, pw, gameMode?, flags: Set<string> }.
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { Worker } from "node:worker_threads";
 
 export const flagsHash = (flags) => crypto.createHash("sha1").update([...flags].sort().join("|")).digest("hex").slice(0, 10);
-export const jobKey = (j) => `${j.seed}_ng${j.ng ?? 0}_pw${j.pw ?? 0}_${flagsHash(j.flags)}`;
+export const jobKey = (j) => `${j.seed}_ng${j.ng ?? 0}${j.gameMode ? `_${j.gameMode}` : ""}_pw${j.pw ?? 0}_${flagsHash(j.flags)}`;
 
 const MEM_REPORTS = 16;
 
@@ -153,7 +153,7 @@ export function workerRunner({ dataDir, cacheDir, packFile = null, workerUrl = n
     const id = nextId++;
     return new Promise((resolve, reject) => {
       pending.set(id, { resolve, reject, onProgress });
-      worker.postMessage({ id, job: { seed: job.seed, ng: job.ng ?? 0, pw: job.pw ?? 0, flags: [...job.flags] } });
+      worker.postMessage({ id, job: { seed: job.seed, ng: job.ng ?? 0, pw: job.pw ?? 0, gameMode: job.gameMode ?? null, flags: [...job.flags] } });
     });
   };
   run.close = () => worker?.terminate();

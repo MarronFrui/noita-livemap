@@ -112,7 +112,7 @@
       <label class="f">NG+ count <input id="ngn" type="number" min="0" max="28" value="0" title="New Game+ count (0 = the base world). The NG+ world (biome map, terrain, spawns) is generated for it." /></label>
       <label class="f">world <select id="pw" title="Parallel world, EXPERIMENTAL: spawns are re-seeded on the shifted position (35,840 px east / west; NG+: 32,760) but the terrain is the main world's — the real parallel worlds also differ at the pixel edges and in the noise biomes (ISSUES I16, ABOUT_MATH 239). One world is shown at a time."><option value="-1">West (experimental)</option><option value="0" selected>Main</option><option value="1">East (experimental)</option></select></label>
       <label class="f" title="Live mode: when the player walks out of the map to the right / left, switch to the east / west parallel world (and back)"><input id="pwauto" type="checkbox" checked style="width:auto" /> follow the player's world</label>
-      <label class="f">game mode <select id="mode" title="Game mode"><option value="normal">Normal</option><option value="nightmare" disabled>Nightmare (not generated yet)</option></select></label>
+      <label class="f">game mode <select id="mode" title="Game mode. Nightmare = the game's own Nightmare mod laid over the data (its biome map, scenes, scripts); it has no NG+ / parallel-world variant here."><option value="normal">Normal</option><option value="nightmare">Nightmare</option></select></label>
       <label class="f">unlocks <select id="unlocks" title="which spells count as unlocked: all (default) · save = this machine's persistent flags · none = a fresh save"><option value="all">all unlocks</option><option value="save">my save</option><option value="none">fresh save</option></select></label>
       <div class="btns"><button id="load" class="primary">Generate world</button></div>
       <hr />
@@ -212,12 +212,13 @@
       const seedInput = document.getElementById("seed");
       seedInput.value = params.get("seed") ?? "78633191";
       document.getElementById("ngn").value = params.get("ng") ?? "0";
+      { const m = document.getElementById("mode"); const v = params.get("mode"); if (v && [...m.options].some((o) => o.value === v)) m.value = v; }
       { const pwSel0 = document.getElementById("pw"), v = String(parseInt(params.get("pw") ?? "0", 10) || 0); if (![...pwSel0.options].some((o) => o.value === v)) pwSel0.add(new Option(`parallel ${v}`, v)); pwSel0.value = v; }
 
       // world -> canvas: canvas = world + (originX·512, 31744). The map's column 0 sits at world x = -originX·512: originX = 35 for the
       // 70-wide base map (17920), 32 for the 64-wide NG+ map (16384) — NG+ spawns / teleporters / the marker sit 3 chunks off with the
       // base value. The NG+ count is read from the input directly (this object is used before the const helpers below exist).
-      const W2C = { get x() { return (parseInt(document.getElementById("ngn").value, 10) > 0 ? 32 : 35) * 512; }, y: 31744 };
+      const W2C = { get x() { return (parseInt(document.getElementById("ngn").value, 10) > 0 || document.getElementById("mode").value !== "normal" ? 32 : 35) * 512; }, y: 31744 }; // a game mode (Nightmare) also has the 64-wide map
       let seed = null, z = 1, cam = { x: 35 * 512, y: 62 * 512 };
       if (params.has("cx") && params.has("cy")) cam = { x: +params.get("cx") + W2C.x, y: +params.get("cy") + 31744 }; // ?cx=&cy= : start the camera at a world position // start at spawn (world 0,0)
       // dig: the smooth zoom — zF = the CONTINUOUS zoom (the wheel deltas
@@ -324,7 +325,7 @@
         if (t.seed == null) return; // no numeric seed — nothing to place on a map
         marker = { wx: t.x, wy: t.y, seed: t.seed, biome: t.biome };
         // the player walked out of the map to the right / left: show that parallel world (and back again)
-        if (pwAuto.checked && marker.seed === seed && pwOf(marker.wx) !== pwValue()) { setPw(pwOf(marker.wx)); setNotice(`the player is in the ${pwName(pwOf(marker.wx))}`); }
+        if (pwAuto.checked && !modeValue() && marker.seed === seed && pwOf(marker.wx) !== pwValue()) { setPw(pwOf(marker.wx)); setNotice(`the player is in the ${pwName(pwOf(marker.wx))}`); }
         if (marker.seed !== seed) {
           loadSeed(marker.seed);
           if (!followMarker) centerOnPlayer(); // jumped to the live run — start at the player
@@ -377,7 +378,7 @@
 
       function loadZones() {
         const asked = seed;
-        fetch(`/gen/zones/${asked}`).then((r) => r.json()).then((s) => { if (asked === seed) { zones = s; draw(); } })
+        fetch(`/gen/zones/${asked}?_=1${modeQ()}`).then((r) => r.json()).then((s) => { if (asked === seed) { zones = s; draw(); } })
           .catch(() => { if (asked === seed) setNotice("zones overlay failed to load"); });
       }
 
@@ -386,15 +387,20 @@
       const ngInput = document.getElementById("ngn");
       const spawnPanel = document.getElementById("spawnpanel");
       const tip = document.getElementById("tip");
-      const ngValue = () => Math.max(0, Math.min(28, parseInt(ngInput.value, 10) || 0));
+      const modeSel = document.getElementById("mode");
+      // the game mode ("" = the plain game). A mode has no NG+ / parallel-world variant: those controls lock while one is picked.
+      const modeValue = () => (modeSel.value === "normal" ? "" : modeSel.value);
+      const ngValue = () => (modeValue() ? 0 : Math.max(0, Math.min(28, parseInt(ngInput.value, 10) || 0)));
       // PARALLEL WORLDS: world x of the displayed world = canvas frame x + pw·W (W = the map width in px; NG+: 8 px less)
       const pwSel = document.getElementById("pw"), pwAuto = document.getElementById("pwauto");
-      const pwValue = () => parseInt(pwSel.value, 10) || 0;
-      const worldW = () => (ngValue() > 0 ? 64 * 512 - 8 : 70 * 512);
+      const pwValue = () => (modeValue() ? 0 : parseInt(pwSel.value, 10) || 0);
+      const worldW = () => (ngValue() > 0 || modeValue() ? 64 * 512 - 8 : 70 * 512);
+      const syncModeLocks = () => { const m = !!modeValue(); ngInput.disabled = m; pwSel.disabled = m; pwAuto.disabled = m; };
       const pwOf = (wx) => Math.floor((wx + worldW() / 2) / worldW());
       const markerX = () => marker.wx - pwValue() * worldW(); // the player's x in the displayed world's frame
       const pwName = (p) => (p === 0 ? "main world" : p > 0 ? `east parallel world +${p}` : `west parallel world ${p}`);
-      const urlWorld = () => `${ngValue() ? `&ng=${ngValue()}` : ""}${pwValue() ? `&pw=${pwValue()}` : ""}`;
+      const urlWorld = () => `${ngValue() ? `&ng=${ngValue()}` : ""}${modeValue() ? `&mode=${modeValue()}` : ""}${pwValue() ? `&pw=${pwValue()}` : ""}`;
+      const modeQ = () => (modeValue() ? `&mode=${modeValue()}` : "");
       function setPw(p) {
         if (![...pwSel.options].some((o) => o.value === String(p))) pwSel.add(new Option(`parallel ${p > 0 ? "+" : ""}${p}`, String(p)));
         pwSel.value = String(p);
@@ -444,10 +450,10 @@
         spawnProg = null;
         renderSpawnPanel();
         setNotice("loading wands / items…");
-        const query = `?unlocks=${unlocksSel.value}&ng=${ngValue()}&pw=${pwValue()}`;
+        const query = `?unlocks=${unlocksSel.value}&ng=${ngValue()}&pw=${pwValue()}${modeQ()}`;
         if (!STATIC_DEMO) pollSpawnProgress(asked, forSeed, query);
         fetch(`/gen/spawns/${forSeed}${query}`).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
-          .then((d) => { if (asked === spawnAsk && forSeed === seed) { spawnData = d; spawnProg = null; setNotice(`${d.ng ? `NG+${d.ng} · ` : ""}${d.pw ? `${pwName(d.pw)} · ` : ""}${d.count} wands / items loaded`); renderSpawnPanel(); draw(); } })
+          .then((d) => { if (asked === spawnAsk && forSeed === seed) { spawnData = d; spawnProg = null; setNotice(`${d.gameMode ? `${d.gameMode} · ` : ""}${d.ng ? `NG+${d.ng} · ` : ""}${d.pw ? `${pwName(d.pw)} · ` : ""}${d.count} wands / items loaded`); renderSpawnPanel(); draw(); } })
           .catch((e) => { if (asked === spawnAsk) setNotice(`wands / items overlay failed: ${e.message}`); });
       }
       spawnsBtn.onclick = () => {
@@ -476,15 +482,17 @@
       }
       ngInput.onchange = worldChanged;
       pwSel.onchange = worldChanged;
+      modeSel.onchange = () => { syncModeLocks(); if (modeValue()) { setPw(0); } worldChanged(); };
+      syncModeLocks();
 
       function resize() { cv.width = innerWidth; cv.height = innerHeight; ctx.imageSmoothingEnabled = false; draw(); }
       addEventListener("resize", resize);
 
       function tileUrl(tx, ty, tz) {
         if (STATIC_DEMO) return `static-tiles/${staticSeed}/${tz}/${tx}_${ty}.png?v=${staticRev ?? "0"}`;
-        return `/gen/tile/${seed}/${tz}/${tx}/${ty}.png?e=${epoch}&c=${captureOn ? 1 : 0}&ng=${ngValue()}&pw=${pwValue()}`;
+        return `/gen/tile/${seed}/${tz}/${tx}/${ty}.png?e=${epoch}&c=${captureOn ? 1 : 0}&ng=${ngValue()}&pw=${pwValue()}${modeQ()}`;
       }
-      const fetchTile = (tx, ty, tz) => tiles.request(`${seed}/${ngValue()}/${pwValue()}/${tz}/${tx}/${ty}`, tileUrl(tx, ty, tz));
+      const fetchTile = (tx, ty, tz) => tiles.request(`${seed}/${ngValue()}/${modeValue()}/${pwValue()}/${tz}/${tx}/${ty}`, tileUrl(tx, ty, tz));
 
       const iconImgs = new Map();
       function iconImg(rel) { // in-game spawn icon (perks, orbs); the glyph shows until it loads (or if it is missing)
@@ -511,7 +519,7 @@
           let pending = 0, failed = 0;
           for (let ty = Math.max(0, t0y); ty <= Math.min(gh - 1, t1y); ty++) {
             for (let tx = Math.max(0, t0x); tx <= Math.min(gw - 1, t1x); tx++) {
-              const t = fetch ? fetchTile(tx, ty, L) : tiles.peek(`${seed}/${ngValue()}/${pwValue()}/${L}/${tx}/${ty}`);
+              const t = fetch ? fetchTile(tx, ty, L) : tiles.peek(`${seed}/${ngValue()}/${modeValue()}/${pwValue()}/${L}/${tx}/${ty}`);
               if (!t || t.state !== "ok") { if (t?.state === "error") failed++; else pending++; continue; }
               const sx = (tx * span - cam.x) * scale + cv.width / 2;
               const sy = (ty * span - cam.y) * scale + cv.height / 2;
@@ -597,7 +605,7 @@
 
       // one status loop per page (genmap-viewer.mjs createStatusPoller)
       const poller = createStatusPoller({
-        fetchStatus: (sd) => fetch(`/gen/status/${sd}?ng=${ngValue()}&pw=${pwValue()}`).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }),
+        fetchStatus: (sd) => fetch(`/gen/status/${sd}?ng=${ngValue()}&pw=${pwValue()}${modeQ()}`).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }),
         onStatus: (sd, s) => {
           if (sd !== seed) return;
           unreachable = null;

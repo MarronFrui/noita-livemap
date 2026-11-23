@@ -611,6 +611,11 @@ describe("driver frame contract (C119) + the surfaceField guard", () => {
     expect(makeBandDriver(c, 1)).toBe(a);
     expect(makeBandDriver(c, 2)).not.toBe(a);
     expect(makeBandDriver({}, 1)).not.toBe(a); // separate config keys
+    // C209: the frame follows the biome map's own size (C119: driver[+0x50]/[+0x54] = the map image's W / H):
+    // the 64-wide NG+ / Nightmare map ⇒ baseX = 64·256 = 16384, w = 64 (the 70-wide base keeps 17920)
+    const n = makeBandDriver({ map: { width: 64, height: 48 } }, 1);
+    expect([n.w, n.h, n.baseX, n.bandCount]).toEqual([64, 48, 16384, 64 * 48]);
+    expect(makeBandDriver({ map: { width: 70, height: 48 } }, 1).baseX).toBe(17920);
     expect(a.baseX).toBe(17920);
     expect(a.baseY).toBe(7168);
     expect(a.w).toBe(70);

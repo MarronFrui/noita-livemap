@@ -15,13 +15,16 @@
 // I49 plane) is `store.get("bg")`, a store of the same kind.
 
 export const CHUNK_PX = 512;
-const CANVAS_W = 71, CANVAS_H = 144; // setWorldPx's canvas bounds (0..70, 0..143)
+// setWorldPx's canvas bounds (0..70, 0..143) for the 70-wide base map; a store of another map width carries its own
+// `originX` (the world x of map column 0 in chunks = W / 2: 35 base, 32 for the 64-wide NG+ / Nightmare maps) and
+// `canvasW` (W + 1: the map's columns + the wrap column, C187)
+const CANVAS_W = 71, CANVAS_H = 144, ORIGIN_X = 35;
 const RESIDENT_DEFAULT = Number(process.env.MAPGEN_CHUNK_CACHE ?? 384); // ≈ 300 MB of fg chunks
 
 // world px rect [x0, x1) × [y0, y1) -> the canvas chunk keys it touches
-function chunkKeysOf(x0, y0, x1, y1) {
+function chunkKeysOf(x0, y0, x1, y1, originX = ORIGIN_X, canvasW = CANVAS_W) {
   const out = [];
-  const cx0 = Math.max(0, Math.floor(x0 / CHUNK_PX) + 35), cx1 = Math.min(CANVAS_W - 1, Math.floor((x1 - 1) / CHUNK_PX) + 35);
+  const cx0 = Math.max(0, Math.floor(x0 / CHUNK_PX) + originX), cx1 = Math.min(canvasW - 1, Math.floor((x1 - 1) / CHUNK_PX) + originX);
   const cy0 = Math.max(0, Math.floor(y0 / CHUNK_PX) + 62), cy1 = Math.min(CANVAS_H - 1, Math.floor((y1 - 1) / CHUNK_PX) + 62);
   for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) out.push(`${cx},${cy}`);
   return out;
@@ -34,13 +37,14 @@ const DISCARD_PLANE = { clip: null, get: () => DISCARD, set: () => {}, has: () =
 
 // The single-chunk `buffers` the primitives see during a replay.
 class ReplayTarget {
-  constructor(key, bgTarget) {
+  constructor(key, bgTarget, originX = ORIGIN_X) {
     const [cx, cy] = key.split(",").map(Number);
     this.key = key;
+    this.originX = originX; // the primitives read it (template-render canvasChunk / setWorldPx)
     this.buf = undefined;
     this.bg = bgTarget; // the bg plane while replaying (DISCARD_PLANE on fg replays)
     // world-px clip of the target chunk — the primitives restrict their loops to it
-    const x0 = (cx - 35) * CHUNK_PX, y0 = (cy - 62) * CHUNK_PX;
+    const x0 = (cx - originX) * CHUNK_PX, y0 = (cy - 62) * CHUNK_PX;
     this.clip = { x0, y0, x1: x0 + CHUNK_PX, y1: y0 + CHUNK_PX };
   }
   get(k) {
@@ -53,22 +57,24 @@ class ReplayTarget {
 }
 
 export class LazyChunkStore {
-  constructor({ resident = RESIDENT_DEFAULT, isBg = false } = {}) {
+  constructor({ resident = RESIDENT_DEFAULT, isBg = false, originX = ORIGIN_X, canvasW = CANVAS_W } = {}) {
     this.recording = true;
+    this.originX = originX; // the map's world origin in chunks (canvas chunk = world chunk + originX)
+    this.canvasW = canvasW;
     this.ops = []; // { run(buffers), plane }
     this.index = new Map(); // chunk key -> [op idx]
     this.resident = new Map(); // chunk key -> Uint8Array | null (null = no write landed)
     this.pinned = new Map(); // chunk key -> Uint8Array set() directly (never evicted)
     this.cap = Math.max(16, resident);
     this.isBg = isBg;
-    this.bgStore = isBg ? null : new LazyChunkStore({ resident: Math.max(16, resident >> 2), isBg: true });
+    this.bgStore = isBg ? null : new LazyChunkStore({ resident: Math.max(16, resident >> 2), isBg: true, originX, canvasW });
     this.stats = { materialized: 0, evicted: 0 };
   }
   // record one primitive call over the world-px rect [x0,x1)×[y0,y1)
   record(x0, y0, x1, y1, run) {
     const idx = this.ops.length;
     this.ops.push(run);
-    for (const k of chunkKeysOf(x0, y0, x1, y1)) {
+    for (const k of chunkKeysOf(x0, y0, x1, y1, this.originX, this.canvasW)) {
       let l = this.index.get(k);
       if (!l) this.index.set(k, (l = []));
       l.push(idx);
@@ -96,11 +102,11 @@ export class LazyChunkStore {
     return buf ?? undefined;
   }
   materialize(key, ids) {
-    const target = new ReplayTarget(key, DISCARD_PLANE);
+    const target = new ReplayTarget(key, DISCARD_PLANE, this.originX);
     // a bg store's ops are blitBackdrop calls: they reach their plane via
     // buffers.get("bg"), so the bg replay target IS the "bg" of a wrapper
     const buffers = this.isBg
-      ? { clip: target.clip, get: (k) => (k === "bg" ? target : DISCARD), set: () => {}, has: () => true }
+      ? { clip: target.clip, originX: this.originX, get: (k) => (k === "bg" ? target : DISCARD), set: () => {}, has: () => true }
       : target;
     for (const i of ids) this.ops[i](buffers);
     this.stats.materialized++;

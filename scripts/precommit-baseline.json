@@ -1,7 +1,7 @@
 {
   "comment": "the I36 count law's reference (dig #156, scripts/precommit-gates-lib.mjs): the full battery must report EXACTLY these vitest summary totals at every gated commit \u2014 any deficit = the silent-truncation class, refused with one retry allowed. Updated per dig when the committed test set changes (the dig's own battery run is the source).",
-  "filesTotal": 81,
-  "testsTotal": 991,
+  "filesTotal": 82,
+  "testsTotal": 1012,
   "testsSkipped": 1,
-  "source": "npm test 2026-11-23 working tree (spawn report pipeline + the staged Alchemy panel): 81 files / 990 passed | 1 skipped (991)."
+  "source": "npm test 2026-11-23 (Nightmare game mode: +tests/mapgen/game-mode.test.mjs 16 tests, +viewer / band-ramp pins; the unsandboxed run): 82 files / 1011 passed | 1 skipped (1012)."
 }

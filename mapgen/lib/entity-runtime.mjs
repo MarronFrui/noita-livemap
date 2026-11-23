@@ -484,7 +484,7 @@ export class EntityHost extends WangLuaHost {
     raw("CellFactory_GetAllSands", matList(allSands));
     // GameGetDateAndTimeLocal(): a neutral day (no 4/30, 5/1, 2/14, midsummer or Easter special) — the player's clock is run state
     raw("GameGetDateAndTimeLocal", () => { [2026, 6, 15, 12, 0, 0].forEach(pushNum); lua.lua_pushboolean(L, 0); lua.lua_pushboolean(L, 0); return 8; });
-    raw("BiomeMapGetSize", () => { pushNum(70); return 1; }); // the biome map width in chunks (BiomeMapSetSize(70, 48))
+    raw("BiomeMapGetSize", () => { pushNum(Math.round(this.pwW / 512)); return 1; }); // the biome map width in chunks (BiomeMapSetSize(70, 48); 64 for the NG+ / Nightmare maps — pwW = map width · 512, minus 8 px for the 64-wide ones)
     raw("GameGetFrameNum", () => { pushNum(0); return 1; });
     raw("GameGetOrbCountAllTime", () => { pushNum(0); return 1; }); // player progress: a fresh save
     raw("HasFlagPersistent", () => { lua.lua_pushboolean(L, this.flags.has(argStr(1))); return 1; });
