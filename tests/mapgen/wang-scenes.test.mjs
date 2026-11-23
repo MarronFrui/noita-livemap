@@ -5,9 +5,10 @@
 
 import { describe, test, expect, afterAll } from "vitest";
 import {
-  CHUNK, WORLD_CHUNKS_W, WORLD_CHUNKS_H, binAnchor, worldColorAt, wangSceneAt, wangSceneBgAt, rawAreaMap,
+  CHUNK, WORLD_CHUNKS_W, WORLD_CHUNKS_H, binAnchor, worldColorAt, wangSceneAt, wangSceneBgAt, rawAreaMap, ensureWorld,
 } from "../../mapgen/lib/world-gen.mjs";
-import { WangLuaHost, areaSceneCalls, sceneTriggerCalls, loadWangScriptsCsv, INIT_COLOR, spawnCallOrigin, raytracePlatforms } from "../../mapgen/lib/wang-scenes.mjs";
+import { biomeAtPixel } from "../../mapgen/lib/biomes.mjs";
+import { WangLuaHost, areaSceneCalls, sceneTriggerCalls, loadWangScriptsCsv, INIT_COLOR, spawnCallOrigin, spawnLoopPx, raytracePlatforms } from "../../mapgen/lib/wang-scenes.mjs";
 import { worldHost } from "../../mapgen/lib/entity-runtime.mjs";
 import { loadBiomeExtras } from "../../mapgen/lib/colorize.mjs";
 import { seededPrng } from "../../mapgen/lib/wang-js.mjs";
@@ -108,6 +109,74 @@ describe.skipIf(!hasNoitaData)("wang spawn-scene lane — the Lua host (game dat
     expect(vault.spawnColors.has("ff0aff")).toBe(true); // load_pixel_scene (wang_scripts.csv)
     expect(vault.spawnColors.has("ffeedd")).toBe(false);
   });
+
+  test("C191 ownership: a trigger cell fires only where own(u, v) says its loop px belongs to the area's biome (0/1/N + the skip path)", () => {
+    const cells = [[10, 1, OILTANK], [30, 1, OILTANK], [50, 1, OILTANK]];
+    const asked = [];
+    const none = areaSceneCalls(host(), COALMINE_AREA, mkRaw(64, 8, cells), null, (u, v) => { asked.push([u, v]); return false; });
+    expect(none.calls).toBe(0); // the skip path: no call, no scene
+    expect(none.scenes).toHaveLength(0);
+    // asked once per trigger cell (never per empty cell), at the collector's loop px: cell (i, j) of the area (x1 = 34, y1 = 14)
+    // is the lattice cell (trunc(34·51.2) + i, trunc(14·51.2) + j) = (1740 + i, 716 + j)
+    expect(asked).toEqual(cells.map(([i, j]) => { const q = spawnLoopPx(1740 + i, 716 + j); return [q.u, q.v]; }));
+    // N of 3: only the middle cell is owned
+    const mid = areaSceneCalls(host(), COALMINE_AREA, mkRaw(64, 8, cells), null, (u) => u === spawnLoopPx(1770, 716).u);
+    expect(mid.calls).toBe(1);
+    expect(mid.scenes.map((x) => x.callX)).toEqual([-225]);
+    // no predicate (the bare unit rects): every cell fires
+    expect(areaSceneCalls(host(), COALMINE_AREA, mkRaw(64, 8, cells)).calls).toBe(3);
+  });
+});
+
+// The spawn collector 0x909370 (C191) walks the rect in steps of 10 from each chunk's origin and resolves GetBiomeAt AT THAT PX:
+// the px a lattice cell is read at is 512·b + 10·k, not the cell's record corner (10·g − 5 − G).
+describe("C191 the collector's loop px (no data)", () => {
+  test("a run of cells starts at each chunk origin: the 52nd cell of a chunk is read at the NEXT chunk's origin", () => {
+    expect(spawnLoopPx(1792, 716)).toEqual({ u: 17920, v: 7168 }); // chunk (35, 14): its first cell
+    expect(spawnLoopPx(1842, 716).u).toBe(18420); // trunc(51.2·36 + 0.05) = 1843 > 1842 -> still chunk 35, k = 50
+    expect(spawnLoopPx(1843, 716).u).toBe(18432); // = 512·36: the old cell-corner arithmetic (10·g) says 18430
+    expect(spawnLoopPx(1843, 716).u).not.toBe(10 * 1843);
+  });
+  test("the loop px reads back its own lattice cell (trunc((u + 0.5) / 10)), strictly increasing, and the axes share one law", () => {
+    let prev = -1;
+    for (let g = 0; g < 4200; g++) {
+      const { u, v } = spawnLoopPx(g, g);
+      expect(Math.trunc((u + 0.5) / 10)).toBe(g);
+      expect(u % 512).toBeLessThanOrEqual(510); // k <= 51
+      expect(u).toBeGreaterThan(prev);
+      expect(v).toBe(u);
+      prev = u;
+    }
+  });
+});
+
+// The wang bounding rect of a biome's chunks also holds cells whose px belong to a NEIGHBOUR biome; the engine reads the
+// spawn index from the image of the biome resolved at the px, so those cells never fire. Before: every cell of the rect
+// fired — about a quarter of the wang entities sat on another biome's px (wands / potions inside dense sandcave rock with
+// no altar: the sandcave altar at (14245, 4688) was fired by the `fun` area). METER-CLASS: E1 (count law).
+describe.skipIf(!hasNoitaData)("wang spawn lane — biome ownership of the recorded entities (capture seed, C191)", () => {
+  let world = null;
+  afterAll(() => { releaseWorld(world); world = null; });
+  const load = async () => {
+    if (!world) {
+      world = ensureWorld(SEED, dataDir, { cacheDir: GEN_CACHE_DIR, spawnOnly: true });
+      await world.ready;
+    }
+    return world;
+  };
+  test("no area's entity sits on a px another biome owns (<= 2 % at the record corner; the old lane: ~25 %), none of them the sandcave phantom", async () => {
+    const w = await load();
+    const defOf = new Map(w.areas.map((a) => [a.key, a.def]));
+    let n = 0, foreign = 0;
+    for (const a of w.wangSceneLog) for (const e of a.entities ?? []) {
+      n++;
+      if (biomeAtPixel(w.config, e.x + w.config.originX * CHUNK, e.y + 14 * CHUNK) !== defOf.get(a.key)) foreign++;
+    }
+    expect(n).toBeGreaterThan(15000);
+    expect(foreign / n).toBeLessThan(0.02);
+    const fun = w.wangSceneLog.find((a) => a.key === "fun_59_16");
+    expect(fun.entities.some((e) => e.x === 14245 && e.y === 4688)).toBe(false);
+  }, 120000);
 });
 
 // The entity recorder (EntityLoad / EntityLoadCameraBound): the spawn overlay's

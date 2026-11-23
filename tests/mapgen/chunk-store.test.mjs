@@ -108,6 +108,6 @@ describe.skipIf(!hasNoitaData())("lazy == eager on the wang scene planes (captur
     const bg = await comparePlanes(eager.get("bg"), lazy.get("bg"));
     expect(fg.bad + fg.missing + fg.extra).toBe(0);
     expect(bg.bad + bg.missing + bg.extra).toBe(0);
-    expect(fg.ok + bg.ok).toBe(518); // the measured scene-chunk count (dig #221: 521 → 518 — the C191 call position, scenes at their cell origin)
+    expect(fg.ok + bg.ok).toBe(509); // the measured scene-chunk count (dig #221: 521 → 518 — the C191 call position, scenes at their cell origin; 518 → 509 — C191 ownership drops the scenes a neighbour biome fired)
   }, 240000);
 });

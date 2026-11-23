@@ -284,6 +284,26 @@ export class WangLuaHost {
         return id;
       });
     }
+    // EntityAddComponent: only the perk entity's id matters here (perk.lua perk_spawn stamps a VariableStorageComponent
+    // { name = "perk_id", value_string = ID } on the perk.xml it loads — the moon room's MOON_RADAR). Recorded the way the
+    // entity runtime does it (`perk:ID` at the perk entity's position); every other component stays the no-op stub.
+    reg("EntityAddComponent", (Ls) => {
+      if (argStr(Ls, 2) !== "VariableStorageComponent" || lua.lua_type(Ls, 3) !== lua.LUA_TTABLE) return undefined;
+      let name = null, value = null;
+      lua.lua_pushnil(Ls);
+      while (lua.lua_next(Ls, 3) !== 0) {
+        if (lua.lua_type(Ls, -2) === lua.LUA_TSTRING && lua.lua_type(Ls, -1) === lua.LUA_TSTRING) {
+          const k = to_jsstring(lua.lua_tostring(Ls, -2));
+          if (k === "name") name = to_jsstring(lua.lua_tostring(Ls, -1));
+          else if (k === "value_string") value = to_jsstring(lua.lua_tostring(Ls, -1));
+        }
+        lua.lua_pop(Ls, 1);
+      }
+      const target = argNum(Ls, 1);
+      const e = name === "perk_id" && value ? this.entities.findLast((r) => r.id === target) : null;
+      if (e) this.entities.push({ fn: this.current, path: `perk:${value}`, x: e.x, y: e.y, id: e.id, kind: "perk" });
+      return undefined;
+    });
     // the per-chunk init's background pieces (template-render's lane)
     this.backdrops = [];
     reg("LoadBackgroundSprite", (Ls) => {
@@ -424,7 +444,23 @@ export function sceneTriggerCalls(host, scenes, readImage, depth = 0) {
   return out;
 }
 
-export function areaSceneCalls(host, a, raw, readImage = null) {
+// The collector's LOOP px of a lattice cell (C191, 0x909370): it walks the rect in steps of 10 from each chunk's origin,
+// resolves GetBiomeAt at THAT px, and records the cell wx = trunc((x + G2 + 0.5)/10). In biome-map px (u = x + G2,
+// v = y + G1) the cell (gx, gy) is therefore read at u = 512·b + 10·k, v = 512·r + 10·m, b = the biome column whose run
+// trunc(51.2·b + 0.05) .. +51 holds gx (k = gx − that start), likewise r / m for the rows.
+const runStart = (b) => Math.trunc(51.2 * b + 0.05);
+const loopAxis = (g) => {
+  let b = Math.max(0, Math.floor((g - 0.05) / 51.2));
+  while (runStart(b + 1) <= g) b++;
+  while (b > 0 && runStart(b) > g) b--;
+  return 512 * b + 10 * (g - runStart(b));
+};
+export const spawnLoopPx = (gx, gy) => ({ u: loopAxis(gx), v: loopAxis(gy) });
+
+// `own(u, v)` (optional) = the engine's biome ownership: the collector reads the spawn index from the image of the biome
+// RESOLVED AT THE PX, so a trigger cell of this area's bounding rect that lies on another biome's px never fires
+// (u, v = the cell's loop px in biome-map px, spawnLoopPx). Omitted = every cell fires (the unit tests' bare rects).
+export function areaSceneCalls(host, a, raw, readImage = null, own = null) {
   const before = host.scenes.length;
   const entBefore = host.entities.length;
   const originX = a.worldX === undefined ? 35 : a.area.x1 - a.worldX; // the map's origin (35 base / 32 NG+)
@@ -440,6 +476,10 @@ export function areaSceneCalls(host, a, raw, readImage = null) {
       if (c === INIT_COLOR) continue;
       const name = host.table.get(c);
       if (!name) continue;
+      if (own) {
+        const { u, v } = spawnLoopPx(Math.trunc((a.area.x1 * 512) / 10) + i, Math.trunc((a.area.y1 * 512) / 10) + j);
+        if (!own(u, v)) continue;
+      }
       if (host.call(name, call.x + 10 * i, call.y + 10 * j)) calls++;
     }
   }

@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, test, expect } from "vitest";
-import { panelCats, SPAWN_CATS, catOf, defaultEnabled, enabledAtZoom, tooltip, visible, hit, counts, itemName, itemHint, MATERIAL_NAMES, BOSS_NAMES, EGG_NAMES, EGG_ICONS, STONE_NAMES, STONE_ICONS, PROP_NAMES, PROP_ICONS, titleCase, humanize, spawnIconPath, describeSpawnLoad } from "../src/genmap-spawns.mjs";
+import { panelCats, SPAWN_CATS, catOf, defaultEnabled, enabledAtZoom, tooltip, visible, hit, counts, itemName, itemHint, MATERIAL_NAMES, BOSS_NAMES, EGG_NAMES, EGG_ICONS, STONE_NAMES, STONE_ICONS, ESSENCE_NAMES, ESSENCE_ICONS, ITEM_NAMES, ITEM_ICONS, BOOK_NAMES, BOOK_ICONS, PERK_ICON_FILES, perkIconPath, PROP_NAMES, PROP_ICONS, titleCase, humanize, spawnIconPath, describeSpawnLoad } from "../src/genmap-spawns.mjs";
 import { sourceExe } from "../scripts/rea-lib.mjs";
 import { dataDir } from "./helpers/data.mjs";
 
@@ -18,7 +18,8 @@ describe("categories", () => {
   test("every category has a colour + glyph; orbs / bosses / teleporters / wands default ON, hearts / shops OFF", () => {
     for (const c of SPAWN_CATS) { expect(c.color).toMatch(/^#/); expect(c.glyph.length).toBeGreaterThan(0); }
     const on = defaultEnabled();
-    for (const k of ["orb", "boss", "teleporter", "wand", "chest", "perk", "egg", "stone"]) expect(on.has(k)).toBe(true);
+    for (const k of ["orb", "boss", "teleporter", "wand", "chest", "perk", "egg", "stone", "essence", "item"]) expect(on.has(k)).toBe(true);
+    expect(on.has("book")).toBe(false); // the tablets sit on the orbs: opt-in
     for (const k of ["heart", "spell", "potion", "prop"]) expect(on.has(k)).toBe(false);
     expect(catOf("zzz")).toBeUndefined();
   });
@@ -179,6 +180,44 @@ describe("itemName", () => {
     expect(spawnIconPath({ k: "prop", id: "physics_box_explosive" })).toBe("props_gfx/tnt.png");
     expect(spawnIconPath({ k: "prop", id: "physics_seamine" })).toBe("props_gfx/seamine.png");
   });
+  test("the runestones + the wandstone are stones with the game's own names and sprites", () => {
+    expect(itemName({ id: "runestone_fireball" })).toBe("Runestone of fire");
+    expect(itemName({ id: "runestone_laser" })).toBe("Runestone of light");
+    expect(itemName({ id: "runestone_metal" })).toBe("Runestone of Metal");
+    expect(spawnIconPath({ k: "stone", id: "runestone_fireball" })).toBe("items_gfx/runestones/runestone_fireball.png");
+    expect(spawnIconPath({ k: "stone", id: "wandstone" })).toBe("items_gfx/goldnugget_01.png");
+  });
+  test("the essences use the game's names (essence_laser = Earth, essence_alcohol = Spirits) and their own sprites", () => {
+    expect(itemName({ id: "essence_fire" })).toBe("Essence of Fire");
+    expect(itemName({ id: "essence_water" })).toBe("Essence of Water");
+    expect(itemName({ id: "essence_air" })).toBe("Essence of Air");
+    expect(itemName({ id: "essence_laser" })).toBe("Essence of Earth");
+    expect(itemName({ id: "essence_alcohol" })).toBe("Essence of Spirits");
+    expect(spawnIconPath({ k: "essence", id: "essence_laser" })).toBe("items_gfx/essences/essence_laser.png");
+    expect(catOf("essence").label).toBe("Essences");
+  });
+  test("curios + books: the game's names; sprites where a plain png exists, the category glyph otherwise", () => {
+    expect(itemName({ id: "evil_eye" })).toBe("Paha Silm\u00e4");
+    expect(itemName({ id: "greed_curse" })).toBe("Eternal Wealth");
+    expect(itemName({ id: "flute" })).toBe("Huilu");
+    expect(spawnIconPath({ k: "item", id: "gourd" })).toBe("items_gfx/gourd.png");
+    expect(spawnIconPath({ k: "item", id: "zzz" })).toBeNull();
+    expect(itemName({ id: "book_00" })).toBe("Emerald Tablet - volume I");
+    expect(itemName({ id: "book_essences" })).toBe("Tome of Essences");
+    expect(spawnIconPath({ k: "book", id: "book_03" })).toBe("items_gfx/emerald_tablet.png");
+    expect(spawnIconPath({ k: "book", id: "book_hint" })).toBe("items_gfx/book_small.png");
+  });
+  test("a perk's icon is its ui_icon file: the nine perks whose file is not the lower-cased id are mapped (Moon Radar -> radar_moon)", () => {
+    expect(perkIconPath("MOON_RADAR")).toBe("ui_gfx/perk_icons/radar_moon.png");
+    expect(perkIconPath("perk:FOOD_CLOCK")).toBe("ui_gfx/perk_icons/mystery_eggplant.png");
+    expect(perkIconPath("EXTRA_HP")).toBe("ui_gfx/perk_icons/extra_hp.png");
+  });
+  test("a Leggy chest's tooltip says what it really is (its death drops the Leggy Feet perk), not 'no on-open script'", () => {
+    const t = tooltip({ k: "chest", x: 1, y: 2, id: "chest_leggy", contents: null });
+    expect(t.join("\n")).toMatch(/Leggy Feet/);
+    expect(t.join("\n")).not.toMatch(/no on-open script/);
+    expect(tooltip({ k: "chest", x: 1, y: 2, id: "chest_random", contents: null }).join("\n")).toMatch(/no on-open script/);
+  });
   test("an egg spawn carries its entity's own sprite; other kinds keep theirs", () => {
     expect(spawnIconPath({ k: "egg", id: "egg_fire" })).toBe("items_gfx/egg_red.png"); // egg_fire reuses egg_red's sprite
     expect(spawnIconPath({ k: "egg", id: "egg_hollow" })).toBe("items_gfx/egg_slime.png");
@@ -256,9 +295,52 @@ describe.skipIf(!CSV || !dataDir)("game-data names", () => {
     for (const [id, name] of Object.entries(STONE_NAMES)) {
       const key = { poopstone: "item_kakka", beamstone: "item_mega_beam_stone" }[id] ?? `item_${id}`;
       expect(en[key]?.toLowerCase(), `${key} in common.csv`).toBe(name.toLowerCase());
-      const xml = fs.readFileSync(path.join(dataDir, `entities/items/pickup/${id}.xml`), "utf8");
+      const rel = /^runestone_/.test(id) ? `runestones/${id}` : id;
+      const xml = fs.readFileSync(path.join(dataDir, `entities/items/pickup/${rel}.xml`), "utf8");
       expect(/image_file="data\/items_gfx\/([^"]+)"/.exec(xml)[1]).toBe(STONE_ICONS[id]);
     }
+  });
+  // the entity's own name key ($item_name / $ui name) and sprite, resolved against the translations; an animation xml
+  // (kantele.xml, flute.xml) resolves to the png its Sprite names
+  const ownName = (xml) => (/item_name="\$([^"]+)"/.exec(xml) ?? /\bname="\$([^"]+)"/.exec(xml))?.[1];
+  const ownSprite = (xml, fallback = null) => {
+    const img = /image_file="data\/items_gfx\/([^"]+)"/.exec(xml)?.[1];
+    if (!img) return fallback;
+    if (!img.endsWith(".xml")) return img;
+    return /filename="data\/items_gfx\/([^"]+)"/.exec(fs.readFileSync(path.join(dataDir, `items_gfx/${img}`), "utf8"))[1];
+  };
+  const read = (rel) => fs.readFileSync(path.join(dataDir, `entities/${rel}.xml`), "utf8");
+  test("essence names + sprites are each entity's own (the ids are the old internal names)", () => {
+    for (const [id, name] of Object.entries(ESSENCE_NAMES)) {
+      const xml = read(`items/pickup/${id}`);
+      expect(en[ownName(xml)]?.toLowerCase(), ownName(xml)).toBe(name.toLowerCase());
+      expect(ownSprite(xml)).toBe(ESSENCE_ICONS[id]);
+    }
+  });
+  test("curio names + sprites are each entity's own", () => {
+    for (const [id, name] of Object.entries(ITEM_NAMES)) {
+      const xml = read(/^(kantele|flute|leukaluu_kantele)$/.test(id) ? `items/${id}` : `items/pickup/${id}`);
+      expect(en[ownName(xml)]?.toLowerCase(), ownName(xml)).toBe(name.toLowerCase());
+      expect(ownSprite(xml)).toBe(ITEM_ICONS[id]);
+    }
+  });
+  test("book names + sprites are each entity's own (a tablet without its own sprite inherits base_book's)", () => {
+    const base = ownSprite(read("items/books/base_book"));
+    for (const [id, name] of Object.entries(BOOK_NAMES)) {
+      const xml = read(`items/books/${id}`);
+      expect(en[ownName(xml)]?.trim().toLowerCase(), ownName(xml)).toBe(name.toLowerCase());
+      expect(ownSprite(xml, base)).toBe(BOOK_ICONS[id]);
+    }
+  });
+  test("PERK_ICON_FILES lists exactly the perks whose ui_icon is not the lower-cased id", () => {
+    const lua = fs.readFileSync(path.join(dataDir, "scripts/perks/perk_list.lua"), "utf8");
+    const ids = [...lua.matchAll(/^\t\tid\s*=\s*"([A-Z0-9_]+)"/gm)];
+    const got = {};
+    ids.forEach((m, i) => {
+      const icon = /ui_icon\s*=\s*"data\/ui_gfx\/perk_icons\/([^"]+)\.png"/.exec(lua.slice(m.index, ids[i + 1]?.index ?? lua.length))?.[1];
+      if (icon && icon !== m[1].toLowerCase()) got[m[1].toLowerCase()] = icon;
+    });
+    expect(PERK_ICON_FILES).toEqual(got);
   });
   test("prop icons are each entity's own image_file (props_gfx is on the viewer's asset whitelist)", () => {
     const D = dataDir;

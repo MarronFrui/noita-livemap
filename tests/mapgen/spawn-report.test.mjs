@@ -31,10 +31,10 @@ describe.skipIf(!hasNoitaData)("spawn report (data)", () => {
   test("the headline numbers of the capture seed: 11 orbs, 21 perks, bosses with drops, wands with stats", async () => {
     await load();
     expect(by("orb").length).toBe(11);
-    expect(by("perk").length).toBe(21);
+    expect(by("perk").length).toBe(22); // 21 holy-mountain / scene perks + the Moon room's MOON_RADAR (init lane)
     expect(by("boss").find((b) => b.id === "boss_pit").drops.some((d) => d.id === "spell:WORM_RAIN")).toBe(true);
     const wands = by("wand");
-    expect(wands.length).toBeGreaterThan(300);
+    expect(wands.length).toBe(284); // 258 wang + 8 scene + 8 init + 10 temple (C191: the 88 phantoms fired by a neighbour biome's area are gone)
     expect(wands.every((w) => w.wand && w.wand.capacity >= 1 && w.wand.mana > 0)).toBe(true);
   });
 
@@ -54,26 +54,58 @@ describe.skipIf(!hasNoitaData)("spawn report (data)", () => {
     expect(raw.some((s) => s.k === "wand" && s.shop)).toBe(true);
   });
 
-  test("the eggs are reported with the game's own ids (the capture seed: 1 fire, 11 slime, 3 monster, 3 purple, 3 worm)", async () => {
+  test("the eggs are reported with the game's own ids (the capture seed: 1 fire, 10 slime, 3 monster, 3 purple, 3 worm)", async () => {
     await load();
     const byId = {};
     for (const e of by("egg")) byId[e.id] = (byId[e.id] ?? 0) + 1;
-    expect(byId).toEqual({ egg_fire: 1, egg_slime: 11, egg_monster: 3, egg_purple: 3, egg_worm: 3 });
+    expect(byId).toEqual({ egg_fire: 1, egg_slime: 10, egg_monster: 3, egg_purple: 3, egg_worm: 3 });
   });
 
-  test("the notable props are reported with the game's own ids (the capture seed: 1517 explosive boxes, 998 oil barrels, 762 propane tanks, 644 seamines, …; the decorative dressing stays out)", async () => {
+  test("the notable props are reported with the game's own ids (the capture seed: 845 explosive boxes, 602 oil barrels, 566 seamines, 496 propane tanks, …; the decorative dressing stays out)", async () => {
     await load();
     const byId = {};
     for (const e of by("prop")) byId[e.id] = (byId[e.id] ?? 0) + 1;
-    expect(byId).toEqual({ physics_box_explosive: 1517, physics_barrel_oil: 998, physics_propane_tank: 762, physics_seamine: 644, physics_barrel_radioactive: 354, physics_pressure_tank: 105, forcefield_generator: 26, suspended_tank_radioactive: 20, suspended_tank_acid: 18, suspended_seamine: 13, physics_crate: 10, physics_box_harmless: 8, physics_barrel_burning: 1 });
+    expect(byId).toEqual({ physics_box_explosive: 845, physics_barrel_oil: 602, physics_seamine: 566, physics_propane_tank: 496, physics_barrel_radioactive: 281, physics_pressure_tank: 94, forcefield_generator: 25, suspended_tank_radioactive: 19, suspended_tank_acid: 18, suspended_seamine: 12, physics_crate: 9, physics_box_harmless: 8, physics_barrel_burning: 1 });
     expect(rep.spawns.some((s) => /physics_(vase|skull|bone|tubelamp|fungus)/.test(s.id))).toBe(false); // the dressing stays out
   });
 
-  test("the stones are reported with the game's own ids (the capture seed: 6 Ukkoskivi, 14 Kiuaskivi, 1 Kuulokivi)", async () => {
+  test("the stones are reported with the game's own ids (the capture seed: 6 Ukkoskivi, 10 Kiuaskivi, 1 Kuulokivi)", async () => {
     await load();
     const byId = {};
-    for (const e of by("stone")) byId[e.id] = (byId[e.id] ?? 0) + 1;
-    expect(byId).toEqual({ thunderstone: 6, brimstone: 14, musicstone: 1 });
+    for (const e of by("stone")) if (!/^runestone_/.test(e.id)) byId[e.id] = (byId[e.id] ?? 0) + 1;
+    expect(byId).toEqual({ thunderstone: 6, brimstone: 10, musicstone: 1 });
+  });
+
+  test("the runestones are reported next to the stones (the capture seed: 2 fire, metal, emptiness)", async () => {
+    await load();
+    const byId = {};
+    for (const e of by("stone")) if (/^runestone_/.test(e.id)) byId[e.id] = (byId[e.id] ?? 0) + 1;
+    expect(byId).toEqual({ runestone_fireball: 2, runestone_metal: 1, runestone_null: 1 });
+  });
+
+  test("the five essences are reported with the game's own ids, one each, at their essence rooms (fire = the lake statue)", async () => {
+    await load();
+    const at = Object.fromEntries(by("essence").map((e) => [e.id, [e.x, e.y]]));
+    expect(Object.keys(at).sort()).toEqual(["essence_air", "essence_alcohol", "essence_fire", "essence_laser", "essence_water"]);
+    expect(at.essence_fire).toEqual([-14062, 370]);
+    expect(at.essence_laser).toEqual([16128, -1792]);
+  });
+
+  test("the Moon room's perk is a perk spawn (perk_spawn's perk_id component is read by the init lane); the book beside it too", async () => {
+    await load();
+    const moon = by("perk").find((p) => p.id === "MOON_RADAR");
+    expect(moon).toMatchObject({ x: 16120, y: 3328, source: "init" });
+    expect(by("book").some((b) => b.id === "book_music_a" && b.x === 16136 && b.y === 3328)).toBe(true);
+  });
+
+  test("the books / tablets and the one-off curios are reported (the capture seed: 22 books incl. the 11 orb-room tablets; kantele, flute, Evil Eye, greed crystal, 8 gourds, 10 utility boxes)", async () => {
+    await load();
+    const ids = (k) => by(k).map((e) => e.id).sort();
+    expect(by("book").length).toBe(22);
+    expect(ids("book").filter((i) => /^book_\d\d$/.test(i))).toEqual(["book_00", "book_01", "book_02", "book_03", "book_04", "book_05", "book_06", "book_07", "book_08", "book_09", "book_10"]);
+    const byId = {};
+    for (const e of by("item")) byId[e.id] = (byId[e.id] ?? 0) + 1;
+    expect(byId).toEqual({ utility_box: 10, gourd: 8, kantele: 1, greed_curse: 1, flute: 1, evil_eye: 1 });
   });
 
   test("the unlock set changes the shop / chest spells: a fresh save differs from all unlocks", async () => {

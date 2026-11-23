@@ -17,6 +17,10 @@ import { worldHost } from "./entity-runtime.mjs";
 
 // path -> category; first match wins. Paths are the game's entity files.
 const RULES = [
+  // the five essences (entity ids are the old internal names: essence_laser = "Essence of Earth", essence_alcohol = "Essence of Spirits")
+  ["essence", /\/pickup\/essence_(fire|water|air|laser|alcohol)\.xml$/],
+  // the one-off curios: instruments, the Evil Eye, the greed crystal, the refreshing gourds, utility boxes
+  ["item", /\/items\/(kantele|flute|leukaluu_kantele)\.xml$|\/pickup\/(evil_eye|greed_curse|gourd|utility_box)\.xml$/],
   ["orb", /\/items\/orbs\/|\/orb_room|physics_gold_orb|\/orb[_.]/],
   ["teleporter", /teleport|portal/],
   ["boss", /\/boss_|\/animals\/boss|boss_arena|\/(pyramid_boss|boss)\b/],
@@ -29,9 +33,9 @@ const RULES = [
   ["spell", /^spell:|\/spell|spell_refresh|action_card/],
   ["book", /\/books\//],
   ["egg", /\/egg_/],
-  // the notable pickup stones (thunderstone = Ukkoskivi & friends; wandstone stays with the wand family,
-  // the essence runestones under pickup/runestones/ stay outside for now)
-  ["stone", /\/pickup\/(thunderstone|brimstone|waterstone|stonestone|musicstone|beamstone|poopstone)\.xml$/],
+  // the notable pickup stones (thunderstone = Ukkoskivi & friends, the wandstone = Sauvan Ydin) and the runestones
+  // (pickup/runestones/; runestone_base is only the shared template)
+  ["stone", /\/pickup\/(thunderstone|brimstone|waterstone|stonestone|musicstone|beamstone|poopstone|wandstone)\.xml$|\/pickup\/runestones\/runestone_(?!base)/],
   ["enemy", /\/animals\//],
   ["building", /\/buildings\//],
   ["prop", /\/props\//],

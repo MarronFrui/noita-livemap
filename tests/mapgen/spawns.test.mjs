@@ -19,7 +19,20 @@ describe("categorize (path -> category, first rule wins)", () => {
     ["data/entities/items/pickup/potion.xml", "potion"],
     ["data/entities/items/pickup/thunderstone.xml", "stone"],
     ["data/entities/items/pickup/poopstone.xml", "stone"],
-    ["data/entities/items/pickup/wandstone.xml", "other"], // the wandstone keeps the wand family's naming lane, not the stones
+    ["data/entities/items/pickup/wandstone.xml", "stone"], // Sauvan Ydin
+    ["data/entities/items/pickup/runestones/runestone_fireball.xml", "stone"],
+    ["data/entities/items/pickup/runestones/runestone_base.xml", "other"], // the shared template is never placed
+    ["data/entities/items/pickup/essence_fire.xml", "essence"],
+    ["data/entities/items/pickup/essence_laser.xml", "essence"], // "Essence of Earth"
+    ["data/entities/items/pickup/essence_alcohol.xml", "essence"], // "Essence of Spirits"
+    ["data/entities/items/pickup/essence_eater.xml", "other"], // not an essence (the building is data/entities/buildings/essence_eater.xml)
+    ["data/entities/items/kantele.xml", "item"],
+    ["data/entities/items/flute.xml", "item"],
+    ["data/entities/items/pickup/evil_eye.xml", "item"],
+    ["data/entities/items/pickup/greed_curse.xml", "item"],
+    ["data/entities/items/pickup/gourd.xml", "item"],
+    ["data/entities/items/pickup/utility_box.xml", "item"],
+    ["data/entities/items/books/book_essences.xml", "book"],
     ["data/entities/animals/zombie.xml", "enemy"],
     ["data/entities/nothing/unknown.xml", "other"],
   ])("%s -> %s", (p, cat) => expect(categorize(p)).toBe(cat));

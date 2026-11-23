@@ -24,7 +24,7 @@ describe.skipIf(!hasNoitaData)("buildReportJob (data)", () => {
     const rep = await buildReportJob({ seed: CAPTURE_SEED, flags, dataDir, cacheDir: GEN_CACHE_DIR, onProgress: (p) => seen.push(p) });
     expect(rep.seed).toBe(CAPTURE_SEED);
     expect(rep.flags).toBe(flags.size);
-    expect(rep.count).toBeGreaterThan(5000);
+    expect(rep.count).toBeGreaterThan(3500); // 3,914 since C191 ownership (was 5,554 with the phantom cells of a neighbour biome)
     expect(rep.errors).toEqual([]);
     expect(Object.keys(rep.timings)).toEqual(["lanes", "fill+wang", "report", "total"]);
     const fr = seen.map((p) => p.frac);
