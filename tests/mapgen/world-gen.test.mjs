@@ -1262,3 +1262,15 @@ describe.skipIf(!hasNoitaData())("C208 — lake water composites over the backdr
     expect(light).toBeGreaterThan(100); // the backdrop's (30,32,46) streaks show through the water (2.9 % of the texture)
   }, 240000);
 });
+
+describe.skipIf(!hasNoitaData())("NG+ render width — the void past the 64-column map stays blank", () => {
+  test("widthPx = 64 chunks for NG+ (base keeps the 71-chunk constant); worldColorAt is null from the map's right edge", async () => {
+    const ng = ensureWorld(CAPTURE_SEED, dataDir, { cacheDir: GEN_CACHE_DIR, ng: 1, spawnOnly: true, spawnLanes: false, onProgress: () => {} });
+    await ng.ready;
+    expect(ng.widthPx).toBe(64 * 512);
+    expect(worldColorAt(ng, 64 * 512, 40 * 512)).toBeNull(); // GetBiomeAt wraps the chunk index past the map: it drew ghost biome outlines here
+    expect(worldColorAt(ng, 64 * 512 + 700, 70 * 512)).toBeNull();
+    const base = loadWangWorld(dataDir);
+    expect(base.widthPx).toBeUndefined(); // the base world falls back to WORLD_W
+  });
+});

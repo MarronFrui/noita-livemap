@@ -214,8 +214,12 @@
       document.getElementById("ngn").value = params.get("ng") ?? "0";
       { const pwSel0 = document.getElementById("pw"), v = String(parseInt(params.get("pw") ?? "0", 10) || 0); if (![...pwSel0.options].some((o) => o.value === v)) pwSel0.add(new Option(`parallel ${v}`, v)); pwSel0.value = v; }
 
+      // world -> canvas: canvas = world + (originX·512, 31744). The map's column 0 sits at world x = -originX·512: originX = 35 for the
+      // 70-wide base map (17920), 32 for the 64-wide NG+ map (16384) — NG+ spawns / teleporters / the marker sit 3 chunks off with the
+      // base value. The NG+ count is read from the input directly (this object is used before the const helpers below exist).
+      const W2C = { get x() { return (parseInt(document.getElementById("ngn").value, 10) > 0 ? 32 : 35) * 512; }, y: 31744 };
       let seed = null, z = 1, cam = { x: 35 * 512, y: 62 * 512 };
-      if (params.has("cx") && params.has("cy")) cam = { x: +params.get("cx") + 17920, y: +params.get("cy") + 31744 }; // ?cx=&cy= : start the camera at a world position // start at spawn (world 0,0)
+      if (params.has("cx") && params.has("cy")) cam = { x: +params.get("cx") + W2C.x, y: +params.get("cy") + 31744 }; // ?cx=&cy= : start the camera at a world position // start at spawn (world 0,0)
       // dig: the smooth zoom — zF = the CONTINUOUS zoom (the wheel deltas
       // accumulate; z = the nearest integer tile LEVEL actually fetched).
       // The display scale interpolates between the levels (drawImage scales
@@ -252,7 +256,7 @@
       let tileCounts = { pending: 0, failed: 0 };
       function setNotice(text) { notice = makeNotice(text); renderStatus(); setTimeout(renderStatus, 4050); }
       function renderStatus() {
-        status.textContent = composeStatus({ seed, z, gen, unreachable, tiles: tileCounts, notice, marker, now: Date.now() });
+        status.textContent = composeStatus({ seed, z, gen, unreachable, tiles: tileCounts, notice, marker, originX: W2C.x, now: Date.now() });
       }
       let zones = null, showZones = false; // per-chunk tags
       let hoverSpawn = null, spawnData = null, spawnOn = false, spawnPanelOpen = false, spawnEnabled = defaultEnabled(), spawnAsk = 0;
@@ -267,7 +271,6 @@
       const tlInfo = document.getElementById("tl-info");
       const centerBtn = document.getElementById("center");
       const followChk = document.getElementById("follow");
-      const W2C = { x: 17920, y: 31744 }; // world -> canvas: canvas = world + (17920, 31744)
 
       function setFollow(on) {
         followMarker = on;

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 // The generated-map viewer's state machines (src/genmap-viewer.mjs): tile
 // entries with retry, the single status-poll loop, and the composed status
 // line. No DOM — images, fetch and timers are fakes.
@@ -133,6 +134,19 @@ describe("status poll: one loop, survives errors", () => {
     await h.flush();
     h.poller.stop();
     expect(h.timers.every((t) => t.cancelled || t.fired)).toBe(true);
+  });
+});
+
+describe("composeStatus world frame", () => {
+  const base = { seed: 7, z: 1, gen: { ready: true }, unreachable: null, tiles: { pending: 0, failed: 0 }, notice: null, marker: null, now: 1000 };
+  test("the idle line names the displayed world's canvas origin: 17920 base, 16384 NG+ (32 chunks)", () => {
+    expect(composeStatus(base)).toMatch(/world px = canvas − \(17920, 31744\)/);
+    expect(composeStatus({ ...base, originX: 16384 })).toMatch(/world px = canvas − \(16384, 31744\)/);
+  });
+  test("public/genmap.html derives W2C.x from the NG+ count (35 chunks base, 32 NG+) — spawns / teleporters / the marker share it", () => {
+    const html = readFileSync(new URL("../public/genmap.html", import.meta.url), "utf8");
+    expect(html).toMatch(/const W2C = \{ get x\(\) \{ return \(parseInt\(document\.getElementById\("ngn"\)\.value, 10\) > 0 \? 32 : 35\) \* 512; \}, y: 31744 \}/);
+    expect(html).not.toMatch(/const W2C = \{ x: 17920/);
   });
 });
 

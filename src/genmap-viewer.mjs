@@ -138,7 +138,7 @@ export function composeStatus(v) {
     text = `generating seed ${v.seed}: ${v.gen.done}/${v.gen.total} areas${errs}…${pending ? ` (${pending} tiles queued)` : ""}`;
   } else if (failed) text = `${failed} tile${failed > 1 ? "s" : ""} failed — retrying (seed ${v.seed}, z${v.z})${pending ? ` · loading ${pending}` : ""}`;
   else if (pending) text = `loading ${pending} tiles… (seed ${v.seed}, z${v.z})`;
-  else text = `seed ${v.seed}, z${v.z} — canvas px; world px = canvas − (17920, 31744)`;
+  else text = `seed ${v.seed}, z${v.z} — canvas px; world px = canvas − (${v.originX ?? 17920}, 31744)`;
   if (v.marker && v.marker.seed === v.seed) text += ` · ${v.marker.biome ?? ""} (${Math.round(v.marker.wx)}, ${Math.round(v.marker.wy)})`;
   return text;
 }

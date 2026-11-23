@@ -241,9 +241,10 @@ function smoothGate(world, a, wx, wy) {
 }
 
 export function worldColorAt(world, wx, wy) {
-  if (wx < 0 || wy < 0 || wx >= WORLD_W || wy >= WORLD_H) return null;
+  const WW = world.widthPx ?? WORLD_W; // NG+: the 64-wide map's own width — past it GetBiomeAt WRAPS the chunk index, which drew ghost biome outlines in the void
+  if (wx < 0 || wy < 0 || wx >= WW || wy >= WORLD_H) return null;
   let gx = wx + L3_ANCHOR.x, gy = wy + L3_ANCHOR.y;
-  if (gx >= WORLD_W || gy >= WORLD_H) return null;
+  if (gx >= WW || gy >= WORLD_H) return null;
   let tx = Math.floor(gx / CHUNK), ty = Math.floor(gy / CHUNK);
   // Bin-lane sample point (C192): the wang area whose map holds the display
   // px under its anchor (the true area boundary sits up to ±6 px from the C78
@@ -256,7 +257,7 @@ export function worldColorAt(world, wx, wy) {
     const sx = Math.floor(bx / CHUNK), sy = Math.floor(by / CHUNK);
     if (sx < tx) gx = tx * CHUNK - 1; else if (sx > tx) gx = (tx + 1) * CHUNK;
     if (sy < ty) gy = ty * CHUNK - 1; else if (sy > ty) gy = (ty + 1) * CHUNK;
-    if (gx < 0 || gy < 0 || gx >= WORLD_W || gy >= WORLD_H) return null;
+    if (gx < 0 || gy < 0 || gx >= WW || gy >= WORLD_H) return null;
     tx = Math.floor(gx / CHUNK); ty = Math.floor(gy / CHUNK);
   }
   // C186 (Work y-wrap): rows above/below the 48-row biome map whose
@@ -949,7 +950,7 @@ function binCellMaterial(world, a, raw, ax, ay, wx, wy) {
 // undefined = no lane serves the px (a bin miss over a wang chunk)
 function laneMaterialAt(world, wx, wy) {
   const gx = wx + L3_ANCHOR.x, gy = wy + L3_ANCHOR.y;
-  if (wx < 0 || wy < 0 || gx >= WORLD_W || gy >= WORLD_H) return null;
+  if (wx < 0 || wy < 0 || gx >= (world.widthPx ?? WORLD_W) || gy >= WORLD_H) return null;
   const bs = binSampleAt(world, wx, wy, Math.floor(gx / CHUNK), Math.floor(gy / CHUNK), gx, gy);
   if (bs.idx >= 0) {
     const a = world.areas[bs.idx];
@@ -1085,7 +1086,7 @@ function workColorAt(world, tx, ty, gx, gy, wx, wy) {
 // `ng` = the NEW GAME+ count: the biome map is the NG+ script's (lib/ngplus-map.mjs), the fill + the wang Lua
 // run on the EFFECTIVE seed seed + ng (ProceduralTerrain::Init 0x905fb0: the area / generator constructors
 // get GetSeed() + NEW_GAME_PLUS_COUNT, C204), the spell picks keep the bare seed. `spawnOnly` skips the
-// render lanes (templates, noise terrain): the spawn lanes are all that is built (NG+ has no render port).
+// render lanes (templates, noise terrain): the spawn lanes are all that is built.
 // `pw` = the PARALLEL WORLD index (0 = main, +1 east, -1 west): the same terrain at world x + pw·W, but every spawn
 // function / init Lua runs at the shifted position, so the position-seeded picks (wands, chests, scene variants,
 // drops) differ from the main world's. The map, the fill and the tiles stay in the main world's frame.
@@ -1105,6 +1106,7 @@ export function ensureWorld(baseSeed, dataDir, { cacheDir = null, onProgress = (
   world.flags = flags ?? new Set(); // the player's persistent flags (spell unlocks); empty = a fresh save
   world.seed = seed; world.baseSeed = baseSeed; world.ng = ng; world.spawnOnly = spawnOnly;
   world.pw = pw;
+  world.widthPx = map ? map.width * CHUNK : WORLD_W; // the render's canvas width: the NG+ map's own columns (the base world keeps its 71-chunk constant)
   world.pwW = map ? map.width * 512 - 8 : 70 * 512; // NG+ (64-wide map): the engine's world is 8 px narrower (Telescope getWorldSize)
   world.pwDx = pw * world.pwW;
   world.cacheDir = cacheDir; // the Work lane's raw-bin cache
