@@ -123,7 +123,7 @@
         <button id="capture" title="capture-composite layer: at the captured seed (78633191) show the game's own capture pixels where the generator's runtime-computed lanes are still partial (ISSUES A10). Default OFF.">capture: off</button>
       </div>
       <hr />
-      <h3>TOOLS</h3>
+      <h3 id="tools-h">TOOLS</h3>
       <div class="btns">
         <button id="fungal" title="Fungal shifts: the seed's 20 shifts, each with its source and target materials and the 5-minute cooldown timer. Calculated with Noitool's own engine (github.com/TwoAbove/noita-tools). Press again to close.">Fungal shifts</button>
         <button id="alchemy" title="Alchemy recipes: the seed's Healthium (Lively Concoction) and Midas (Alchemic Precursor) recipes — three materials each, in any order. Calculated with Noitool's own engine (github.com/TwoAbove/noita-tools). Press again to close.">Alchemy recipes</button>
@@ -858,15 +858,20 @@
           staticRev = m.rev;
           staticSeed = m.seed;
           staticBakedAt = m.bakedAt;
-          for (const id of ["live", "zones", "spawns", "fungal", "capture", "regen", "center", "ngn", "pw", "pwauto", "mode", "unlocks"]) {
+          for (const id of ["tools-h", "alchemy", "live", "zones", "spawns", "fungal", "capture", "regen", "center", "ngn", "pw", "pwauto", "mode", "unlocks"]) {
             document.getElementById(id)?.closest("label.f")?.style.setProperty("display", "none");
             const el = document.getElementById(id);
             if (el) el.style.display = "none";
           }
           const followLabel = document.getElementById("follow")?.parentElement;
           if (followLabel) followLabel.style.display = "none";
+          // live tracking is not released: the same wording the live link shows when no bridge answers
+          // (fixed model — the static page never opens a socket to the visitor's localhost)
+          const bridge = describeLink({ state: "retrying", retryAt: 10000, now: 0 });
           document.getElementById("tl-info").innerHTML =
-            `<b style="color:#7fd97f">static demo</b> — pre-rendered by the generator<br>seed ${m.seed} · baked ${String(m.bakedAt).slice(0, 10)}`;
+            `<b style="color:#7fd97f">static demo</b> — pre-rendered by the generator<br>seed ${m.seed} · baked ${String(m.bakedAt).slice(0, 10)}` +
+            `<div style="margin-top:6px"><span style="background:#a5701a;color:#fff;font-weight:bold;font-size:10px;letter-spacing:.5px;padding:1px 5px;border-radius:3px">UNRELEASED (WIP)</span> live tracking</div>` +
+            `<div style="color:${TONE_COLORS[bridge.tone]}">${esc(bridge.text)}</div>`;
           document.getElementById("seed").disabled = true;
           setNotice(`static demo — pre-rendered seed ${m.seed}`);
           loadSeed(m.seed);
