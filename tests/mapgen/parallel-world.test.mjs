@@ -5,6 +5,11 @@ import os from "node:os";
 import path from "node:path";
 import { WangLuaHost } from "../../mapgen/lib/wang-scenes.mjs";
 import { parseWorldId } from "../../mapgen/server/world-id.mjs";
+import { ensureWorld } from "../../mapgen/lib/world-gen.mjs";
+import { blitSplicedScenes, splicedNamesOf } from "../../mapgen/lib/template-render.mjs";
+import { loadBiomeConfig } from "../../mapgen/lib/biomes.mjs";
+import { GEN_CACHE_DIR } from "../../mapgen/server/gen-cache.mjs";
+import { dataDir, hasNoitaData, CAPTURE_SEED } from "../helpers/data.mjs";
 
 const W = 70 * 512;
 function host(pwDx = 0) {
@@ -57,5 +62,51 @@ describe("world id", () => {
     expect(parseWorldId("78633191_ng2")).toEqual({ seed: 78633191, ng: 2, mode: null, pw: 0 });
     expect(parseWorldId("78633191_pw-1")).toEqual({ seed: 78633191, ng: 0, mode: null, pw: -1 });
     expect(parseWorldId("78633191_ng1_pw1")).toEqual({ seed: 78633191, ng: 1, mode: null, pw: 1 });
+  });
+});
+
+// The spliced structures (the Giant Tree + Kantele, the Lava Lake + its orb, the Laboratory with Kolmi and the seventh holy mountain,
+// the Moon, the Lake Island, the Gourd cave, the buried skull, ...) exist in the MAIN world only: each splice piece is a pixel scene at
+// a literal position, and a parallel world shows the biome's own generation there ("a completely empty block"). Measured against the
+// noitamap west / east capture: mapgen/experiments/2026-11-24-pw-splice-empty.mjs (exact-colour share over the splice chunks 43.85 % with
+// the main-world art drawn, 78.93 % with none; the final render 81.58 % west / 81.49 % east).
+describe.skipIf(!hasNoitaData())("parallel worlds carry no spliced structure", () => {
+  const entityFiles = (w) => (w.imageSpawnEntities ?? []).map((e) => e.path.split("/").pop().replace(/\.xml$/, ""));
+  const world = (pw) => ensureWorld(CAPTURE_SEED, dataDir, { cacheDir: GEN_CACHE_DIR, pw, spawnOnly: true, onProgress: () => {} });
+
+  it("render lane: the splice blit paints the main world and nothing in a parallel one", () => {
+    const config = loadBiomeConfig(dataDir);
+    const main = new Map(), west = new Map(), east = new Map();
+    blitSplicedScenes(main, dataDir, config, CAPTURE_SEED, null, { pwDx: 0 });
+    blitSplicedScenes(west, dataDir, config, CAPTURE_SEED, null, { pwDx: -W });
+    blitSplicedScenes(east, dataDir, config, CAPTURE_SEED, null, { pwDx: W });
+    expect(main.size).toBeGreaterThan(50); // old law (no gate): the parallel worlds drew the same chunks
+    expect(west.size).toBe(0);
+    expect(east.size).toBe(0);
+  });
+
+  it("NG+: the render follows the NG+ table's own scene list — no lava lake / watercave / pit bottom (noitamap NG+ capture: rock there)", () => {
+    const config = loadBiomeConfig(dataDir);
+    const names = splicedNamesOf(dataDir, "_pixel_scenes_newgame_plus");
+    expect([...names].sort()).toEqual(["boss_arena", "gourd_room", "lake_statue", "moon", "moon_dark", "mountain_lake", "skull", "skull_in_desert", "tree"]);
+    const base = new Map(), ngp = new Map();
+    blitSplicedScenes(base, dataDir, config, CAPTURE_SEED, null);
+    blitSplicedScenes(ngp, dataDir, config, CAPTURE_SEED, names);
+    for (const key of ["40,64", "41,65", "41,68"]) { // lavalake2 / lavalake_pit_bottom chunks (canvas, origin 35)
+      expect(base.has(key), `main draws chunk ${key}`).toBe(true);
+      expect(ngp.has(key), `NG+ leaves chunk ${key} to the terrain`).toBe(false);
+    }
+    expect(ngp.has("40,62")).toBe(true); // mountain_lake stays
+  });
+
+  it("spawn lane: the splice-triggered entities (Kolmi, the Lab's perks, the Kantele, the lava lake's orb, the lake island's essence) are main-only", () => {
+    const main = entityFiles(world(0));
+    for (const f of ["boss_centipede", "kantele", "orb_03", "essence_fire", "heart_fullhp_temple"]) {
+      expect(main.some((x) => x === f || x.startsWith(f)), `main world has ${f}`).toBe(true);
+    }
+    for (const pw of [-1, 1]) {
+      const files = entityFiles(world(pw));
+      expect(files.length, `pw ${pw}: the splice lane is empty`).toBe(0);
+    }
   });
 });

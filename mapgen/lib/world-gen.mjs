@@ -813,7 +813,8 @@ function buildImageSpawns(world) {
     return h;
   };
   const images = [
-    ...SPLICE_PNGS.filter((s) => splicedNames(world).has(s.file.replace(/\.png$/, ""))).map((s) => ({ file: "data/biome_impl/spliced/" + s.file, x: s.x, y: s.y })),
+    // the spliced structures are the MAIN world's only (template-render blitSplicedScenes): no splice trigger runs in a parallel world
+    ...(world.pw ? [] : SPLICE_PNGS).filter((s) => splicedNames(world).has(s.file.replace(/\.png$/, ""))).map((s) => ({ file: "data/biome_impl/spliced/" + s.file, x: s.x, y: s.y })),
     // the placed scenes sit at literal TRUE world x: a parallel world keeps its own span's entries (generator-frame x)
     ...loadPixelSceneTable(world.dataDir, world.pixelTable)
       .filter((e) => e.material && !e.entityOnly && (!world.pw || Math.floor((e.x + world.pwW / 2) / world.pwW) === world.pw))
@@ -1135,7 +1136,7 @@ export function ensureWorld(baseSeed, gameDataDir, { cacheDir = null, onProgress
   // the mode's OnWorldInitialized LoadPixelScene calls, as pixel-scene-table rows
   world.modeScenes = (overlay?.info.scenes ?? []).map((s) => ({ material: s.mat, visual: s.vis, background: s.bg, x: s.x, y: s.y, entityOnly: false, entity: "" }));
   world.maps = new Map();
-  if (!spawnOnly) world.templates = renderTemplateWorld(dataDir, world.config, seed, { pwDx: world.pwDx, pwW: world.pwW, pixelTable: world.pixelTable, extraScenes: world.modeScenes, splicedOnly: modeId ? splicedNamesOf(dataDir, world.pixelTable) : null }); // template biomes (sync, cached art)
+  if (!spawnOnly) world.templates = renderTemplateWorld(dataDir, world.config, seed, { pwDx: world.pwDx, pwW: world.pwW, pixelTable: world.pixelTable, extraScenes: world.modeScenes, splicedOnly: modeId || ng > 0 ? splicedNamesOf(dataDir, world.pixelTable) : null }); // template biomes (sync, cached art)
   world.spawnLanes = spawnLanes || !spawnOnly;
   world.onSpawnProgress = onSpawnProgress; // (stage, done, total): the report job's progress feed
   if (world.spawnLanes) world.imageSpawns = buildImageSpawns(world); // spawn triggers inside the spliced/fixed scene images (the tree's pillars)

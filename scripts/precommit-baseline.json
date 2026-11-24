@@ -1,7 +1,7 @@
 {
   "comment": "the I36 count law's reference (dig #156, scripts/precommit-gates-lib.mjs): the full battery must report EXACTLY these vitest summary totals at every gated commit \u2014 any deficit = the silent-truncation class, refused with one retry allowed. Updated per dig when the committed test set changes (the dig's own battery run is the source).",
   "filesTotal": 82,
-  "testsTotal": 1042,
-  "testsSkipped": 1,
-  "source": "npm test 2026-11-24 (merge of the spawn-report pipeline + the Nightmare game mode): 82 files / 1041 passed | 1 skipped (1042)."
+  "testsTotal": 1045,
+  "testsSkipped": 3,
+  "source": "re-count 2026-11-24 (parallel-world splice commit on top of the Nightmare merge's 82 files / 1042 tests): +3 tests (tests/mapgen/parallel-world.test.mjs) = 1045; run in a sandbox WITHOUT the pinned exe / Ghidra, so the 3 exe-gated tests skip (lake-pipe, re-cites asm bytes, re-ghidra-repro); a machine with the exe runs them (the merge's own count there: 1 skipped) \u2014 re-count on that machine."
 }

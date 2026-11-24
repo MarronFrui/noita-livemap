@@ -484,7 +484,16 @@ export const SPLICE_PNGS = [
 
 // `only` = a Set of spliced-scene names (file without .png) the pixel-scene table lists; null = all (the base game's table lists
 // every one). The PixelSceneFiles of a game mode's table (Nightmare: no lavalake2 / watercave / moon_dark / gourd_room / skull) gate the splice.
-export function blitSplicedScenes(buffers, dataDir, config, seed = 0, only = null) {
+// PARALLEL WORLDS (pwDx != 0): the spliced structures exist in the MAIN world only — the Giant Tree (+ the Kantele, the pillars),
+// the Lava Lake (+ its orb), the Laboratory (Kolmi, the seventh holy mountain), the Moon, the Lake Island (Essence of Fire), the
+// Gourd cave, the buried skull, the mountain lake, the watercave. Each splice piece is a pixel scene at a LITERAL position
+// (biome_impl/spliced/<name>.xml pos_x / pos_y), so no parallel copy exists; what the player sees there is "a completely empty
+// block" = the biome's own generation with the scene absent. MEASURED vs the noitamap west capture (seed 78633191, native level
+// 17; mapgen/experiments/2026-11-24-pw-splice-empty.mjs, exact-colour share over the 69 chunks the splice images touch):
+// the main-world art drawn in the west world 43.85 %, every touched chunk forced to AIR 51.33 %, every image px forced to AIR
+// 62.50 %, no splice at all 78.93 % (lake_statue 98 %, mountain_lake 96 %, boss_arena 91 %, many chunks 100 %).
+export function blitSplicedScenes(buffers, dataDir, config, seed = 0, only = null, { pwDx = 0 } = {}) {
+  if (pwDx) return;
   const materials = loadMaterials(dataDir);
   // The scene walk calls the per-cell driver at (originX+col, originY+row)
   // for every art-miss cell (walk site 0x7930d3; driver NULL = no paint →
@@ -692,7 +701,7 @@ export function renderTemplateWorld(dataDir, config, seed, { eager = process.env
     }
   }
   renderWorldExtension(buffers, dataDir, config, seed);
-  blitSplicedScenes(buffers, dataDir, config, seed, splicedOnly);
+  blitSplicedScenes(buffers, dataDir, config, seed, splicedOnly, { pwDx });
   blitFixedScenes(buffers, dataDir, { pixelTable, pwDx, pwW, extra: extraScenes });
   // The per-chunk init() art pass (I32), for every def whose lua_script
   // registers an init() — including wang biomes and mosaics such as the
