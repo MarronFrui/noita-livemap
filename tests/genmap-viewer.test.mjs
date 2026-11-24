@@ -145,7 +145,7 @@ describe("composeStatus world frame", () => {
   });
   test("public/genmap.html derives W2C.x from the NG+ count (35 chunks base, 32 NG+) — spawns / teleporters / the marker share it", () => {
     const html = readFileSync(new URL("../public/genmap.html", import.meta.url), "utf8");
-    expect(html).toMatch(/const W2C = \{ get x\(\) \{ return \(parseInt\(document\.getElementById\("ngn"\)\.value, 10\) > 0 \? 32 : 35\) \* 512; \}, y: 31744 \}/);
+    expect(html).toMatch(/const W2C = \{ get x\(\) \{ return \(parseInt\(document\.getElementById\("ngn"\)\.value, 10\) > 0 \|\| document\.getElementById\("mode"\)\.value !== "normal" \? 32 : 35\) \* 512; \}, y: 31744 \}/); // a game mode (Nightmare) has the 64-wide map too
     expect(html).not.toMatch(/const W2C = \{ x: 17920/);
   });
 });
@@ -170,3 +170,23 @@ describe("composeStatus priority", () => {
     expect(composeStatus({ ...base, marker: { ...marker, seed: 8 } })).not.toMatch(/coalmine/);
   });
 });
+
+describe("game mode (Nightmare) in the viewer", () => {
+  const html = readFileSync(new URL("../public/genmap.html", import.meta.url), "utf8");
+  test("the Nightmare option is enabled and every world request carries ?mode= (tiles, status, spawns, zones, URL, tile-cache key)", () => {
+    expect(html).toMatch(/<option value="nightmare">Nightmare<\/option>/);
+    expect(html).not.toMatch(/value="nightmare" disabled/);
+    expect(html).toMatch(/const modeQ = \(\) => \(modeValue\(\) \? `&mode=\$\{modeValue\(\)\}` : ""\);/);
+    expect(html).toMatch(/&c=\$\{captureOn \? 1 : 0\}&ng=\$\{ngValue\(\)\}&pw=\$\{pwValue\(\)\}\$\{modeQ\(\)\}/);
+    expect(html).toMatch(/\/gen\/status\/\$\{sd\}\?ng=\$\{ngValue\(\)\}&pw=\$\{pwValue\(\)\}\$\{modeQ\(\)\}/);
+    expect(html).toMatch(/const query = `\?unlocks=\$\{unlocksSel\.value\}&ng=\$\{ngValue\(\)\}&pw=\$\{pwValue\(\)\}\$\{modeQ\(\)\}`/);
+    expect(html).toMatch(/\/gen\/zones\/\$\{asked\}\?_=1\$\{modeQ\(\)\}/);
+    expect(html).toMatch(/tiles\.request\(`\$\{seed\}\/\$\{ngValue\(\)\}\/\$\{modeValue\(\)\}\/\$\{pwValue\(\)\}\//);
+  });
+  test("a picked mode forces ng = 0 / pw = 0 (no such variant exists) and locks those controls", () => {
+    expect(html).toMatch(/const ngValue = \(\) => \(modeValue\(\) \? 0 :/);
+    expect(html).toMatch(/const pwValue = \(\) => \(modeValue\(\) \? 0 :/);
+    expect(html).toMatch(/ngInput\.disabled = m; pwSel\.disabled = m; pwAuto\.disabled = m;/);
+  });
+});
+

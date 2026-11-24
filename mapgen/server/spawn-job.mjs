@@ -23,16 +23,16 @@ export function releaseWorld(world) {
   world.wangEntitiesByFlags = null;
 }
 
-// opts: { seed, ng, pw, flags: Set<string>, dataDir, cacheDir, onProgress?({ stage, frac }) }
+// opts: { seed, ng, pw, gameMode ("nightmare" | null), flags: Set<string>, dataDir, cacheDir, onProgress?({ stage, frac }) }
 // -> the buildSpawnReport() object (+ `timings`: per-stage seconds, for the log / status)
-export async function buildReportJob({ seed, ng = 0, pw = 0, flags, dataDir, cacheDir, onProgress = () => {} }) {
+export async function buildReportJob({ seed, ng = 0, pw = 0, gameMode = null, flags, dataDir, cacheDir, onProgress = () => {} }) {
   const t0 = performance.now();
   let t = t0;
   const timings = {};
   const lap = (name) => { const n = performance.now(); timings[name] = +((n - t) / 1000).toFixed(2); t = n; };
   onProgress({ stage: "lanes", frac: stageFrac("lanes", 0) });
   const world = ensureWorld(seed, dataDir, {
-    cacheDir, ng, pw, spawnOnly: true, flags,
+    cacheDir, ng, pw, mode: gameMode, spawnOnly: true, flags,
     onSpawnProgress: (stage, done, total) => onProgress({ stage, frac: stageFrac(stage, total ? done / total : 0) }),
   });
   lap("lanes"); // the synchronous scene / init / temple lanes
@@ -51,8 +51,8 @@ export async function buildReportJob({ seed, ng = 0, pw = 0, flags, dataDir, cac
 }
 
 // a fill-only world (no spawn lanes) for the zones overlay: grid / areas / errors
-export async function buildFillWorld({ seed, dataDir, cacheDir }) {
-  const world = ensureWorld(seed, dataDir, { cacheDir, spawnOnly: true, spawnLanes: false });
+export async function buildFillWorld({ seed, dataDir, cacheDir, mode = null }) {
+  const world = ensureWorld(seed, dataDir, { cacheDir, spawnOnly: true, spawnLanes: false, mode });
   await world.ready;
   return world;
 }

@@ -29,6 +29,7 @@ function worldFor(seed) {
     cacheDir,
     ng: id.ng,
     pw: id.pw,
+    mode: id.mode,
     onProgress: () => {
       done++;
       if (done % 10 === 0) parentPort.postMessage({ type: "progress", seed, done, total: w?.areas?.length ?? 0 });
@@ -50,7 +51,7 @@ parentPort.on("message", async (msg) => {
     const world = worldFor(seed);
     await world.ready;
     setTexPhaseX(world.pwDx ?? 0); // C185 at the true world x: a parallel world's texture phase is shifted by pw·W
-    const rgba = renderTileRGBA((wx, wy) => worldColorComposedAt(world, parseWorldId(seed).ng || parseWorldId(seed).pw ? -1 : parseWorldId(seed).seed, captureOn, wx, wy), z, x, y);
+    const rgba = renderTileRGBA((wx, wy) => worldColorComposedAt(world, parseWorldId(seed).ng || parseWorldId(seed).pw || parseWorldId(seed).mode ? -1 : parseWorldId(seed).seed, captureOn, wx, wy), z, x, y);
     parentPort.postMessage({ type: "tile", id, rgba: rgba.buffer }, [rgba.buffer]);
   } catch (e) {
     parentPort.postMessage({ type: "error", id, message: String(e?.stack ?? e) });

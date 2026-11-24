@@ -1035,7 +1035,8 @@ export function pGridField0(cf, x, y) {
   }
   return f0;
 }
-export function cavesShapedCellAt(field, w, h, wx, wy) {
+// `g2` = the wang x offset = the biome-map width · 256 (17920 for the 70-wide base map; 16384 for the 64-wide NG+ / Nightmare maps)
+export function cavesShapedCellAt(field, w, h, wx, wy, g2 = 17920) {
   // The wang offset (C170, X208):
   //   G2 = 17920.0 = ProceduralTerrain[+0x38] = w·256, w = biome-map image
   //        width (70) — C119; = the C80 world-x datum (biome px 35·512), so
@@ -1043,7 +1044,7 @@ export function cavesShapedCellAt(field, w, h, wx, wy) {
   //   G1 = 7168.0 = ProceduralTerrain[+0x40] = 14·512 (C119; both Init
   //        branches agree) = the world-y origin's offset from biome row 0
   //        (canvas 24576 → 31744).
-  const G1 = 7168, G2 = 17920;
+  const G1 = 7168, G2 = g2;
   // the 10px-cell frame (×0.1); the noise below runs on raw px
   const xU = (wx + G2 + 0.5) * 0.1;
   const yU = (wy + G1 + 0.5) * 0.1;

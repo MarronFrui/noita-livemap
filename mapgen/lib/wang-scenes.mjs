@@ -34,6 +34,7 @@
 // matters for is_unique scene tables (a unique scene is spent on first load).
 
 import { readTextCached } from "./data-cache.mjs";
+import { modsOfDataDir } from "./game-mode.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import fengari from "fengari";
@@ -256,6 +257,9 @@ export class WangLuaHost {
     reg("RaytracePlatforms", (Ls) =>
       raytracePlatforms(argNum(Ls, 1), argNum(Ls, 2), argNum(Ls, 3), argNum(Ls, 4), this.blocksAt ?? (() => false)));
     reg("SessionNumbersGetValue", () => "0");
+    // ModIsEnabled(name): the mods of this data directory (a game mode's overlay, game-mode.mjs); none = the plain game
+    this.mods = modsOfDataDir(dataDir);
+    reg("ModIsEnabled", (Ls) => this.mods.has(argStr(Ls, 1)));
     // BiomeMapGetSize() -> width, height: the context BIOME_MAP (magic_numbers.xml) set up —
     // data/scripts/biome_map.lua BiomeMapSetSize(70, 48); the NG+ map gen 64 × 48. utilities.lua
     // check_parallel_pos (scale.lua init: the balance) multiplies it; unbound it was nil ⇒ the init

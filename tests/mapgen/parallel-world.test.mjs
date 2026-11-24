@@ -53,9 +53,9 @@ describe("WangLuaHost parallel-world shift", () => {
 
 describe("world id", () => {
   it("parses seed / NG+ / parallel world", () => {
-    expect(parseWorldId("78633191")).toEqual({ seed: 78633191, ng: 0, pw: 0 });
-    expect(parseWorldId("78633191_ng2")).toEqual({ seed: 78633191, ng: 2, pw: 0 });
-    expect(parseWorldId("78633191_pw-1")).toEqual({ seed: 78633191, ng: 0, pw: -1 });
-    expect(parseWorldId("78633191_ng1_pw1")).toEqual({ seed: 78633191, ng: 1, pw: 1 });
+    expect(parseWorldId("78633191")).toEqual({ seed: 78633191, ng: 0, mode: null, pw: 0 });
+    expect(parseWorldId("78633191_ng2")).toEqual({ seed: 78633191, ng: 2, mode: null, pw: 0 });
+    expect(parseWorldId("78633191_pw-1")).toEqual({ seed: 78633191, ng: 0, mode: null, pw: -1 });
+    expect(parseWorldId("78633191_ng1_pw1")).toEqual({ seed: 78633191, ng: 1, mode: null, pw: 1 });
   });
 });

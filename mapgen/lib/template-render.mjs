@@ -213,16 +213,20 @@ function clearWorldPx(buffers, wx, wy) {
   return 0;
 }
 
+// the planes' map origin: `buffers.originX` = the world x of map column 0 in chunks (35 for the 70-wide base map — the eager
+// Map has none —, 32 for the 64-wide NG+ / Nightmare maps; chunk-store.mjs); canvas width = W + 1 chunks (`canvasW`)
+const originOf = (buffers) => buffers.originX ?? 35;
 function setWorldPx(buffers, wx, wy, [r, g, b]) {
-  const ccx = Math.floor(wx / 512) + 35, ccy = Math.floor(wy / 512) + 62;
-  if (ccx < 0 || ccy < 0 || ccx > 70 || ccy > 143) return 0; // 71x144 canvas
+  const ox = originOf(buffers);
+  const ccx = Math.floor(wx / 512) + ox, ccy = Math.floor(wy / 512) + 62;
+  if (ccx < 0 || ccy < 0 || ccx >= (buffers.canvasW ?? 71) || ccy > 143) return 0; // (W+1)x144 canvas (71 for the base map)
   const key = `${ccx},${ccy}`;
   let buf = buffers.get(key);
   if (!buf) {
     buf = new Uint8Array(512 * 512 * 3).fill(9); // 9 = "unset" sentinel byte
     buffers.set(key, buf);
   }
-  const lx = wx - (ccx - 35) * 512, ly = wy - (ccy - 62) * 512;
+  const lx = wx - (ccx - ox) * 512, ly = wy - (ccy - 62) * 512;
   const o = 3 * (ly * 512 + lx);
   buf[o] = r; buf[o + 1] = g; buf[o + 2] = b;
   return 1;
@@ -478,7 +482,9 @@ export const SPLICE_PNGS = [
   { file: "lavalake_pit_bottom.png", x: 2560, y: 3072 },
 ];
 
-export function blitSplicedScenes(buffers, dataDir, config, seed = 0) {
+// `only` = a Set of spliced-scene names (file without .png) the pixel-scene table lists; null = all (the base game's table lists
+// every one). The PixelSceneFiles of a game mode's table (Nightmare: no lavalake2 / watercave / moon_dark / gourd_room / skull) gate the splice.
+export function blitSplicedScenes(buffers, dataDir, config, seed = 0, only = null) {
   const materials = loadMaterials(dataDir);
   // The scene walk calls the per-cell driver at (originX+col, originY+row)
   // for every art-miss cell (walk site 0x7930d3; driver NULL = no paint →
@@ -486,6 +492,7 @@ export function blitSplicedScenes(buffers, dataDir, config, seed = 0) {
   // @0x794195; X148/X149). The capture's deep-band soil below the soil gate
   // (424.229) does not come from this lane; its writer is open (I42).
   for (const sc of SPLICE_PNGS) {
+    if (only && !only.has(sc.file.replace(/\.png$/, ""))) continue;
     const img = art(dataDir, "data/biome_impl/spliced/" + sc.file);
     if (!img) continue;
     if (buffers.recording) {
@@ -510,7 +517,7 @@ export function blitSplicedScenes(buffers, dataDir, config, seed = 0) {
           // ≤ 0.5 ⇒ keep, else the hosting biome's classify at
           // v = 0x908e70(x, y, field). No config or no classify match:
           // the cell keeps its content — the base lane shows through.
-          const def = config ? biomeAt(config, Math.floor(gx / 512) + 35, Math.floor(gy / 512) + 14)?.biome : null;
+          const def = config ? biomeAt(config, Math.floor(gx / 512) + config.originX, Math.floor(gy / 512) + 14)?.biome : null;
           if (!def) continue;
           const cell = workCellAt(r, g, b, materials, ensureSurfaceTable(dataDir, def), gx, gy);
           if (!cell.material) continue;
@@ -585,13 +592,21 @@ export function loadPixelSceneTable(dataDir, file = "_pixel_scenes") {
   return artCache.get(key);
 }
 
+// the spliced scenes a pixel-scene table's <PixelSceneFiles> lists (a Set of names, e.g. "tree")
+export function splicedNamesOf(dataDir, file = "_pixel_scenes") {
+  const xml = fs.readFileSync(path.join(dataDir, `biome/${file}.xml`), "utf-8").replace(/<!--[\s\S]*?-->/g, "");
+  return new Set([...xml.matchAll(/<File>\s*data\/biome_impl\/spliced\/([a-z_0-9]+)\.xml\s*<\/File>/g)].map((m) => m[1]));
+}
+
 // A parallel world (pwDx ≠ 0) keeps only the table entries whose literal x lies inside its own span (the table lists
 // its parallel copies itself), drawn back in the generator frame (x − pwDx).
 const pwSpan = (x, pwW) => Math.floor((x + pwW / 2) / pwW);
-function blitFixedScenes(buffers, dataDir, { pixelTable = "_pixel_scenes", pwDx = 0, pwW = 70 * 512 } = {}) {
+// `extra` = scenes the world adds beside its table: a game mode's OnWorldInitialized LoadPixelScene calls (Nightmare's four
+// clean_entrance clears) — same entry shape as a table row.
+function blitFixedScenes(buffers, dataDir, { pixelTable = "_pixel_scenes", pwDx = 0, pwW = 70 * 512, extra = [] } = {}) {
   let artPainted = 0;
   const pw = pwDx ? Math.round(pwDx / pwW) : 0;
-  for (const sc0 of loadPixelSceneTable(dataDir, pixelTable)) {
+  for (const sc0 of [...loadPixelSceneTable(dataDir, pixelTable), ...extra]) {
     if (sc0.entityOnly) continue; // entity-only entries (the evil eye item, etc.)
     if (pw && pwSpan(sc0.x, pwW) !== pw) continue;
     const sc = pw ? { ...sc0, x: sc0.x - pwDx } : sc0;
@@ -650,8 +665,8 @@ export function blitFixedArt(buffers, dataDir, matFile, visFile, sx, sy) {
 // a chunk materializes on its first read. `eager: true` (or
 // MAPGEN_EAGER_TEMPLATES=1) = a whole-world Map (the equivalence reference,
 // tests/mapgen/chunk-store.test.mjs).
-export function renderTemplateWorld(dataDir, config, seed, { eager = process.env.MAPGEN_EAGER_TEMPLATES === "1", pwDx = 0, pwW = 70 * 512, pixelTable = "_pixel_scenes" } = {}) {
-  const buffers = eager ? new Map() : new LazyChunkStore();
+export function renderTemplateWorld(dataDir, config, seed, { eager = process.env.MAPGEN_EAGER_TEMPLATES === "1", pwDx = 0, pwW = 70 * 512, pixelTable = "_pixel_scenes", extraScenes = [], splicedOnly = null } = {}) {
+  const buffers = eager ? new Map() : new LazyChunkStore({ originX: config.originX, canvasW: config.map.width + 1 });
   for (const [colorInt, def] of config.biomes) {
     if (!def.template) continue;
     const file = def.filename.replace(/^data\/biome\//, "");
@@ -665,7 +680,7 @@ export function renderTemplateWorld(dataDir, config, seed, { eager = process.env
           // is this def.
           const at = biomeAt(config, tx, ty);
           if (!at || at.biome !== def) continue;
-          const wx = (tx - 35) * 512, wy = (ty - 14) * 512;
+          const wx = (tx - config.originX) * 512, wy = (ty - 14) * 512;
           try {
             renderTemplateChunk(buffers, dataDir, file, def, wx, wy, seed, config, pwDx, pwW);
           } catch (e) {
@@ -677,8 +692,8 @@ export function renderTemplateWorld(dataDir, config, seed, { eager = process.env
     }
   }
   renderWorldExtension(buffers, dataDir, config, seed);
-  blitSplicedScenes(buffers, dataDir, config, seed);
-  blitFixedScenes(buffers, dataDir, { pixelTable, pwDx, pwW });
+  blitSplicedScenes(buffers, dataDir, config, seed, splicedOnly);
+  blitFixedScenes(buffers, dataDir, { pixelTable, pwDx, pwW, extra: extraScenes });
   // The per-chunk init() art pass (I32), for every def whose lua_script
   // registers an init() — including wang biomes and mosaics such as the
   // pyramid (pyramid_left/right/entrance/hallway, which carry no
@@ -694,7 +709,7 @@ export function renderTemplateWorld(dataDir, config, seed, { eager = process.env
         for (let tx = area.x1; tx <= area.x2; tx++) {
           const at = biomeAt(config, tx, ty);
           if (!at || at.biome !== def) continue;
-          const wx = (tx - 35) * 512, wy = (ty - 14) * 512;
+          const wx = (tx - config.originX) * 512, wy = (ty - 14) * 512;
           blitInitScenes(buffers, dataDir, def, wx, wy, seed, pwDx, pwW);
         }
       }
@@ -726,13 +741,13 @@ function renderWorldExtension(buffers, dataDir, config, seed) {
   for (let vy = 0; vy < vmap.height; vy++) {
     const ty = vy - V_OFF_Y;
     for (let vx = 0; vx < vmap.width; vx++) {
-      if (ty >= 0 && ty <= 47 && vx <= 69) continue; // in-band handled by the area loop
+      if (ty >= 0 && ty <= 47 && vx <= config.map.width - 1) continue; // in-band handled by the area loop
       const i = 4 * (vy * vmap.width + vx);
       const color = rgbToRgbaInt(vmap.data[i], vmap.data[i + 1], vmap.data[i + 2]);
       const def = biomes.get(color);
       if (!def || def.templateFile) continue; // wang area art covers these chunks
       const file = def.filename.replace(/^data\/biome\//, "");
-      const cx = vx - 35; // canvas chunk x (-35..35)
+      const cx = vx - config.originX; // world chunk x (-35..35 base; -32..32 for the 64-wide maps)
       const wx = cx * 512, wy = (ty - 14) * 512;
       if (/lava\.xml$/.test(file)) {
         if (ty >= 0) renderLavaFill(buffers, dataDir, wx, wy); // the deep rows + the east col 70 in-band (= col 0, row 44)
@@ -772,10 +787,10 @@ function cursedTile(dataDir) {
 }
 function towerEdgeFill(buffers, dataDir, config, wx, wy, seed, base) {
   if (buffers.recording) { buffers.record(wx, wy, wx + 512, wy + 512, (b) => towerEdgeFill(b, dataDir, config, wx, wy, seed, base)); return; }
-  const [cx, cy] = canvasChunk(wx, wy);
+  const [cx, cy] = canvasChunk(wx, wy, originOf(buffers));
   const buf = chunkBuffer(buffers, cx, cy);
   const salt = (Math.imul(wx >> 9, 0x9e3779b1) ^ Math.imul(wy >> 9, 0x85ebca6b) ^ (seed | 0)) | 0;
-  const X0 = wx + 35 * 512, Y0 = wy + 14 * 512; // game world px → biome-map px (C145)
+  const X0 = wx + config.originX * 512, Y0 = wy + 14 * 512; // game world px → biome-map px (C145)
   // fast path: biomeAtPixel only differs from the chunk's own def inside the
   // 41-px probe band facing a neighbour chunk of another biome (its probes)
   const tx = X0 >> 9, ty = Y0 >> 9, own = biomeChunkDef(config, tx, ty);
@@ -806,7 +821,7 @@ const towerBeside = (config, tx, ty) => !!config && [-1, 1].some((dx) => isTower
 
 function fillChunk(buffers, wx, wy, seed, shades) {
   if (buffers.recording) { buffers.record(wx, wy, wx + 512, wy + 512, (b) => fillChunk(b, wx, wy, seed, shades)); return; }
-  const [cx, cy] = canvasChunk(wx, wy);
+  const [cx, cy] = canvasChunk(wx, wy, originOf(buffers));
   const buf = chunkBuffer(buffers, cx, cy);
   const salt = (Math.imul(wx >> 9, 0x9e3779b1) ^ Math.imul(wy >> 9, 0x85ebca6b) ^ (seed | 0)) | 0;
   for (let j = 0; j < 512; j++) {
@@ -820,7 +835,7 @@ function fillChunk(buffers, wx, wy, seed, shades) {
 
 function fillStrip(buffers, wx, wy, seed, leftEdge) {
   if (buffers.recording) { buffers.record(wx, wy, wx + 512, wy + 512, (b) => fillStrip(b, wx, wy, seed, leftEdge)); return; }
-  const [cx, cy] = canvasChunk(wx, wy);
+  const [cx, cy] = canvasChunk(wx, wy, originOf(buffers));
   const buf = chunkBuffer(buffers, cx, cy);
   const salt = (Math.imul(wx >> 9, 0x9e3779b1) ^ Math.imul(wy >> 9, 0x85ebca6b) ^ (seed | 0)) | 0;
   for (let j = 0; j < 512; j++) {
@@ -906,7 +921,7 @@ export function renderTemplateChunk(buffers, dataDir, file, def, x, y, seed, con
   } else if (isWallFile(file)) {
     // solid_wall border/filler columns: dark hell-rock matrix + edge strips
     // (hosted-ref calibrated: (37,21,17)/(55,34,29) family)
-    const tx = Math.floor(x / 512) + 35, ty = Math.floor(y / 512) + 14;
+    const tx = Math.floor(x / 512) + (config?.originX ?? 35), ty = Math.floor(y / 512) + 14;
     // C187 on every side, not only beside the tower: a px whose biomeAtPixel is
     // another biome stays unset (its own lanes: the lake_deep bulge below the
     // lake = the I53(a) empty cells the water fills, A33; user report 2026-11-18)
@@ -930,7 +945,7 @@ export function renderTemplateChunk(buffers, dataDir, file, def, x, y, seed, con
 // (~2.3% of the chunk, A8) stays unpainted.
 function renderLavaFill(buffers, dataDir, x, y) {
   if (buffers.recording) { buffers.record(x, y, x + 512, y + 512, (b) => renderLavaFill(b, dataDir, x, y)); return; }
-  const [cx, cy] = canvasChunk(x, y);
+  const [cx, cy] = canvasChunk(x, y, originOf(buffers));
   const buf = chunkBuffer(buffers, cx, cy);
   for (let j = 0; j < 512; j++) {
     for (let i = 0; i < 512; i++) {
@@ -951,8 +966,8 @@ function chunkBuffer(buffers, ccx, ccy) {
   return buf;
 }
 
-// world px -> canvas chunk (canvas = world + (35, 62) chunks)
-const canvasChunk = (wx, wy) => [Math.floor(wx / 512) + 35, Math.floor(wy / 512) + 62];
+// world px -> canvas chunk (canvas = world + (originX, 62) chunks)
+const canvasChunk = (wx, wy, originX = 35) => [Math.floor(wx / 512) + originX, Math.floor(wy / 512) + 62];
 
 // Seeded value noise (A5 stand-in, used by the grey placeholder fill):
 function fbm2(x, y, salt) {

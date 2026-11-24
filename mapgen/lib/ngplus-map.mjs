@@ -14,7 +14,13 @@ import { readPng } from "./images.mjs";
 export const NGP_SCRIPT = "data/biome_impl/biome_map_newgame_plus.lua";
 
 // Returns { width, height, pixels: Uint32Array (0xAARRGGBB), orbs: [[dx, dy] x 11], errors }.
-export function generateNgPlusMap(dataDir, seed, ng) {
+export function generateNgPlusMap(dataDir, seed, ng) { return runBiomeMapScript(dataDir, seed, ng, NGP_SCRIPT); }
+
+// Runs ANY biome-map script (the BIOME_MAP magic number: data/scripts/biome_map.lua, the NG+ script, a game mode's
+// mods/<mod>/files/biome_map.lua) in the Lua host and returns the map it painted. Same engine calls for all of them.
+// `orbs` = the script's orb_list (utilities.lua) when it has one — the NG+ script's own; a mode map paints its orb
+// cells directly into the pixels.
+export function runBiomeMapScript(dataDir, seed, ng, script) {
   const h = new EntityHost(dataDir, seed, { ng });
   let W = 0, H = 0, px = new Uint32Array(0);
   h.reg("SessionNumbersGetValue", () => String(ng));
@@ -38,7 +44,7 @@ export function generateNgPlusMap(dataDir, seed, ng) {
     return x >= 0 && y >= 0 && x < W && y < H ? px[y * W + x] : 0;
   });
   h.reg("GameGetWorldStateEntity", () => 0);
-  h.runFile(NGP_SCRIPT);
+  h.runFile(script);
   const orbs = [];
   h.reg("ORB_OUT", (L) => { orbs[argNum(L, 1) - 1] = [argNum(L, 2), argNum(L, 3)]; });
   h.run(`for i = 1, #orb_list do ORB_OUT(i, orb_list[i][1], orb_list[i][2]) end`, "orbs");

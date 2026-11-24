@@ -11,10 +11,11 @@ import { buildTileset } from "./wang-js.mjs";
 import { generateAreaExact } from "./generate-exact.mjs";
 import { colorizeArea, applyRandomFloods, loadMaterials, SHADES } from "./colorize.mjs";
 import { workWrapY, workCellAt } from "./the-work.mjs"; // C186: the Work y-wrap law
-import { renderTemplateWorld, blitScene, blitBackdrop, SPLICE_PNGS, loadPixelSceneTable, runInitLane } from "./template-render.mjs";
+import { renderTemplateWorld, blitScene, blitBackdrop, SPLICE_PNGS, loadPixelSceneTable, runInitLane, splicedNamesOf } from "./template-render.mjs";
 import { LazyChunkStore } from "./chunk-store.mjs";
 import { worldHost } from "./entity-runtime.mjs";
-import { generateNgPlusMap } from "./ngplus-map.mjs";
+import { generateNgPlusMap, runBiomeMapScript } from "./ngplus-map.mjs";
+import { normalizeMode, ensureModeOverlay } from "./game-mode.mjs";
 import { buildTempleSpawns } from "./temple-spawns.mjs";
 import { WangLuaHost, areaSceneCalls, loadWangScriptsCsv, sceneImageSpawnCalls, spawnCallOrigin } from "./wang-scenes.mjs"; // the wang spawn-scene lane
 import { readPng } from "./images.mjs";
@@ -167,7 +168,7 @@ function placeholderPx(world, a, ax, ay, wx, wy, rr, gg, bb, under = null) {
   if (!a.def?.filename || !world.dataDir) return null;
   const table = ensureSurfaceTable(world.dataDir, a.def);
   world.workMaterials ??= loadMaterials(world.dataDir);
-  const x = wx - DISPLAY_X0, y = wy - DISPLAY_Y0;
+  const x = wx - dispX0(world), y = wy - DISPLAY_Y0;
   const cell = workCellAt(rr, gg, bb, world.workMaterials, table, x, y);
   if (cell.air) return table ? AIR_CELL : null; // no table ⇒ the colorized cell (unknown biome)
   return materialColorAt(world.dataDir, cell.material, x, y, false, under); // a translucent cell (water) over the px's air (C208)
@@ -204,12 +205,15 @@ function solidCellPx(world, a, ax, ay, wx, wy, under = null) {
     name = cls === "solid" || cls === "flow" ? m : null;
     _solidHex.set(hex, name);
   }
-  return name ? materialColorAt(world.dataDir, name, wx - DISPLAY_X0, wy - DISPLAY_Y0, false, under) : null;
+  return name ? materialColorAt(world.dataDir, name, wx - dispX0(world), wy - DISPLAY_Y0, false, under) : null;
 }
 export const binAnchor = (a) => ({ x: 5 + ((a.area.x1 * 512) % 10), y: 5 + ((a.area.y1 * 512) % 10) });
 // Display frame world origin (C145): world px = display px − (35·512, 62·512);
 // the cell colour law (C185) samples the material texture at the world pixel.
 export const DISPLAY_X0 = 35 * CHUNK, DISPLAY_Y0 = (SKY_ROWS + 14) * CHUNK;
+// the display frame is the biome-map frame (map column 0 at display x 0), so the world x of a display px = display x − originX·512:
+// 35·512 for the 70-wide base map (DISPLAY_X0), 32·512 for the 64-wide NG+ / Nightmare maps (config.originX = W / 2, C204)
+const dispX0 = (world) => (world.config?.originX ?? 35) * CHUNK;
 
 
 // FLAGGED EXPERIMENT (MAPGEN_SMOOTH_GATE=1; ISSUES I16 rounds 13-14): the kind-2 driver arm 0x9091c6..0x909360 for the wang bin lane. The float plane is
@@ -357,7 +361,7 @@ export function worldColorAt(world, wx, wy) {
       if (nzSky) {
         const matSky = world.noiseMatAt?.(gx, gy);
         if (matSky && matSky.idx !== 255 && matSky.names && matSky.names[matSky.idx] && world.dataDir) {
-          return noiseColor(world, tx, ty, nzSky, materialColorAt(world.dataDir, matSky.names[matSky.idx], wx - DISPLAY_X0, wy - DISPLAY_Y0));
+          return noiseColor(world, tx, ty, nzSky, materialColorAt(world.dataDir, matSky.names[matSky.idx], wx - dispX0(world), wy - DISPLAY_Y0));
         }
         // classify miss (idx 255 / unresolvable) = AIR: fall through
       }
@@ -452,7 +456,7 @@ export function worldColorAt(world, wx, wy) {
         const pxc = airDark || gateAir ? null : solidCellPx(world, a, ax, ay, wx, wy, under);
         if (airDark && !gateAir && world.dataDir && world.config) {
           const liq = settledTriggerLiquid(world, a, ax, ay, wx, wy); // A33: a trigger cell under a liquid
-          if (liq) return materialColorAt(world.dataDir, liq, wx - DISPLAY_X0, wy - DISPLAY_Y0, false, under);
+          if (liq) return materialColorAt(world.dataDir, liq, wx - dispX0(world), wy - DISPLAY_Y0, false, under);
         }
         if (airDark || gateAir || pxc === AIR_CELL) return under(); // scene background_file, else the biome backdrop (static tile mask: none)
         if (pxc) return pxc;
@@ -527,7 +531,7 @@ export function worldColorAt(world, wx, wy) {
     const mat = world.noiseMatAt?.(gx, gy);
     let rgb = null;
     if (mat && mat.idx !== 255 && mat.names && mat.names[mat.idx] && world.dataDir) {
-      rgb = materialColorAt(world.dataDir, mat.names[mat.idx], wx - DISPLAY_X0, wy - DISPLAY_Y0, false, () => {
+      rgb = materialColorAt(world.dataDir, mat.names[mat.idx], wx - dispX0(world), wy - DISPLAY_Y0, false, () => {
         const v = noiseAir();
         return v === undefined ? bgPlaneAt(world, ttx, tty, wx, wy) : v;
       });
@@ -699,7 +703,7 @@ const areaOwner = (world, a) => (u, v) => biomeAtPixel(world.config, u + (world.
 export async function buildWangScenes(world) {
   const readSceneImage = (rel) => { try { return readPng(path.join(world.dataDir, rel.replace(/^data\//, ""))); } catch { return null; } };
   // recorded ops, per-chunk materialization (chunk-store.mjs); MAPGEN_EAGER_TEMPLATES=1 = the eager Map reference
-  const scenes = process.env.MAPGEN_EAGER_TEMPLATES === "1" ? new Map() : new LazyChunkStore();
+  const scenes = process.env.MAPGEN_EAGER_TEMPLATES === "1" ? new Map() : new LazyChunkStore({ originX: world.config.originX, canvasW: world.config.map.width + 1 });
   const csv = loadWangScriptsCsv(world.dataDir);
   const hosts = new Map();
   const log = [];
@@ -778,15 +782,14 @@ export function wangEntities(world, flags) {
 // with NO flags held (the capture's extra segments = its player's unlocks).
 // the spliced scenes a pixel-scene table lists (null table = the base game's: all of SPLICE_PNGS)
 function splicedNames(world) {
-  if (!world.pixelTable || world.pixelTable === "_pixel_scenes") return { has: () => true };
-  const xml = fs.readFileSync(path.join(world.dataDir, `biome/${world.pixelTable}.xml`), "utf-8");
-  return new Set([...xml.matchAll(/<File>data\/biome_impl\/spliced\/([a-z_0-9]+)\.xml<\/File>/g)].map((m) => m[1]));
+  if (!world.pixelTable || (world.pixelTable === "_pixel_scenes" && !world.mode)) return { has: () => true };
+  return splicedNamesOf(world.dataDir, world.pixelTable); // a mode's own table (Nightmare) lists fewer
 }
 function buildImageSpawns(world) {
   // A34 (D): the entity picks here follow world.flags — the BUILD-TIME flags (the splice triggers'
   // HasFlagPersistent gates) of a full world, the report's own in the server's spawn-only report worlds;
   // a report on a full world re-derives only the wang + temple lanes (b:qjf9). Debt row: ISSUES §A34.
-  const store = new LazyChunkStore();
+  const store = new LazyChunkStore({ originX: world.config.originX, canvasW: world.config.map.width + 1 });
   const csv = loadWangScriptsCsv(world.dataDir);
   const hosts = new Map();
   // The holy mountains' lane runs FIRST (the perk deck is dealt in load order, TEMPLE_NEXT_PERK_INDEX);
@@ -815,6 +818,8 @@ function buildImageSpawns(world) {
     ...loadPixelSceneTable(world.dataDir, world.pixelTable)
       .filter((e) => e.material && !e.entityOnly && (!world.pw || Math.floor((e.x + world.pwW / 2) / world.pwW) === world.pw))
       .map((e) => ({ file: e.material, x: e.x - world.pwDx, y: e.y })),
+    // the game mode's OnWorldInitialized scenes (Nightmare's clean_entrance clears)
+    ...(world.modeScenes ?? []).filter((e) => e.material).map((e) => ({ file: e.material, x: e.x, y: e.y })),
   ];
   const readImage = (rel) => { try { return readPng(path.join(world.dataDir, rel.replace(/^data\//, ""))); } catch { return null; } };
   let calls = [];
@@ -913,12 +918,12 @@ function edgePixelAt(world, gx, gy, wx, wy) {
     return [bd.pixels[q], bd.pixels[q + 1], bd.pixels[q + 2]];
   };
   if (r.solid && !edgeAir) {
-    const rgb = r.name ? materialColorAt(world.dataDir, r.name, wx - DISPLAY_X0, wy - DISPLAY_Y0, false, edgeAirAt) : null;
+    const rgb = r.name ? materialColorAt(world.dataDir, r.name, wx - dispX0(world), wy - DISPLAY_Y0, false, edgeAirAt) : null;
     return noiseColor(world, Math.floor(gx / CHUNK), Math.floor(gy / CHUNK), 1, rgb);
   }
   if (wangEmpty && !edgeAir) {
     const liq = settledLiquidAbove(world, wx, wy);
-    if (liq) return materialColorAt(world.dataDir, liq, wx - DISPLAY_X0, wy - DISPLAY_Y0, false, edgeAirAt);
+    if (liq) return materialColorAt(world.dataDir, liq, wx - dispX0(world), wy - DISPLAY_Y0, false, edgeAirAt);
   }
   return edgeAirAt();
 }
@@ -944,7 +949,7 @@ function binCellMaterial(world, a, raw, ax, ay, wx, wy) {
   let mats = _settleMats.get(world);
   if (!mats) { mats = loadMaterials(world.dataDir); _settleMats.set(world, mats); }
   if (rr === gg && gg === bb) {
-    const cell = workCellAt(rr, gg, bb, mats, ensureSurfaceTable(world.dataDir, a.def), wx - DISPLAY_X0, wy - DISPLAY_Y0);
+    const cell = workCellAt(rr, gg, bb, mats, ensureSurfaceTable(world.dataDir, a.def), wx - dispX0(world), wy - DISPLAY_Y0);
     return cell.material ?? null;
   }
   const m = mats.get(((rr << 16) | (gg << 8) | bb).toString(16).padStart(6, "0"));
@@ -1060,8 +1065,8 @@ function workColorAt(world, tx, ty, gx, gy, wx, wy) {
         // biome (the centre is ≥ 41 px from every edge ⇒ undisplaced, C187)
         const jobDef = biomeChunkDef(world.config, Math.floor(wx / CHUNK), Math.floor(wy / CHUNK) - SKY_ROWS) ?? def;
         const cell = workCellAt(raw.rgb[p], raw.rgb[p + 1], raw.rgb[p + 2],
-          world.workMaterials, ensureSurfaceTable(world.dataDir, jobDef), gx - DISPLAY_X0, gy - DISPLAY_Y0);
-        if (cell.material) return materialColorAt(world.dataDir, cell.material, wx - DISPLAY_X0, wy - DISPLAY_Y0);
+          world.workMaterials, ensureSurfaceTable(world.dataDir, jobDef), gx - dispX0(world), gy - DISPLAY_Y0);
+        if (cell.material) return materialColorAt(world.dataDir, cell.material, wx - dispX0(world), wy - DISPLAY_Y0);
       }
     }
   }
@@ -1097,15 +1102,24 @@ function workColorAt(world, tx, ty, gx, gy, wx, wy) {
 // drops) differ from the main world's. The map, the fill and the tiles stay in the main world's frame.
 // `spawnLanes: false` (with spawnOnly) = the FILL only (zones: grid / areas / errors): no scene / init / temple / wang
 // entity lanes — `ready` then resolves once every area map is built.
-export function ensureWorld(baseSeed, dataDir, { cacheDir = null, onProgress = () => {}, flags = null, ng = 0, spawnOnly = false, pw = 0, spawnLanes = true, onSpawnProgress = null } = {}) {
+// `mode` = a GAME MODE (lib/game-mode.mjs, C206; "nightmare"): the mod's files laid over data/ — EVERY lane below runs on that
+// overlay directory (the mod's biome-map script, scripts, scenes, Lua appends), `dataDir` stays the plain game data's path.
+// Nightmare + NG+ / parallel worlds are not generated (the NG+ world replaces the mod's BIOME_MAP and its init scenes;
+// unread), so they throw rather than show a world that is not the game's.
+export function ensureWorld(baseSeed, gameDataDir, { cacheDir = null, onProgress = () => {}, flags = null, ng = 0, spawnOnly = false, pw = 0, spawnLanes = true, onSpawnProgress = null, mode = null } = {}) {
+  const modeId = normalizeMode(mode);
+  if (modeId && (ng > 0 || pw)) throw new Error(`${modeId} + ${ng > 0 ? "NG+" : "a parallel world"} is not generated`);
+  const overlay = modeId ? ensureModeOverlay(gameDataDir, modeId) : null;
+  const dataDir = overlay ? overlay.dir : gameDataDir; // every lane reads the game's files through the mod's overlay
   const seed = baseSeed + ng; // the effective seed of every fill / Lua lane below
   let map;
-  if (ng > 0) {
-    const m = generateNgPlusMap(dataDir, baseSeed, ng);
+  const asMap = (m) => {
     const data = new Uint8Array(m.width * m.height * 4);
     m.pixels.forEach((c, i) => { data[4 * i] = (c >> 16) & 255; data[4 * i + 1] = (c >> 8) & 255; data[4 * i + 2] = c & 255; data[4 * i + 3] = 255; });
-    map = { width: m.width, height: m.height, data };
-  }
+    return { width: m.width, height: m.height, data };
+  };
+  if (ng > 0) map = asMap(generateNgPlusMap(dataDir, baseSeed, ng));
+  else if (overlay) map = asMap(runBiomeMapScript(dataDir, baseSeed, 0, overlay.info.biomeMapScript)); // the mod's BIOME_MAP script on the world seed (C202)
   const world = loadWangWorld(dataDir, { map });
   world.dataDir = dataDir; // the noise band's material colours resolve from here
   world.flags = flags ?? new Set(); // the player's persistent flags (spell unlocks); empty = a fresh save
@@ -1115,10 +1129,13 @@ export function ensureWorld(baseSeed, dataDir, { cacheDir = null, onProgress = (
   world.pwW = map ? map.width * 512 - 8 : 70 * 512; // NG+ (64-wide map): the engine's world is 8 px narrower (Telescope getWorldSize)
   world.pwDx = pw * world.pwW;
   world.cacheDir = cacheDir; // the Work lane's raw-bin cache
-  world.cacheKey = ng ? `${seed}_ng${ng}_${baseSeed}` : String(seed);
-  world.pixelTable = ng ? "_pixel_scenes_newgame_plus" : "_pixel_scenes";
+  world.cacheKey = ng ? `${seed}_ng${ng}_${baseSeed}` : modeId ? `${seed}_${modeId}` : String(seed);
+  world.pixelTable = ng ? "_pixel_scenes_newgame_plus" : "_pixel_scenes"; // a mode's overlay carries its own _pixel_scenes.xml
+  world.mode = modeId;
+  // the mode's OnWorldInitialized LoadPixelScene calls, as pixel-scene-table rows
+  world.modeScenes = (overlay?.info.scenes ?? []).map((s) => ({ material: s.mat, visual: s.vis, background: s.bg, x: s.x, y: s.y, entityOnly: false, entity: "" }));
   world.maps = new Map();
-  if (!spawnOnly) world.templates = renderTemplateWorld(dataDir, world.config, seed, { pwDx: world.pwDx, pwW: world.pwW, pixelTable: world.pixelTable }); // template biomes (sync, cached art)
+  if (!spawnOnly) world.templates = renderTemplateWorld(dataDir, world.config, seed, { pwDx: world.pwDx, pwW: world.pwW, pixelTable: world.pixelTable, extraScenes: world.modeScenes, splicedOnly: modeId ? splicedNamesOf(dataDir, world.pixelTable) : null }); // template biomes (sync, cached art)
   world.spawnLanes = spawnLanes || !spawnOnly;
   world.onSpawnProgress = onSpawnProgress; // (stage, done, total): the report job's progress feed
   if (world.spawnLanes) world.imageSpawns = buildImageSpawns(world); // spawn triggers inside the spliced/fixed scene images (the tree's pillars)
