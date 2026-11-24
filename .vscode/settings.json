@@ -24,5 +24,9 @@
     "public/noitamap/**": true,
     "dist/**": true
   },
-  "search.followSymlinks": false
+  "search.followSymlinks": false,
+  // vendor/noitamap is a submodule: don't register it as a second Git repo
+  // (its "active" repo flips the Source Control Graph away from this one).
+  "git.detectSubmodules": false,
+  "git.autoRepositoryDetection": "subFolders"
 }

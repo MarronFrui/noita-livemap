@@ -25,12 +25,20 @@
 // 1 s clock tick while not off. Events from a superseded socket are dropped.
 // `describe(model)` is the ONE place link state becomes user-facing text.
 
+/**
+ * Types for the TS consumer (src/main.ts) — without them TS infers the
+ * options from their `() => {}` defaults and `telemetry: null` as `never`.
+ * @typedef {{ seed: number|null, seedText: string, x: number, y: number, biome: string, ts: number|null }} Telemetry
+ * @typedef {{ state: "off"|"connecting"|"waiting"|"live"|"stale"|"retrying", attempt: number, telemetry: Telemetry|null, lastAt: number, retryAt: number, now: number }} LinkModel
+ */
+
 export const STALE_MS = 5000;
 export const RETRY_DELAYS_MS = [1000, 2000, 4000, 8000];
 export const RETRY_MAX_MS = 10000;
 
 export const retryDelay = (attempt) => RETRY_DELAYS_MS[attempt] ?? RETRY_MAX_MS;
 
+/** @returns {LinkModel} */
 export const initialModel = (now = 0) => ({
   state: "off",
   attempt: 0, // consecutive failed connects (reset by a successful open)
@@ -119,6 +127,7 @@ export function describe(m) {
 
 // The effect driver. deps are injectable for tests.
 //   onChange(model, prev) — after every state/telemetry/clock change
+/** @param {{ url: string, onChange?: (model: LinkModel, prev: LinkModel) => void, log?: (message: string) => void }} opts */
 export function createLiveLink({
   url,
   onChange = () => {},
