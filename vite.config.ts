@@ -13,15 +13,18 @@ import path from 'node:path';
 // generator-worker.js, built below).
 function pagesBuild(): Plugin {
   let outDir = path.resolve('dist');
+  const buildId = Date.now().toString(36);
   return {
     name: 'pages-build',
     configResolved(config) { outDir = path.resolve(config.root, config.build.outDir); },
     closeBundle() {
       for (const f of ['live-link.mjs', 'genmap-viewer.mjs', 'genmap-spawns.mjs', 'genmap-tooltip.mjs', 'genmap-fungal.mjs', 'genmap-alchemy.mjs']) {
-        fs.copyFileSync(path.resolve(`src/generator/viewer/${f}`), path.join(outDir, f));
+        // unhashed modules are cached by browsers / the CDN: version every relative viewer import so a new page never meets an old module
+        const src = fs.readFileSync(path.resolve(`src/generator/viewer/${f}`), 'utf8');
+        fs.writeFileSync(path.join(outDir, f), src.replace(/(from\s+")(\.\/[\w-]+\.mjs)(")/g, `$1$2?v=${buildId}$3`));
       }
       const page = path.join(outDir, 'genmap.html');
-      const html = fs.readFileSync(page, 'utf8');
+      const html = fs.readFileSync(page, 'utf8').replace(/(from\s+")(\.\/[\w-]+\.mjs)(")/g, `$1$2?v=${buildId}$3`);
       const marker = '<meta name="genmap-backend" content="server">';
       if (!html.includes(marker)) throw new Error('genmap.html lost its backend marker');
       fs.writeFileSync(page, html.replace(marker, '<meta name="genmap-backend" content="browser">'));
