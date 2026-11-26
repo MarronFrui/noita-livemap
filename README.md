@@ -1,99 +1,78 @@
 # Noita Livemap
 
-A local, live interactive map for [Noita](https://store.steampowered.com/app/881100/Noita/). It is a fork of [acidflow's noitamap](https://github.com/acidflow-noita/noitamap) that shows your live player position on the world map at all times.
+A seed-driven map of [Noita](https://store.steampowered.com/app/881100/Noita/)'s world, generated from our own reconstruction of
+the game's world generation — not from pre-captured tiles. Enter a seed and get the world the game builds for it:
+
+- **The map** — terrain, pixel scenes, holy mountains, The Work (Heaven / Hell), at any zoom.
+- **Spawn overlay** — wands (full stats and spells), chests and their contents, potions, perks and shop spells, orbs, bosses and
+  their drops, essences, runestones…
+- **Tools** — Fungal shift predictions and Alchemy recipes (Lively Concoction / Alchemic Precursor), via
+  [Noitool](https://github.com/TwoAbove/noita-tools)'s engines.
+- **Variants** — New Game+ count, Parallel Worlds (experimental), the Nightmare game mode (unmeasured against a capture).
+- **Live player marker** — a Noita mod writes your position; a small bridge relays it to the map. *Unreleased.*
 
 ![License](https://img.shields.io/badge/license-GPL--3.0-blue.svg)
 
-## How it works
+> **Disclaimer.** Noita is © Nolla Games. This is an unofficial community project, not affiliated with or endorsed by Nolla
+> Games. Noita's game data (images, scripts, materials) remains the property of Nolla Games; the generator reads it to compute
+> the map, and anything derived from it that this project publishes is provided for community tooling only. If you are a rights
+> holder and want something removed, open an issue.
 
-```
-Noita Lua mod  →  telemetry JSON  →  Node bridge  →  frontend  →  noitamap iframe
-```
+## Status
 
-1. **Noita mod** (`mods/noita-live-map/`) writes your seed, biome, and `(x, y)` position to a JSON file in your Noita save folder about 10 times per second.
-2. **Node bridge** (`bridge/`) watches that file and broadcasts updates over WebSocket.
-3. **Frontend** receives the telemetry, displays it, and drives a red player marker inside the embedded noitamap iframe. The Vite dev server is used during development; the final deliverable will be a standalone app.
+The generator runs today as a local Node server on **your own extracted copy of the game data**. The GitHub Pages site serves a
+pre-rendered demo of a single seed (`78633191`); running the generator in the browser for any seed is the release-1 work.
+Fidelity is measured, not assumed: the research record (`research/VERIFIED.md`, `research/ISSUES.md`) lists what is verified
+against the game binary and captures and what is still approximate.
 
-## Quick start
+## Run it locally
 
-### Requirements
-
-- Noita with unsafe mods allowed (the mod writes directly to the save folder).
-- Node.js installed.
-
-### Install
+Requirements: Node.js (CI builds with 22), and Noita's data extracted with `noita.exe -wizard_unpak` (set `NOITA_DATA_DIR`, or it is looked for in
+the usual Windows / WSL / Proton locations).
 
 ```bash
 npm install
-cd bridge && npm install
-cd ../vendor/noitamap && npm install && npm run build
-cd ../..
-npm run copy:noitamap
+# optional, for the Fungal / Alchemy panels and the has-path overlay (MIT, pinned, never modified):
+git clone https://github.com/TwoAbove/noita-tools vendor/noita-tools && git -C vendor/noita-tools checkout 0c7f27c
+
+npm run gen:server      # then open http://localhost:8082/genmap.html
 ```
 
-### Run
+The first view of a seed takes tens of seconds to build; tiles and spawn reports are cached under `mapgen/out/`. A running server
+can use several GB of RAM.
 
-In WSL, the bridge needs polling because `/mnt/c/...` does not forward file-change events:
+### Live tracking (unreleased)
 
-```bash
-# Terminal 1
-npm run dev:bridge
+Needs Noita with unsafe mods allowed (the mod writes to the save folder):
 
-# Terminal 2
-npm run dev
-```
+1. Copy `mods/noita-live-map/` into Noita's `mods/` folder and enable it.
+2. `cd bridge && npm install`, then `npm run dev:bridge` — it watches the telemetry file and broadcasts over WebSocket (`:8080`).
+3. Open the viewer; the player marker follows you.
 
-Then open `http://localhost:5173/` in your browser: the map fills the page and
-the live player marker follows telemetry; the player position is driven by the
-bridge, there are no manual controls.
-
-## Project structure
+## Repository layout
 
 ```
-.
-├── bridge/              # Node bridge: file watcher + WebSocket broadcaster
-├── mapgen/              # Map generation: lib/ + server/ + pipeline/ + experiments/ (see mapgen/README.md)
-├── mapcap/              # Capture-based ground truth: noita-mapcap slicing/analysis/diffing (see mapcap/README.md)
-├── mods/noita-live-map/ # Noita Lua telemetry mod
-├── public/noitamap/     # Built noitamap assets (copied from vendor/noitamap/public)
-├── scripts/             # Build helpers
-├── src/                 # Vite frontend
-├── vendor/noitamap/     # Forked noitamap submodule
-└── vendor/noita-tools/  # plain clone of TwoAbove/noita-tools (gitignored, not a submodule) — powers the viewer's Fungal shifts panel; OBSOLETE as a mapgen reference
+mapgen/             the generator: lib/ (world generation), server/ (tile + spawn server, workers, caches)
+public/genmap.html  the viewer;  src/ — its modules (spawn overlay, tooltips, fungal / alchemy panels, live-link)
+bridge/  mods/noita-live-map/   live tracking
+tests/              the generator's regression suite (npm run test:gen)
+research/           how the generator was derived: reverse-engineering of the game binary, captures, experiments,
+                    the registries — start at research/VERIFIED.md (see research/README.md)
+vendor/             upstream code: noitamap (submodule), noita-tools (plain clone, gitignored)
 ```
 
-## Roadmap
-
-**Generated map (the long-term goal).** Replace noitamap's pre-captured
-tiles with tiles generated on demand for any seed, from our own
-reconstruction of `noita_dev.exe`. The genmap tile server
-(`npm run gen:server`, viewer at `http://localhost:8082/genmap.html`)
-already renders arbitrary seeds and follows the live player. The current
-research frontier lives in `mapgen/VERIFIED.md` §9; defects and debt in
-`mapgen/ISSUES.md`.
-
-Open product work:
-
-- Serve generated tiles inside the noitamap viewer (OpenSeadragon) instead of
-  the captured DZI; carry `?seed=` into that view.
-- Define the fallback for areas that fail to generate (they currently render
-  black).
-- Seed-prediction overlays (fungal shifts — e.g. via
-  [liquidcake's fungus solver](https://pub.colonq.computer/~liquidcake/fungus/) —
-  shops, perks, LC/AP recipes), derived from the game binary/data, drawn as
-  markers on the generated map.
-- Quality of life: configurable telemetry write rate; clearer UI errors when
-  Noita or the bridge is not running; copy less of noitamap's build output.
-- Distribution: package the bridge as one executable; publish the mod to the
-  Steam Workshop (the mod-data folder then becomes the Workshop ID — the
-  bridge must detect it); decide between a browser page and a desktop shell;
-  support save slots other than `save00`.
+`npm test` runs everything; `npm run test:gen` runs the generator suite alone (data-dependent suites skip without the game
+data). Contributor and agent guidance: `AGENTS.md`; the research method: `research/AGENTS.md`.
 
 ## Credits
 
-Map viewer: [noitamap](https://github.com/acidflow-noita/noitamap) by
-acidflow / WUOTE (GPL-3.0).
+- Map viewer foundation: [noitamap](https://github.com/acidflow-noita/noitamap) by acidflow / WUOTE (GPL-3.0).
+- Fungal shift and Alchemy engines, material tables: [Noitool](https://github.com/TwoAbove/noita-tools) by Seva Maltsev
+  (MIT); the has-path overlay data is read from the same clone.
+- Libraries: [fengari](https://github.com/fengari-lua/fengari) (Lua 5.3 in JavaScript, MIT) runs the game's own scripts;
+  [pngjs](https://github.com/pngjs/pngjs) (MIT); [sharp](https://github.com/lovell/sharp) (Apache-2.0, dev tooling).
+- Noita and all of its data: © Nolla Games.
 
 ## License
 
-GPL-3.0, inherited from the noitamap fork.
+GPL-3.0 (see `LICENSE`), inherited from the noitamap fork.

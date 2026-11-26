@@ -36,7 +36,7 @@
 // the_sky / the_end on cols 27..41 — whose <Materials> re-classify every
 // placeholder cell (Heaven = cloud, Hell = skullrock); explicit materials
 // (sand, water…) pass through. Holy-mountain / noise rows have no P content
-// ⇒ air gaps. Layout match: mapgen/experiments/2026-11-08-work-layout-match.mjs.
+// ⇒ air gaps. Layout match: research/experiments/2026-11-08-work-layout-match.mjs.
 
 import { latticeVal2d, simplex2d } from "./noise-proto.mjs";
 import { classify } from "./surface-level.mjs";

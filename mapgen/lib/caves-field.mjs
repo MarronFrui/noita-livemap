@@ -34,7 +34,7 @@
 //   - walkChain's per-roll draw counts are the model's; the phase ORDER is
 //     byte-cited.
 //   - spawn-lane selector/scatter draws of the L2/L3 lanes: BYTE-CORRECT as modeled
-//     (A17, tests/a17-l2l3-spawn-gate.test.mjs): the lookups are >= 0 but the L2/L3
+//     (A17, research/tests/a17-l2l3-spawn-gate.test.mjs): the lookups are >= 0 but the L2/L3
 //     gates are `index > 0` (JLE) and spawn_items = index 0 (the smallest CSV color),
 //     so after the coin draw the lane skips. The WALK gates `>= 0` (JL), so its chain
 //     (D3/D4/scatter) runs and is ported (walkChain, `walk.spawn`).
@@ -779,7 +779,7 @@ export function buildCavesField(dataDir, def, seed, paintStamps = false, opts = 
   //     u_g: the spawn coin ⌊101·u⌋ < 5 → the lookup indices gate the selector
   //       draw: `small > 0` and `items > 0` (JLE @0x8f2474/0x8f2481); spawn_items
   //       = vector index 0 (the smallest CSV color) ⇒ ALWAYS skipped ⇒ no
-  //       selector/scatter draws (byte-correct, A17 tests/a17-l2l3-spawn-gate).
+  //       selector/scatter draws (byte-correct, A17 research/tests/a17-l2l3-spawn-gate).
   let l2Calls = 0;
   let armSign = 1; // the [−0x104] slot
   if (Math.trunc(101 * prng.next()) < 50) armSign = -1;

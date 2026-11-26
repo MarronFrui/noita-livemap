@@ -1,7 +1,7 @@
 // NollaPrng — exact-port contract tests (no game data needed).
 //
 // The port is game-verified: 100.00% on 2,113,568 oracle draws across 4 seeds
-// (mapgen/VERIFIED.md §2, probe mod mods/noita-livemap-rng-probe/). These
+// (research/VERIFIED.md §2, probe mod research/mods/noita-livemap-rng-probe/). These
 // tests pin that verified behavior as API + regression baselines.
 
 import { describe, test, expect } from "vitest";
@@ -70,7 +70,7 @@ describe("NollaPrng semantics", () => {
   });
 
   // C-truncation semantics: the port must truncate toward zero, not floor —
-  // trunc !== floor on negatives (mapgen/ABOUT_MATH.md §1, widthCells).
+  // trunc !== floor on negatives (research/ABOUT_MATH.md §1, widthCells).
   test("negative seeds still produce a valid stream (Schrage form)", () => {
     for (const s of [-1, -3, -999, -2147483646]) {
       const r = new NollaPrng(s);
@@ -102,7 +102,7 @@ describe("NollaPrng semantics", () => {
 describe("seededPrng — SetRandomSeed mixer", () => {
   // Regression pin for the signedness fix in setRandomSeedHelper2
   // (`>>> 0` on the final mix; found via the Lua RNG oracle crosscheck,
-  // mapgen/ABOUT_MATH.md §6, 2026-09-03).
+  // research/ABOUT_MATH.md §6, 2026-09-03).
   test("pinned output state for (ws, x, y)", () => {
     expect(seededPrng(78633191, 3, 7).seed).toBe(788165273);
   });

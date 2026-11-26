@@ -1,10 +1,9 @@
-// 100% API-compatibility surface: every public export of every mapgen lib
-// module is pinned by type. A failed assert here means a public API changed —
+// 100% API-compatibility surface: every public export of every generator lib
+// module (the research-only modules are pinned in research/tests/api-surface-research.test.mjs) is pinned by type. A failed assert here means a public API changed —
 // intentional API changes must update this file and the change-log entry.
 
 import { describe, test, expect } from "vitest";
 import * as wangJS from "../../mapgen/lib/wang-js.mjs";
-import * as coords from "../../mapgen/lib/coords.mjs";
 import * as generateExact from "../../mapgen/lib/generate-exact.mjs";
 import * as colorize from "../../mapgen/lib/colorize.mjs";
 import * as worldGen from "../../mapgen/lib/world-gen.mjs";
@@ -13,9 +12,6 @@ import * as images from "../../mapgen/lib/images.mjs";
 import * as biomes from "../../mapgen/lib/biomes.mjs";
 import * as paths from "../../mapgen/lib/paths.mjs";
 import * as templateRender from "../../mapgen/lib/template-render.mjs";
-import * as plz from "../../mapgen/lib/plz.mjs";
-import * as mapFormat from "../../mapgen/lib/map-format.mjs";
-import * as spec from "../../mapgen/lib/map-format-spec.mjs";
 import * as cavesField from "../../mapgen/lib/caves-field.mjs";
 import * as surfaceLevel from "../../mapgen/lib/surface-level.mjs";
 
@@ -27,23 +23,6 @@ describe("wang-js.mjs", () => {
     expect(wangJS.buildTileset.length).toBe(1);
     expect(wangJS.generateCorner.length).toBe(6);
     expect(wangJS.seqAttempt.length).toBe(4);
-  });
-});
-
-describe("coords.mjs", () => {
-  test("exports match the documented surface", () => {
-    expect(Object.keys(coords).sort()).toEqual([
-      "ANCHOR", "CELL", "CHUNK", "CORRECTION", "OFFSET_X", "OFFSET_Y",
-      "chunkOfBiomePixel", "chunkToBigMapRect", "worldOfBiomePx",
-    ]);
-  });
-  test("coordinate constants are the verified values", () => {
-    expect(coords.CHUNK).toBe(512); // chunk size (VERIFIED.md §1)
-    expect(coords.CELL).toBe(10); // 1 atlas cell = 10 world px
-    expect(coords.OFFSET_X).toBe(35);
-    expect(coords.OFFSET_Y).toBe(14); // biome_offset_y
-    expect(coords.ANCHOR).toHaveProperty("mode");
-    expect(coords.CORRECTION).toEqual({ offsetX: 0, offsetY: 0, flipX: false, flipY: false });
   });
 });
 
@@ -162,30 +141,5 @@ describe("template-render.mjs", () => {
       "SPLICE_PNGS", "TEMPLATE_SHADES", "TPL_AIR", "blitBackdrop", "blitFixedArt", "blitScene", "blitSplicedScenes", "initLaneEntities",
       "loadPixelSceneTable", "parseInitPixelScenes", "renderTemplateChunk", "renderTemplateWorld", "runInitLane", "runInitScenes", "splicedNamesOf",
     ]); // splicedNamesOf: a game mode's pixel-scene table lists fewer spliced scenes (C206); blitScene: the wang spawn-scene lane (I54); SPLICE_PNGS + loadPixelSceneTable: the image-spawn lane (I55); dig #226: + blitFixedArt (its air-skip pin)
-  });
-});
-
-describe("plz.mjs", () => {
-  test("exports match the documented surface", () => {
-    expect(Object.keys(plz).sort()).toEqual([
-      "PLZ_HEADER_BYTES", "PLZ_RAW_THRESHOLD",
-      "decodePlz", "decodePlz1", "decodePlz2", "parsePlzHeader", "plzLevel",
-    ]);
-    expect(plz.PLZ_HEADER_BYTES).toBe(24);
-    expect(plz.PLZ_RAW_THRESHOLD).toBe(0x80); // loader gate 0x90E644
-  });
-});
-
-describe("map-format.mjs", () => {
-  test("spec constants and exports are self-consistent", () => {
-    expect(mapFormat.MAP_FORMAT_ID).toBe("noita-livemap/map");
-    expect(mapFormat.MAP_FORMAT_VERSION).toBe(1);
-    expect(mapFormat.MAX_ATTEMPT).toBe(99); // driver runs at most 100 attempts
-    expect(mapFormat.REQUIRED_KEYS).toEqual([
-      "format", "version", "key", "seed", "attempt", "width", "height", "palette", "px",
-    ]);
-    expect(Object.keys(spec).sort()).toEqual([
-      "FIELD_TYPES", "MAP_FORMAT_ID", "MAP_FORMAT_VERSION", "MAX_ATTEMPT", "REQUIRED_KEYS",
-    ].sort());
   });
 });

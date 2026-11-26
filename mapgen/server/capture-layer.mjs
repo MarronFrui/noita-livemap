@@ -11,9 +11,9 @@ import { worldColorAt } from "../lib/world-gen.mjs";
 // The game's runtime-computed lanes (the splice/fixed-scene driver fills, the
 // deep fill bands) are only partially recovered — their cells currently show
 // approximations. At the captured seed the viewer can instead take those world
-// px straight from the capture tiles (mapgen/out/ref = noita-mapcap's own
+// px straight from the capture tiles (research/out/ref = noita-mapcap's own
 // output for seed 78633191 = the game's true pixels, M-grade ground truth,
-// mapcap/README). Frame law: canvas px = world px + (17920, 31744) (C145),
+// research/mapcap/README). Frame law: canvas px = world px + (17920, 31744) (C145),
 // so capture `X_Y.png` (the game chunk X−35, Y−14) = canvas chunk (X, Y+48),
 // 1:1 px (empirically pinned: our tile 40_63 lava-family count = 81,897 vs
 // the capture's 40_15 = 80,268, and 40_64 = 242,351 both).
@@ -26,7 +26,7 @@ import { worldColorAt } from "../lib/world-gen.mjs";
 // ?c=1 on the tile URL. Stand-in (A10): removed once the field noise law +
 // scene fill laws compose at the demo seed.
 export const CAPTURE_SEED = 78633191;
-const CAPTURE_DIR = path.join(repoRoot, "mapgen/out/ref");
+const CAPTURE_DIR = path.join(repoRoot, "research/out/ref");
 export const CAPTURE_DEFAULT = process.env.CAPTURE_LAYER === "1";
 const captureTiles = new Map(); // "tx,ty" -> Uint8Array(512*512*3) | null (absent)
 const captureLru = [];

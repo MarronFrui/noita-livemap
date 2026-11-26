@@ -5,7 +5,7 @@
 // with the hosting biome's MaterialComponent band shades.
 // A generator-local template read + grey = keep-content measures fG 0.6608
 // and water overlap 38292 here, so the pins (≥ 0.95 / ≥ 42000) reject it
-// (reproduce: mapgen/experiments/2026-10-19-dig170-lake-band-counts.mjs).
+// (reproduce: research/experiments/2026-10-19-dig170-lake-band-counts.mjs).
 // The capture is solid at fR = 0.9998; the residual ~4.5% gen-air = the
 // art's black "below shows" cells whose base lane is open (ISSUES I39).
 //
@@ -18,7 +18,7 @@ import { describe, test, expect } from "vitest";
 import { worldColorAt } from "../../mapgen/lib/world-gen.mjs";
 import { dataDir, hasNoitaData, repoRoot, CAPTURE_SEED } from "../helpers/data.mjs";
 
-const CAPTURE = path.join(repoRoot, "mapgen/out/ref/40_14.png");
+const CAPTURE = path.join(repoRoot, "research/out/ref/40_14.png");
 const hasCapture = fs.existsSync(CAPTURE);
 
 describe.skipIf(!hasNoitaData() || !hasCapture)("lake band (tile 40_14, rows 160-287) — dig #170 count law (E1)", () => {

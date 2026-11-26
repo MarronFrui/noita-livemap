@@ -7,7 +7,7 @@ Run the gate battery in this order and report each result explicitly
 
 0. Mandatory-gate wiring: `git config core.hooksPath .githooks` must
    resolve (self-heal if unset) — the dig gates in
-   `scripts/precommit-gates.mjs` run at commit time, git-natively.
+   `research/scripts/precommit-gates.mjs` run at commit time, git-natively.
 
 1. `npm test` — must be all-pass. Verify the data-dependent suites RAN
    (not skipped): the report must show the oracle describe blocks
@@ -39,7 +39,7 @@ const fs = require("fs");
 const { execSync } = require("child_process");
 const commits = execSync("git log --format=\"%ct %h %s\" -30", {encoding:"utf8"}).trim().split("\n").map(l => { const [t, h, ...s] = l.split(" "); return { t: +t, h, s: s.join(" ") }; });
 let journal = [];
-try { journal = fs.readFileSync("mapgen/extractions/.gate-journal.log", "utf8").trim().split("\n"); } catch {}
+try { journal = fs.readFileSync("research/extractions/.gate-journal.log", "utf8").trim().split("\n"); } catch {}
 const jts = journal.filter(l => l.includes(" commit-msg ok")).map(l => +l.split(" ")[0]);
 const js = jts.length ? Math.min(...jts) - 300 : Infinity; // grandfather pre-journal commits
 const bypassed = commits.filter(c => c.s.startsWith("dig #") && c.t > js && !jts.some(j => Math.abs(j - c.t) < 150));

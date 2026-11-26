@@ -106,7 +106,7 @@ describe.skipIf(!hasData)("splice fill lane (dig #172)", () => {
   const capExact = async ([y0, y1]) => {
     const { readPng } = await import("../../mapgen/lib/images.mjs");
     const path = await import("node:path");
-    const cap = readPng(path.join(process.cwd(), "mapgen/out/ref/40_14.png"));
+    const cap = readPng(path.join(process.cwd(), "research/out/ref/40_14.png"));
     const artImg = readPng(DATA_DIR + "/biome_impl/spliced/mountain_lake.png");
     const { loadBiomeConfig } = await import("../../mapgen/lib/biomes.mjs");
     const { blitSplicedScenes } = await import("../../mapgen/lib/template-render.mjs");
@@ -124,7 +124,7 @@ describe.skipIf(!hasData)("splice fill lane (dig #172)", () => {
     }
     return { n, exact: ex / n, painted: painted / n };
   };
-  const hasCap = fs.existsSync("mapgen/out/ref/40_14.png");
+  const hasCap = fs.existsSync("research/out/ref/40_14.png");
 
   test.skipIf(!hasCap)("L1 (I63): the mid band's grey cells match the capture's colour (old driver fill 0.138)", async () => {
     const r = await capExact([192, 447]);

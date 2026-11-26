@@ -24,7 +24,7 @@
 //     the warp args + the smoothstep ±1 snap).
 //  2. full equivalence — per-cell mask ≡ (field > 0.5 ∧ classify hit) on
 //     BOTH a sky row (canvas ty 48) and the
-//     true surface row (canvas ty 60 = biome row 12, mapcap/README.md zones
+//     true surface row (canvas ty 60 = biome row 12, research/mapcap/README.md zones
 //     spawn-surface j=12), with non-triviality counts on each side of the
 //     gate (cells rejected at field ≤ 0.5; cells solid).
 //  3. frame probes — constructed soil-exclusive v = 0.505 at REAL lane
@@ -61,7 +61,7 @@ const WORLD_Y0 = (48 + 14) * 512; // 31744 — C80 world y origin (biome row 14)
 const MIN_X = 159.0; // biomeCfg constants (noise-terrain.mjs:101)
 const MAX_X = 223.0;
 
-const SKY_ROW = 48; // canvas ty — biome row 0 (sky per mapcap/README.md §Predetermined zones, j=1..13)
+const SKY_ROW = 48; // canvas ty — biome row 0 (sky per research/mapcap/README.md §Predetermined zones, j=1..13)
 const SURF_ROW = 62; // canvas ty — biome row 14 = the C80 world-row origin (the
 // mines-band caves-field chunk, the C48 bty14 tiles). The caves field reads
 // the WORLD frame — row 12 is sky (air), so the first field-reading chunk

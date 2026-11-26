@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, test, expect } from "vitest";
 import { panelCats, SPAWN_CATS, catOf, defaultEnabled, enabledAtZoom, tooltip, visible, hit, counts, itemName, itemHint, MATERIAL_NAMES, BOSS_NAMES, EGG_NAMES, EGG_ICONS, STONE_NAMES, STONE_ICONS, ESSENCE_NAMES, ESSENCE_ICONS, ITEM_NAMES, ITEM_ICONS, BOOK_NAMES, BOOK_ICONS, PERK_ICON_FILES, perkIconPath, PROP_NAMES, PROP_ICONS, titleCase, humanize, spawnIconPath, describeSpawnLoad } from "../src/genmap-spawns.mjs";
-import { sourceExe } from "../scripts/rea-lib.mjs";
+import { findNoitaInstallDir } from "../mapgen/lib/game-mode.mjs";
 import { dataDir } from "./helpers/data.mjs";
 
 const S = [
@@ -251,7 +251,7 @@ describe("itemHint", () => {
 });
 
 // DATA-BACKED: the names above are the game's own (data/translations/common.csv + materials.xml)
-const CSV = [dataDir && path.join(dataDir, "translations/common.csv"), path.join(path.dirname(sourceExe()), "data/translations/common.csv")].filter(Boolean).find((p) => fs.existsSync(p));
+const CSV = [dataDir && path.join(dataDir, "translations/common.csv"), findNoitaInstallDir() && path.join(findNoitaInstallDir(), "data/translations/common.csv")].filter(Boolean).find((p) => fs.existsSync(p));
 
 describe.skipIf(!CSV || !dataDir)("game-data names", () => {
   const en = {};

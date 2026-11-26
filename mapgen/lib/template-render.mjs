@@ -2,7 +2,7 @@
 // scenes + per-biome terrain fills. Authority: the game's own data (biome
 // XML Topology/Materials, scripts/biomes/*.lua compositions) + capture
 // calibration. The banded fills below are approximations on world-seeded
-// fBm (stand-in). The plz codec lives in mapgen/lib/plz.mjs (VERIFIED §10);
+// fBm (stand-in). The plz codec lives in research/lib/plz.mjs (VERIFIED §10);
 // the splice-scene paint classification (air/miss skips in
 // blitSplicedScenes) is capture-verified (I9). Open (I40): the
 // *_visual.png / _visual.plz layers are not applied and blitFixedArt paints
@@ -489,7 +489,7 @@ export const SPLICE_PNGS = [
 // Gourd cave, the buried skull, the mountain lake, the watercave. Each splice piece is a pixel scene at a LITERAL position
 // (biome_impl/spliced/<name>.xml pos_x / pos_y), so no parallel copy exists; what the player sees there is "a completely empty
 // block" = the biome's own generation with the scene absent. MEASURED vs the noitamap west capture (seed 78633191, native level
-// 17; mapgen/experiments/2026-11-24-pw-splice-empty.mjs, exact-colour share over the 69 chunks the splice images touch):
+// 17; research/experiments/2026-11-24-pw-splice-empty.mjs, exact-colour share over the 69 chunks the splice images touch):
 // the main-world art drawn in the west world 43.85 %, every touched chunk forced to AIR 51.33 %, every image px forced to AIR
 // 62.50 %, no splice at all 78.93 % (lake_statue 98 %, mountain_lake 96 %, boss_arena 91 %, many chunks 100 %).
 export function blitSplicedScenes(buffers, dataDir, config, seed = 0, only = null, { pwDx = 0 } = {}) {

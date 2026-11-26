@@ -375,9 +375,9 @@ describe("makeCavesRandom — the derived generator Random (CE walk list, seed 7
   });
 });
 
-// ── the E1 ledger: the port's per-walk list == the game's (CE log, mapgen/fixtures/oracle/ce-walk-list-78633191.json) ──
+// ── the E1 ledger: the port's per-walk list == the game's (CE log, tests/fixtures/oracle/ce-walk-list-78633191.json) ──
 describe.skipIf(!hasNoitaData())("buildCavesField walk list == the game's CE walk list (seed 78633191)", () => {
-  const fx = JSON.parse(fs.readFileSync(path.join(repoRoot, "mapgen/fixtures/oracle/ce-walk-list-78633191.json"), "utf8"));
+  const fx = JSON.parse(fs.readFileSync(path.join(repoRoot, "tests/fixtures/oracle/ce-walk-list-78633191.json"), "utf8"));
   const near = (a, b) => Math.abs(a - b) <= 1e-4 * Math.max(1, Math.abs(b)); // the CE log prints %.6g
   const check = (name, expected) => {
     const def = [...loadBiomeConfig(dataDir).biomes.values()].find((d) => d.name === name && d.bitmapCaves);
@@ -502,7 +502,7 @@ describe("buildCavesField — fn C1 + the byte-cited composition order", () => {
 });
 
 // ── the C48 oracle byte bar (data-dependent; auto-skips without artifacts) ──
-const oraclePath = path.join(repoRoot, "mapgen/out/oracle/caves-grid-2026-09-21.json");
+const oraclePath = path.join(repoRoot, "research/out/oracle/caves-grid-2026-09-21.json");
 const hasOracle = fs.existsSync(oraclePath);
 
 describe.skipIf(!hasNoitaData() || !hasOracle)("the C48 oracle byte bar (seed 78633191, grid_0x26599020)", () => {
@@ -583,7 +583,7 @@ describe.skipIf(!hasNoitaData())("the CE full-grid bar — the game's hills grid
   const def = () => [...loadBiomeConfig(dataDir).biomes.values()].find((d) => d.name === "_EMPTY_" && d.bitmapCaves);
   for (const [seed, gameCarved] of [[78633191, 35142], [78633192, 31126]]) {
     test(`seed ${seed}: >= 97 % of the 131,072 cells agree and the carved area is within 2 %`, () => {
-      const b = fs.readFileSync(path.join(repoRoot, `mapgen/fixtures/oracle/ce-grid-hills-${seed}.f32`));
+      const b = fs.readFileSync(path.join(repoRoot, `tests/fixtures/oracle/ce-grid-hills-${seed}.f32`));
       const g = new Float32Array(b.buffer, b.byteOffset, b.length / 4);
       expect(g.length).toBe(512 * 256);
       const r = buildCavesField(dataDir, def(), seed);
@@ -602,7 +602,7 @@ describe.skipIf(!hasNoitaData())("the CE full-grid bar — the game's hills grid
 describe.skipIf(!hasNoitaData())("the CE byte plane — desert, both seeds (A17 d1i)", () => {
   for (const seed of [78633191, 78633192]) {
     test(`seed ${seed}: the port's plane equals the game's cell for cell (values included)`, () => {
-      const pl = fs.readFileSync(path.join(repoRoot, `mapgen/fixtures/oracle/ce-plane-desert-${seed}.u8`));
+      const pl = fs.readFileSync(path.join(repoRoot, `tests/fixtures/oracle/ce-plane-desert-${seed}.u8`));
       const def = [...loadBiomeConfig(dataDir).biomes.values()].find((d) => d.name === "desert" && d.bitmapCaves);
       const r = buildCavesField(dataDir, def, seed);
       let diff = 0, nz = 0;

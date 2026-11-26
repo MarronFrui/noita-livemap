@@ -43,7 +43,7 @@ describe.skipIf(!hasNoitaData())("the noise lane is per pixel (desert chunk 45_1
     expect(mixed).toBeGreaterThan(300);
   });
   test("the current-build capture (frozen91 45_17): the per-px verdict agrees >= 0.95, the old cell mask <= 0.93 (measured 0.9590 / 0.9232)", () => {
-    const bits = fs.readFileSync(path.join(import.meta.dirname, "../../mapgen/fixtures/oracle/frozen91-solid-45_17.u1"));
+    const bits = fs.readFileSync(path.join(import.meta.dirname, "../fixtures/oracle/frozen91-solid-45_17.u1"));
     let n = 0, ap = 0, ac = 0;
     for (let y = 0; y < 512; y += 2) for (let x = 0; x < 512; x += 2) {
       const cap = (bits[(512 * y + x) >> 3] >> (x & 7)) & 1;

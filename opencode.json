@@ -3,7 +3,7 @@
   "mcp": {
     "rea": {
       "type": "local",
-      "command": ["bash", "scripts/rea-mcp.sh"],
+      "command": ["bash", "research/scripts/rea-mcp.sh"],
       "enabled": true
     }
   }

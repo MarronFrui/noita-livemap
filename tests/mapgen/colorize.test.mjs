@@ -1,4 +1,4 @@
-// colorize.mjs contracts + issue-regression I8 (mapgen/ISSUES.md).
+// colorize.mjs contracts + issue-regression I8 (research/ISSUES.md).
 
 import { describe, test, expect } from "vitest";
 import {

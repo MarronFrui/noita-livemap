@@ -68,7 +68,7 @@ describe("world id", () => {
 // The spliced structures (the Giant Tree + Kantele, the Lava Lake + its orb, the Laboratory with Kolmi and the seventh holy mountain,
 // the Moon, the Lake Island, the Gourd cave, the buried skull, ...) exist in the MAIN world only: each splice piece is a pixel scene at
 // a literal position, and a parallel world shows the biome's own generation there ("a completely empty block"). Measured against the
-// noitamap west / east capture: mapgen/experiments/2026-11-24-pw-splice-empty.mjs (exact-colour share over the splice chunks 43.85 % with
+// noitamap west / east capture: research/experiments/2026-11-24-pw-splice-empty.mjs (exact-colour share over the splice chunks 43.85 % with
 // the main-world art drawn, 78.93 % with none; the final render 81.58 % west / 81.49 % east).
 describe.skipIf(!hasNoitaData())("parallel worlds carry no spliced structure", () => {
   const entityFiles = (w) => (w.imageSpawnEntities ?? []).map((e) => e.path.split("/").pop().replace(/\.xml$/, ""));

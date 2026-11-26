@@ -451,7 +451,7 @@ export function colorizeArea(map, w, h, opts) {
   const noiseSalt = Math.imul(seed | 0, 2654435761) ^ 0x9e3779b9;
   // Single-material biomes (e.g. lake_deep declares only water): the game
   // fills the atlas's white placeholder art with the biome's material, not a
-  // generic soil/sand/rock mix. (I8, mapgen/ISSUES.md)
+  // generic soil/sand/rock mix. (I8, research/ISSUES.md)
   const singleMaterial =
     extras.materials?.length === 1 && !extras.materials[0].rare
       ? extras.materials[0].name

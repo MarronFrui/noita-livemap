@@ -32,7 +32,7 @@ const sharedWorld = async () => {
 };
 afterAll(() => { releaseWorld(_sharedWorld); _sharedWorld = null; });
 
-describe("canvas constants (VERIFIED.md / mapgen/ISSUES.md verified extensions)", () => {
+describe("canvas constants (VERIFIED.md / research/ISSUES.md verified extensions)", () => {
   test("chunk = 512 world px; world = 71x144 chunks + 48 sky rows", () => {
     expect(CHUNK).toBe(512);
     expect(SKY_ROWS).toBe(48);
@@ -611,7 +611,7 @@ describe.skipIf(!hasNoitaData())("winter-band rows law (dig #211) — the surfac
   // 54..61 = the mask's winter/mountain noise band): the ty < 62 arm of
   // world-gen.mjs classifies like the ty >= 62 arm and a miss = air, so the
   // flat unclassified (106,90,68) share at (17,61) is ~0 (METER-CLASS: E1;
-  // repro mapgen/experiments/2026-11-03-dig211-lane-attribution.mjs).
+  // repro research/experiments/2026-11-03-dig211-lane-attribution.mjs).
   test("tile (17,61) carries no flat noiseColor px (old law: 73.2%)", async () => {
     const world = await sharedWorld();
       let flat = 0, n = 0;
@@ -1217,7 +1217,7 @@ describe.skipIf(!hasNoitaData())("C78 (A17 d1k) — the noise lane registers at 
   test("worldColorAt agrees >= 0.92 with the capture's solid mask at (0, 0); the old (11, 12) sampling stays <= 0.87", async () => {
     const world = await sharedWorld();
     const { readPng } = await import("../../mapgen/lib/images.mjs");
-    const bits = fs.readFileSync(path.join(repoRoot, "mapgen/fixtures/oracle/frozen91-solid-45_17.u1"));
+    const bits = fs.readFileSync(path.join(repoRoot, "tests/fixtures/oracle/frozen91-solid-45_17.u1"));
     const bd = readPng(path.join(dataDir, "weather_gfx/background_crypt.png"));
     const agree = () => {
       let n = 0, eq = 0;

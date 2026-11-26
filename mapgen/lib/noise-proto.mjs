@@ -633,7 +633,7 @@ export function fbm4(x, y, kind) {
 
 // ---- band-ramp lane — r-eval 0x90B280 + params 0x90B680 + fbm 0x9FAD90.
 // Byte source: X82 (0x90B280..0x90B678) / X98 (0x9FAD90..0x9FAF5F), params
-// from mapgen/extractions/dig137-params-90b680-90b7c3.asm (C113).
+// from research/extractions/dig137-params-90b680-90b7c3.asm (C113).
 const BAND_K = {
   y380: 380.0,        // f64 0x11e0050 — the prologue's >380 config-arm compare
   seam: 41,           // f32 0x11e0274 = 41.0 — the left-seam blend width

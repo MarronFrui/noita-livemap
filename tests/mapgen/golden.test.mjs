@@ -1,4 +1,4 @@
-// Determinism L0 of the mapcap testing ladder (mapcap/README.md §Testing
+// Determinism L0 of the mapcap testing ladder (research/mapcap/README.md §Testing
 // ladder) + the wang-js golden snapshot (mapgen/update-golden.mjs).
 
 import path from "node:path";

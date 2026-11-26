@@ -64,7 +64,7 @@ function ensureCavesField(dataDir, def, seed) {
 // positions at every altitude. The parallax gradient
 // (weather_gfx/parallax_background.png, the game's daytime layer) is not
 // rendered: the noitamap/mapcap reference sky is opaque black + stars
-// (census mapgen/out/surface-color-census-2026-10-19-*.json). Why the
+// (census research/out/surface-color-census-2026-10-19-*.json). Why the
 // capture is night = OPEN. Per-biome bg art (cave_04_alt etc.) paints only
 // the underground bands (bty ≥ 14), not the sky. Hell = the_end's own
 // background_the_end.png (template-lane air bg for hell rows = OPEN).

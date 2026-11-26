@@ -1,7 +1,7 @@
 // tests/mapgen/pgrid-capture.test.mjs — the caves grid's P arm against the CURRENT-BUILD capture (A17 d1k).
 //
 // Arbiter: frozen91 = an in-game noita-mapcap capture of seed 78633191 made with the pinned exe's build (Jan 25 2025;
-// mapcap/out/frozen91, gitignored). Fixture `mapgen/fixtures/oracle/frozen91-solid-45_17.u1` = its desert tile 45_17
+// research/mapcap/out/frozen91, gitignored). Fixture `tests/fixtures/oracle/frozen91-solid-45_17.u1` = its desert tile 45_17
 // (world chunk (10, 3)) as a packed solid mask (bit x&7 of byte (512·y + x) >> 3; solid = the px differs from the biome
 // backdrop background_crypt.png at the display px). The hosted noitamap ref (build 2024-08-12) is NOT an arbiter here:
 // its desert carve layouts come from a different grid realization (A17 d1k; no texel offset of the CE grid correlates).
@@ -21,7 +21,7 @@ import { classify } from "../../mapgen/lib/surface-level.mjs";
 import { dataDir, hasNoitaData } from "../helpers/data.mjs";
 
 const SEED = 78633191, TX = 45, BTY = 17;
-const bits = fs.readFileSync(path.join(import.meta.dirname, "../../mapgen/fixtures/oracle/frozen91-solid-45_17.u1"));
+const bits = fs.readFileSync(path.join(import.meta.dirname, "../fixtures/oracle/frozen91-solid-45_17.u1"));
 const capSolid = (x, y) => (bits[(512 * y + x) >> 3] >> (x & 7)) & 1;
 
 describe.skipIf(!hasNoitaData())("A17 d1k — the P arm vs the current-build capture (frozen91 desert 45_17)", () => {

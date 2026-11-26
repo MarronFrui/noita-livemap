@@ -217,7 +217,7 @@ export class WangLuaHost {
     });
     // I68 / C205 (bindings 0x833420 Randomf, 0x834170 ProceduralRandom, 0x834840 ProceduralRandomf, read dig-round-3): every draw = poro Next()
     // (0x10098c0, the K scale = nextK); the float forms compute in float32 (mulss / subss / addss on cvtsd2ss'd operands) and push the float as a double;
-    // 0 / 2 args of the Procedural pair push the raw double u. all arms byte-read (I68 round 5, tests/i68-procedural-bytes.test.mjs);
+    // 0 / 2 args of the Procedural pair push the raw double u. all arms byte-read (I68 round 5, research/tests/i68-procedural-bytes.test.mjs);
     // ProceduralRandomf 3 args = float u·a. Both Procedural seed = SetRandomSeed(worldSeed + NG, x, y) (0x9119d0 + [0x1328010], x / y f64).
     const f = Math.fround;
     const flerp = (u, a, b) => f(f(f(u) * f(f(b) - f(a))) + f(a)); // (float)u * (b - a) + a
