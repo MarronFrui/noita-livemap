@@ -21,8 +21,9 @@ Everything source lives under `src/`, in two layers:
 The rest of the root is the usual: `public/` (the viewer page + the baked demo tiles), `mods/noita-live-map/` and `bridge/`
 (live tracking), `vendor/` (upstream clones), configs.
 
-Release 1 target: the generator running on GitHub Pages for the Noita community, shipping the game data it needs under a
-Nolla Games copyright disclaimer (Noita and its data are © Nolla Games; this project is unaffiliated).
+Release 1 target: the generator running on GitHub Pages for the Noita community. **We ship the game data the generator needs**
+(`public/game-data/`, see below) with the same disclaimer as noita-telescope (README → Credits: the game assets belong to Nolla
+Games; the project is not affiliated with Nolla Games) — a decision taken 2026-11-26.
 
 ## Commands
 
@@ -46,6 +47,11 @@ npm test             # everything = the commit gate's battery
 npm run test:gen     # src/research/tests/generator-test/ — the generator's regression suite (needs only the game data)
 npm run test:research  # src/research/tests/research-test/ — exe byte pins, RE tooling, capture contracts
 
+# The shipped game-data pack (public/game-data/noita-data.pack; needs the game data + install on this machine)
+npm run data:pack            # rebuild the pack + manifest from the current Noita files
+npm run data:pack:check      # rebuild in memory and compare with the committed manifest (Noita update? changed selection?)
+npm run data:pack:validate   # prove the pack: 10 jobs (held-out seeds, NG+, PWs, Nightmare) must equal the full data, ~15 min
+
 # Static build (GitHub Pages: .github/workflows/deploy-pages.yml)
 npm run build
 npm run preview
@@ -58,6 +64,8 @@ npm run preview
 | `src/generator/lib/` | The generator: biome layout, wang fill, terrain / caves / surface lanes, template + scene renderer, entity runtime (the game's own Lua in fengari), spawn report, game modes, NG+ |
 | `src/generator/server/` | The genmap server (`genmap-server.mjs`): `/gen/tile`, `/gen/status`, `/gen/spawns`, `/gen/zones`, `/gen/asset`, `/fungal/*`; tile / spawn worker pools and their disk caches; `bake-static.mjs` (pre-rendered demo for Pages) |
 | `src/generator/viewer/` | The viewer's browser modules, served raw at the site root (so they import only each other): `live-link.mjs` (telemetry-bridge link state machine), `genmap-viewer.mjs` (tile entry / status machines), `genmap-spawns.mjs` + `genmap-tooltip.mjs` (spawn overlay logic, fed by `/gen/spawns/:seed`), `genmap-fungal.mjs` + `genmap-alchemy.mjs` (Noitool's `FungalShift.wasm` / `Alchemy.wasm` panels; materials via `server/fungal-assets.mjs`) |
+| `src/generator/tools/` | The game-data pack: `data-pack.mjs` (selection rules, NDP1 format, browser-safe parser), `build-data-pack.mjs` (CLI: build / `--dry` / `--check`), `validate-data-pack.mjs` (full data vs pack on held-out seeds) |
+| `public/game-data/` | The shipped game data: `noita-data.pack` (11,249 files, 38.6 MB raw, 17.3 MB gzip), `manifest.json`, `LICENSE-noita-tools.txt` (MIT, for the one Noitool-derived file in the pack) |
 | `src/generator/update-golden.mjs` | Re-blesses the wang-js regression baseline (`--force` required) |
 | `public/genmap.html` | The viewer page (canvas map, spawn overlay, TOOLS panels) |
 | `public/static-tiles/` | The pre-baked tile pyramid the static Pages demo serves (`node src/generator/server/bake-static.mjs`) |
@@ -85,6 +93,10 @@ npm run preview
   Ghidra goes in `research-test/`; a test that needs only the repo and the game data goes in `generator-test/`. A few generator
   tests also compare against capture artifacts (`src/research/out/ref/`, gitignored) and skip when those are absent; the optional
   capture display layer (`src/generator/server/capture-layer.mjs`, default off) reads the same directory.
+- **The data pack is WHOLE directories** (`SELECTION` in `data-pack.mjs`), never the files one run happened to open: the generator picks
+  files per seed, and a missing file is silently skipped — a traced-files-only pack gave different worlds for 4 of 4 held-out seeds
+  (2026-11-24). Change the selection or the pack only together with `data:pack:validate` passing; `committed-data-pack.test.mjs` pins
+  the committed bytes to the manifest.
 - Generator code (`src/generator/`) is meant to stay portable: no personal paths. Reads outside the game data directory are
   limited to: the install's `data/translations/common.csv` and the Nightmare mod (`findNoitaInstallDir`), and `vendor/noita-tools`
   (the has-path coalmine overlay, the fungal / alchemy engines).
@@ -94,7 +106,7 @@ npm run preview
 
 ## Environment notes
 
-- Extracted game data (`-wizard_unpak`): resolved via `NOITA_DATA_DIR`, with a WSL scan of `/mnt/c/Users/*/AppData/LocalLow/Nolla_Games_Noita/data` and the Proton path as fallbacks (`src/generator/lib/paths.mjs`) — never copied into the repo.
+- Extracted game data (`-wizard_unpak`): resolved via `NOITA_DATA_DIR`, with a WSL scan of `/mnt/c/Users/*/AppData/LocalLow/Nolla_Games_Noita/data` and the Proton path as fallbacks (`src/generator/lib/paths.mjs`) — the repo carries only the validated pack of the files the generator needs (`public/game-data/`), never the raw folder.
 - The Noita install (`NOITA_INSTALL_DIR`, or the usual Steam layouts: `src/generator/lib/game-mode.mjs` `findNoitaInstallDir`) supplies the spell names (`data/translations/common.csv`) and the Nightmare mod.
 - Noita runs on Windows; the bridge typically runs in WSL. `/mnt/c/...` paths do not emit file-change events, hence the polling watcher in `bridge/index.js`.
 - Telemetry file (Windows/WSL): `%USERPROFILE%\AppData\LocalLow\Nolla_Games_Noita\save00\noita-live-map-telemetry.json`; the Linux/Proton fallback path is handled inside `bridge/index.js`.

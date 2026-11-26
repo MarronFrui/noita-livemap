@@ -16,9 +16,20 @@ the game's world generation — not from pre-captured tiles. Enter a seed and ge
 ## Status
 
 The generator runs today as a local Node server on **your own extracted copy of the game data**. The GitHub Pages site serves a
-pre-rendered demo of a single seed (`78633191`); running the generator in the browser for any seed is the release-1 work.
+pre-rendered demo of a single seed (`78633191`); running the generator in the browser for any seed is the release-1 work, and its
+game data is already in the repo (below).
 Fidelity is measured, not assumed: the research record (`src/research/VERIFIED.md`, `src/research/ISSUES.md`) lists what is verified
 against the game binary and captures and what is still approximate.
+
+## Game data
+
+`public/game-data/noita-data.pack` is the part of Noita's data the generator reads — whole directories (`biome`, `biome_impl`, `scripts`,
+`entities`, `wang_tiles`, `weather_gfx`, `materials_gfx` and the sprite / icon folders the viewer shows), the English translations and
+the Nightmare mode that ships with the game: 11,249 files, 38.6 MB, 17.3 MB gzipped, one deterministic file. It is stamped with the
+game build it was packed from (`manifest.json`). A pack is only accepted when it reproduces the generator's output from the full game
+data on held-out seeds, New Game+, both Parallel Worlds and Nightmare (`npm run data:pack:validate`: 10 of 10 identical). One file in
+it, the coalmine overlay, comes from [Noitool](https://github.com/TwoAbove/noita-tools) (MIT, `public/game-data/LICENSE-noita-tools.txt`).
+The pack is rebuilt from your own install with `npm run data:pack`.
 
 ## Run it locally
 
@@ -64,7 +75,7 @@ the game data). Contributor and agent guidance: `AGENTS.md`; the research method
 
 - Map viewer foundation: [noitamap](https://github.com/acidflow-noita/noitamap) by acidflow / WUOTE (GPL-3.0).
 - Fungal shift and Alchemy engines, material tables: [Noitool](https://github.com/TwoAbove/noita-tools) by Seva Maltsev
-  (MIT); the has-path overlay data is read from the same clone.
+  (MIT); the coalmine overlay in the data pack comes from the same clone.
 - Libraries: [fengari](https://github.com/fengari-lua/fengari) (Lua 5.3 in JavaScript, MIT) runs the game's own scripts;
   [pngjs](https://github.com/pngjs/pngjs) (MIT); [sharp](https://github.com/lovell/sharp) (Apache-2.0, dev tooling).
 - All game assets (biome maps, Wang tiles, pixel scenes, sprites, images, icons, and translations) belong to Nolla Games.
