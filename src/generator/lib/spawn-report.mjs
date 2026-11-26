@@ -7,7 +7,7 @@ import { collectSpawns } from "./spawns.mjs";
 import { chestContents } from "./chests.mjs";
 import { allBossDrops } from "./boss-drops.mjs";
 import { worldHost } from "./entity-runtime.mjs";
-import { wangEntities } from "./world-gen.mjs";
+import { wangEntities, imageSpawnsFor } from "./world-gen.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { loadActions } from "./actions-table.mjs";
@@ -47,17 +47,27 @@ function teleDest(dataDir, e) {
 // every unlock flag of the spell table (= "all unlocks")
 export const allUnlockFlags = (dataDir) => new Set(loadActions(dataDir).map((a) => a.requiresFlag).filter(Boolean));
 
+// is `flags` the unlock set the world was built with (then its own wang / scene-image lanes already hold the report's picks)?
+export const sameBuildFlags = (world, flags) => {
+  const built = world.flags ?? new Set();
+  return built.size === flags.size && [...built].every((f) => flags.has(f));
+};
+
 // world = ensureWorld() result (awaited). Returns { seed, flags: n, count, spawns: [{ k, x, y, id, label, ...detail }] }.
 // onProgress(k): 0..1 over the build (the report job's progress feed)
 export function buildSpawnReport(world, { flags = allUnlockFlags(world.dataDir), onProgress = () => {} } = {}) {
-  // the wang lane's entity picks are frozen with the build-time flags (b:qjf9): a report with a
-  // DIFFERENT unlock set re-runs the recording pass under its own flags, so the header's
-  // `flags: n` holds for every spell record (the temple lane re-derives via templeSpawns: undefined).
+  // the wang lane's entity picks and the scene-image lane's (temple + placed scenes) are frozen with the build-time flags
+  // (b:qjf9, A34): a report with a DIFFERENT unlock set re-runs both recording passes under its own flags, so the header's
+  // `flags: n` holds for every spell record and a full world's report equals a spawn-only world's built with the report's flags.
   // A report world built with the report's own flags (the server's spawn-only worlds) reuses both.
-  const built = world.flags ?? new Set();
-  const same = built.size === flags.size && [...built].every((f) => flags.has(f));
-  const w = Object.assign(Object.create(Object.getPrototypeOf(world)), world, { flags, templeSpawns: same ? world.templeSpawns : undefined });
-  if (!same) w.wangSceneLog = wangEntities(world, flags);
+  const same = sameBuildFlags(world, flags);
+  const w = Object.assign(Object.create(Object.getPrototypeOf(world)), world, { flags });
+  if (!same) {
+    w.wangSceneLog = wangEntities(world, flags);
+    const pass = imageSpawnsFor(world, flags);
+    w.templeSpawns = pass.templeSpawns;
+    w.imageSpawnEntities = pass.entities;
+  }
   const all = collectSpawns(w);
   onProgress(0.3);
   const host = worldHost(w, { flags });

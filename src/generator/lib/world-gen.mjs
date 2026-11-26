@@ -785,16 +785,16 @@ function splicedNames(world) {
   if (!world.pixelTable || (world.pixelTable === "_pixel_scenes" && !world.mode)) return { has: () => true };
   return splicedNamesOf(world.dataDir, world.pixelTable); // a mode's own table (Nightmare) lists fewer
 }
-function buildImageSpawns(world) {
-  // A34 (D): the entity picks here follow world.flags — the BUILD-TIME flags (the splice triggers'
-  // HasFlagPersistent gates) of a full world, the report's own in the server's spawn-only report worlds;
-  // a report on a full world re-derives only the wang + temple lanes (b:qjf9). Debt row: ISSUES §A34.
-  const store = new LazyChunkStore({ originX: world.config.originX, canvasW: world.config.map.width + 1 });
+// The scene-image spawn pass under a given unlock set: the holy mountains' temple lane, then every trigger px of the placed scene
+// images through the hosting biome's real Lua. -> { templeSpawns, calls, entities }. Pure of the display: it blits nothing, so a
+// report on a full world re-runs just this pass under its own flags (A34, like `wangEntities`); buildImageSpawns runs it under
+// the world's build-time flags and blits the calls it returns.
+export function imageSpawnPass(world, flags) {
   const csv = loadWangScriptsCsv(world.dataDir);
   const hosts = new Map();
   // The holy mountains' lane runs FIRST (the perk deck is dealt in load order, TEMPLE_NEXT_PERK_INDEX);
   // the placed scenes' hosts continue its globals — the seventh holy mountain is a fixed scene.
-  world.templeSpawns = buildTempleSpawns(world, { flags: world.flags });
+  const templeSpawns = buildTempleSpawns(world, { flags });
   world.onSpawnProgress?.("lanes", 1, 3);
   const hostFor = (x, y) => {
     // rows above / below the biome map (heaven, hell: the_end_shop.png at y -13954 / 24576) have no area: the game
@@ -805,8 +805,8 @@ function buildImageSpawns(world) {
     let h = hosts.get(def.luaScript);
     if (!h) {
       h = worldHost(world, {
-        script: def.luaScript, table: csv, flags: world.flags,
-        globalsMap: world.templeSpawns.globalsMap, runFlags: world.templeSpawns.runFlags,
+        script: def.luaScript, table: csv, flags,
+        globalsMap: templeSpawns.globalsMap, runFlags: templeSpawns.runFlags,
       });
       hosts.set(def.luaScript, h);
     }
@@ -826,13 +826,28 @@ function buildImageSpawns(world) {
   let calls = [];
   try { calls = sceneImageSpawnCalls(world.dataDir, images, hostFor, readImage); } catch { calls = []; }
   world.onSpawnProgress?.("lanes", 2, 3);
+  // every EntityLoad* the trigger px of the placed scene images made (game-frame px, lib/spawns.mjs)
+  return { templeSpawns, calls, entities: [...hosts.values()].flatMap((h) => h.entities) };
+}
+// imageSpawnPass under a flag set, cached on the world per flag set (like wangEntities): what a report with another unlock set uses
+export function imageSpawnsFor(world, flags) {
+  const key = [...flags].sort().join("|");
+  const cache = (world.imageSpawnPassByFlags ??= new Map());
+  if (!cache.has(key)) cache.set(key, imageSpawnPass(world, flags));
+  return cache.get(key);
+}
+function buildImageSpawns(world) {
+  // The entity picks follow world.flags — the BUILD-TIME flags (the splice triggers' HasFlagPersistent gates) of a full world, the
+  // report's own in the server's spawn-only report worlds; a report on a full world re-runs imageSpawnPass under its flags.
+  const store = new LazyChunkStore({ originX: world.config.originX, canvasW: world.config.map.width + 1 });
+  const { templeSpawns, calls, entities } = imageSpawnPass(world, world.flags);
+  world.templeSpawns = templeSpawns;
   for (const sc of calls) {
     if (sc.mat) blitScene(store, world.dataDir, { materialBands: [] }, sc.mat, sc.vis || null, sc.x, sc.y, "", world.seed);
     if (sc.bg) blitBackdrop(store, world.dataDir, sc.bg, sc.x, sc.y);
   }
   world.imageSpawnLog = calls;
-  // every EntityLoad* the trigger px of the placed scene images made (game-frame px, lib/spawns.mjs)
-  world.imageSpawnEntities = [...hosts.values()].flatMap((h) => h.entities);
+  world.imageSpawnEntities = entities;
   return store;
 }
 function sceneBufAt(bufs, gx, gy) {

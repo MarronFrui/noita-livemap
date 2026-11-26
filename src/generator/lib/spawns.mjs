@@ -11,7 +11,7 @@
 //   - "triggered": what a trigger entity above loads when touched (TRIGGERED: the dragon, the pit boss)
 // NOT YET covered (ISSUES I69): any template biome whose spawn colours sit in a wang_template image.
 // Entity positions are the game's WORLD px (what EntityLoad received).
-import { loadPixelSceneTable, initLaneEntities } from "./template-render.mjs";
+import { loadPixelSceneTable, initLaneEntities, runInitLane } from "./template-render.mjs";
 import { buildTempleSpawns, TEMPLE_FILES } from "./temple-spawns.mjs";
 import { worldHost } from "./entity-runtime.mjs";
 
@@ -65,7 +65,11 @@ export function collectSpawns(world) {
   for (const a of world.wangSceneLog ?? []) for (const e of a.entities ?? []) push(e, "wang");
   for (const e of world.imageSpawnEntities ?? []) push(e, "scene");
   // the holy-mountain family is owned by the temple lane (shared perk deal); the init lane skips it
-  for (const e of world.initEntities ?? initLaneEntities(world.dataDir, world.seed, world.pwDx ?? 0)) if (!TEMPLE_FILES.test(e.file ?? "")) push(e, "init");
+  // A full world has no `initEntities`: run the init lane in ITS canonical order (biome / area / chunk, the spawn-only world's), reusing
+  // the runs the render already made. `initLaneEntities` (the runs in the order a cache was filled = the render's) is only for a bare world
+  // without a config: its order, and its completeness, would depend on what had been rendered.
+  const initEntities = world.initEntities ?? (world.config ? runInitLane(world.dataDir, world.config, world.seed, world.pwDx ?? 0, world.pwW) : initLaneEntities(world.dataDir, world.seed, world.pwDx ?? 0));
+  for (const e of initEntities) if (!TEMPLE_FILES.test(e.file ?? "")) push(e, "init");
   if (world.config) {
     world.templeSpawns ??= buildTempleSpawns(world, { flags: world.flags });
     for (const e of world.templeSpawns.entities) push(e, "temple");

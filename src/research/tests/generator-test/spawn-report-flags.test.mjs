@@ -47,7 +47,7 @@ describe.skipIf(!hasNoitaData)("spawn report unlock flags (data)", () => {
   }, 120000);
 
   // the server's report world = spawn-only, built WITH the report's flags (one wang pass, no render lanes)
-  test("a spawn-only world built with the report's flags: same spawns as the full world's report, no wang re-pass, scene-lane picks follow the flags", async () => {
+  test("a spawn-only world built with the report's flags = the full world's report under the same flags (A34: the scene lane re-passes too), no wang re-pass", async () => {
     const w = await load();
     const key = (s) => JSON.stringify(s);
     const multiset = (rep) => rep.spawns.map(key).sort();
@@ -69,11 +69,18 @@ describe.skipIf(!hasNoitaData)("spawn report unlock flags (data)", () => {
     const heaven = (rep) => rep.spawns.filter((s) => s.source === "scene" && s.k === "spell" && s.y === 24724).sort((a, b) => a.x - b.x).map((s) => s.id);
     expect(heaven(allRep).length).toBeGreaterThan(0);
     expect(heaven(allRep)).not.toEqual(heaven(none));
-    // and nothing else moves: the all-flags reports differ from the full world's only in scene-lane spells
-    const full = new Set(multiset(buildSpawnReport(w)));
-    const diff = multiset(allRep).filter((k) => !full.has(k)).map(JSON.parse);
-    expect(diff.length).toBeGreaterThan(0);
-    expect(diff.every((s) => s.k === "spell" && s.source === "scene")).toBe(true);
+    // and the full world's all-flags report is the SAME multiset (it used to differ in the scene-lane spells only): this is what
+    // lets the browser build the spawn report inside the display world instead of a second world
+    const ownScene = w.imageSpawnEntities, ownTemple = w.templeSpawns;
+    const fullAll = buildSpawnReport(w);
+    expect(heaven(fullAll)).toEqual(heaven(allRep));
+    expect(multiset(fullAll)).toEqual(multiset(allRep));
+    // ORDER too (the browser's parity hash is order-sensitive): the full world's init lane runs in the canonical biome / area / chunk order,
+    // not the order the render happened to fill its cache in (the full world above was built FIRST, so its render filled it)
+    expect(fullAll.spawns.map(key)).toEqual(allRep.spawns.map(key));
+    expect(fullAll.count).toBe(allRep.count);
+    expect(w.imageSpawnEntities).toBe(ownScene); // the world's own build-time lanes are untouched by the re-pass
+    expect(w.templeSpawns).toBe(ownTemple);
     releaseWorld(noneW); releaseWorld(allW);
   }, 240000);
 });
