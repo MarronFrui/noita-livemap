@@ -78,10 +78,13 @@ npm run preview
 - Root and `bridge/` are ESM (`"type": "module"`); use `import`/`export`, not `require`.
 - Frontend is TypeScript (`src/main.ts`) or plain `.mjs` modules; the generator, server, bridge and scripts are plain JavaScript (`.js`, `.mjs`).
 - Treat `vendor/` as read-only upstream code — changes there belong in the respective upstream repos, not here.
-- The generator must not import from `research/`; research may import from `mapgen/`. A test that needs the exe, Ghidra or captures
-  belongs in `research/tests/`; a test that needs only the repo and the game data belongs in `tests/`.
-- Generator code paths (`mapgen/lib`, `mapgen/server`, `src`) are meant to stay portable: no personal paths, no reads outside the
-  game data directory beyond the two documented vendor inputs.
+- The generator must not import from `research/`; research may import from `mapgen/`. A test that needs the exe or Ghidra belongs
+  in `research/tests/`; a test that needs only the repo and the game data belongs in `tests/`. A few generator tests also compare
+  against capture artifacts (`research/out/ref/`, gitignored) and skip when those are absent; the optional capture display layer
+  (`mapgen/server/capture-layer.mjs`, default off) reads the same directory.
+- Generator code paths (`mapgen/lib`, `mapgen/server`, `src`) are meant to stay portable: no personal paths. Reads outside the game
+  data directory are limited to: the install's `data/translations/common.csv` and the Nightmare mod (`findNoitaInstallDir`), and
+  `vendor/noita-tools` (the has-path coalmine overlay, the fungal / alchemy engines).
 - Domain facts must carry a source (file + section) verified on disk **this session**. Never carry numbers from chat memory,
   prior-session summaries or handovers into work or docs — re-check first.
 - No linter/formatter is configured at the repo root; there is no root tsconfig (Vite compiles `src/main.ts` directly).
