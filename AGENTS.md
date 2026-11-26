@@ -26,7 +26,7 @@ Nolla Games copyright disclaimer (Noita and its data are © Nolla Games; this pr
 # One-time setup
 npm install
 cd bridge && npm install && cd ..
-git submodule update --init --recursive   # vendor/noitamap: only the legacy iframe app + capture tile sources need it
+git submodule update --init --recursive   # vendor/noitamap: only the research capture fetcher needs it (its tile sources)
 git clone https://github.com/TwoAbove/noita-tools vendor/noita-tools && git -C vendor/noita-tools checkout 0c7f27c   # plain clone, needed for the fungal/alchemy panels and the has-path overlay (MIT, never modified)
 git config core.hooksPath .githooks   # commit gates (research/scripts/precommit-gates.mjs), see research/AGENTS.md
 
@@ -56,7 +56,7 @@ npm run preview
 | `mapgen/out/` | The generator's own caches (gitignored): `gen-cache`, `tile-cache`, `spawn-cache`, `modfs`, `golden.json`. Research output lives in `research/out/` |
 | `mapgen/update-golden.mjs` | Re-blesses the wang-js regression baseline (`--force` required) |
 | `public/genmap.html` | The viewer (canvas map, spawn overlay, TOOLS panels) |
-| `src/live-link.mjs` | The telemetry-bridge link state machine (off/connecting/waiting/live/stale/retrying), shared by `public/genmap.html` and `src/main.ts`; pure `transition()` + `describe()` — `tests/live-link.test.mjs` |
+| `src/live-link.mjs` | The telemetry-bridge link state machine (off/connecting/waiting/live/stale/retrying), used by `public/genmap.html`; pure `transition()` + `describe()` — `tests/live-link.test.mjs` |
 | `src/genmap-viewer.mjs` | The viewer's tile-entry (retry), status-poll and status-line machines — `tests/genmap-viewer.test.mjs` |
 | `src/genmap-spawns.mjs`, `src/genmap-tooltip.mjs` | The spawn overlay's pure logic (categories, hit-test, tooltips); fed by `/gen/spawns/:seed` — `tests/genmap-spawns.test.mjs`, `tests/genmap-tooltip.test.mjs` |
 | `src/genmap-fungal.mjs`, `src/genmap-alchemy.mjs` | The Fungal shifts / Alchemy recipes panels: Noitool's `FungalShift.wasm` / `Alchemy.wasm` + its material table (served by `mapgen/server/fungal-assets.mjs`); checked against the game's own `fungal_shift.lua` — `tests/genmap-fungal.test.mjs`, `tests/genmap-alchemy.test.mjs` |
@@ -64,11 +64,10 @@ npm run preview
 | `mods/noita-live-map/` | The Noita Lua telemetry mod: writes `seed`, `biome`, `x`, `y` to `save00/noita-live-map-telemetry.json` ~10×/s |
 | `tests/` | The generator regression suite (`tests/mapgen/`, `tests/bridge/`, `tests/helpers/`, committed oracle fixtures in `tests/fixtures/`) |
 | `research/` | The reverse-engineering campaign — see `research/AGENTS.md` |
-| `index.html`, `src/main.ts`, `src/style.css`, `scripts/copy-noitamap.mjs` | The legacy noitamap-iframe app (the first product; the Pages root redirects past it to `genmap.html`) |
-| `public/noitamap/` | **Generated** from `vendor/noitamap/public` by `npm run copy:noitamap` — do not edit |
+| `index.html` | The Pages site root: redirects to `genmap.html?static=1` |
 | `public/static-tiles/` | The pre-baked tile pyramid the static Pages demo serves (`node mapgen/server/bake-static.mjs`) |
 | `dist/` | Build output — do not edit |
-| `vendor/noitamap/` | Git submodule (fork of acidflow-noita/noitamap) |
+| `vendor/noitamap/` | Git submodule (fork of acidflow-noita/noitamap): the research capture fetcher reads its tile sources |
 | `vendor/noita-tools/` | Plain gitignored clone of TwoAbove/noita-tools (MIT, pinned to 0c7f27c, never updated or modified): the engine of the fungal / alchemy panels and the source of the coalmine overlay `mapgen/lib/has-path.mjs` reads. **Not a reference for world generation** (see `research/VERIFIED.md`) |
 | `.mcp.json`, `opencode.json`, `.opencode/`, `.githooks/` | Agent / hook wiring for the research workflow (they point into `research/scripts/`) |
 | `SESSION_CONTEXT.md` | The research session context loader (gitignored by design) |
@@ -76,7 +75,7 @@ npm run preview
 ## Conventions
 
 - Root and `bridge/` are ESM (`"type": "module"`); use `import`/`export`, not `require`.
-- Frontend is TypeScript (`src/main.ts`) or plain `.mjs` modules; the generator, server, bridge and scripts are plain JavaScript (`.js`, `.mjs`).
+- Everything is plain JavaScript (`.mjs`, `.js`); the viewer is `public/genmap.html` plus its `.mjs` modules.
 - Treat `vendor/` as read-only upstream code — changes there belong in the respective upstream repos, not here.
 - The generator must not import from `research/`; research may import from `mapgen/`. A test that needs the exe or Ghidra belongs
   in `research/tests/`; a test that needs only the repo and the game data belongs in `tests/`. A few generator tests also compare
@@ -87,7 +86,7 @@ npm run preview
   `vendor/noita-tools` (the has-path coalmine overlay, the fungal / alchemy engines).
 - Domain facts must carry a source (file + section) verified on disk **this session**. Never carry numbers from chat memory,
   prior-session summaries or handovers into work or docs — re-check first.
-- No linter/formatter is configured at the repo root; there is no root tsconfig (Vite compiles `src/main.ts` directly).
+- No linter/formatter is configured at the repo root; there is no tsconfig.
 
 ## Environment notes
 

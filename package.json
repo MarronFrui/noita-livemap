@@ -6,9 +6,7 @@
   "type": "module",
   "license": "GPL-3.0",
   "scripts": {
-    "copy:noitamap": "node scripts/copy-noitamap.mjs",
-    "dev": "npm run copy:noitamap && vite",
-    "build": "npm run copy:noitamap && vite build",
+    "build": "vite build",
     "preview": "vite preview",
     "dev:bridge": "cd bridge && npm start",
     "capture:fetch": "node research/pipeline/1-fetch-capture.mjs",

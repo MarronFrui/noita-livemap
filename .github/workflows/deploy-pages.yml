@@ -1,7 +1,7 @@
 name: Deploy to GitHub Pages
 
 # Publishes the static generated-map viewer (release 1: generator only, no live
-# tracking). The site root redirects to genmap.html?static=1, which serves the
+# tracking). The site root (index.html) redirects to genmap.html?static=1, which serves the
 # pre-rendered tile pyramid in public/static-tiles/. The bridge and the
 # server-side map generation need Node at runtime and stay out of this build.
 on:
@@ -23,39 +23,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          # vendor/noitamap is a submodule (vendor/noita-tools is an optional local clone, not needed in CI);
-          # copy-noitamap.mjs reads vendor/noitamap/public at build time.
-          submodules: recursive
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
 
-      # public/js/main.js is a build artifact of the noitamap submodule and is
-      # gitignored there, so a fresh CI checkout does not have it: build the
-      # submodule first, then copy-noitamap.mjs picks its public/ output up.
-      - name: Build the noitamap viewer submodule
-        working-directory: vendor/noitamap
-        run: npm ci && npm run build
-
       # CI=true makes vite.config.ts emit the /noita-livemap/ base path.
       - run: npm run build
         env:
           CI: true
-      # Release 1 lands visitors straight on the generated-map viewer (the
-      # default index.html is the local noitamap + bridge app).
-      - name: Point the site root at the static viewer
-        run: |
-          cat > dist/index.html <<'EOF'
-          <!doctype html>
-          <meta charset="utf-8">
-          <title>Noita Livemap</title>
-          <meta http-equiv="refresh" content="0; url=genmap.html?static=1">
-          <script>location.replace("genmap.html?static=1" + location.hash)</script>
-          <a href="genmap.html?static=1">Open the map</a>
-          EOF
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

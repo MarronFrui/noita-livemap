@@ -1,15 +1,7 @@
 <!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="stylesheet" href="/src/style.css" />
-    <title>Noita Live Map</title>
-  </head>
-  <body>
-    <div id="app">
-      <iframe id="noitamap-frame" src="noitamap/index.html"></iframe>
-    </div>
-    <script type="module" src="/src/main.ts"></script>
-  </body>
-</html>
+<meta charset="utf-8">
+<title>Noita Livemap</title>
+<!-- The site root lands on the generated-map viewer (public/genmap.html). -->
+<meta http-equiv="refresh" content="0; url=genmap.html?static=1">
+<script>location.replace("genmap.html?static=1" + location.hash)</script>
+<a href="genmap.html?static=1">Open the map</a>

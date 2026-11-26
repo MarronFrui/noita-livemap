@@ -1,6 +1,5 @@
-// live-link — THE telemetry-bridge connection state machine, shared by both
-// viewers (src/main.ts = the noitamap overlay, public/genmap.html = the
-// generated-map viewer; the genmap server serves this file at /live-link.mjs).
+// live-link — THE telemetry-bridge connection state machine of the generated-map
+// viewer (public/genmap.html; the genmap server serves this file at /live-link.mjs).
 // Framework-free ESM, no DOM: tests/live-link.test.mjs drives it in node.
 //
 // States (model.state):
@@ -26,7 +25,7 @@
 // `describe(model)` is the ONE place link state becomes user-facing text.
 
 /**
- * Types for the TS consumer (src/main.ts) — without them TS infers the
+ * Types for TypeScript consumers — without them TS infers the
  * options from their `() => {}` defaults and `telemetry: null` as `never`.
  * @typedef {{ seed: number|null, seedText: string, x: number, y: number, biome: string, ts: number|null }} Telemetry
  * @typedef {{ state: "off"|"connecting"|"waiting"|"live"|"stale"|"retrying", attempt: number, telemetry: Telemetry|null, lastAt: number, retryAt: number, now: number }} LinkModel

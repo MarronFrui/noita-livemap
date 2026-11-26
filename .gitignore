@@ -1,6 +1,5 @@
 node_modules/
 dist/
-public/noitamap/
 *.log
 .DS_Store
 SESSION_CONTEXT.md
