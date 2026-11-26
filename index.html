@@ -1,7 +1,7 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>Noita Livemap</title>
-<!-- The site root lands on the generated-map viewer (public/genmap.html). -->
-<meta http-equiv="refresh" content="0; url=genmap.html?static=1">
-<script>location.replace("genmap.html?static=1" + location.hash)</script>
-<a href="genmap.html?static=1">Open the map</a>
+<!-- The site root lands on the generator (public/genmap.html), keeping any ?seed=… and #hash. -->
+<meta http-equiv="refresh" content="0; url=genmap.html">
+<script>location.replace("genmap.html" + location.search + location.hash)</script>
+<a href="genmap.html">Open the map</a>

@@ -25,7 +25,7 @@
 //    replacing last-writer-wins textContent writes (draw() used to erase the
 //    generation progress and every one-shot message on the next frame).
 //    Priority: notice (transient, expires) > server unreachable >
-//    generating > failed tiles > loading tiles > idle.
+//    generation failed > generating > failed tiles > loading tiles > idle.
 
 export const TILE_RETRY_MS = [2000, 4000, 8000, 16000];
 export const TILE_RETRY_MAX_MS = 30000;
@@ -39,8 +39,20 @@ const ladder = (steps, max, i) => steps[i] ?? max;
 
 // makeImage() -> an object with onload/onerror/src (an HTMLImageElement in the page)
 // onSettle(key, entry) — after any load/error (the page redraws)
-export function createTileCache({ makeImage, onSettle = () => {}, now = () => Date.now(), scheduleFn = (fn, ms) => setTimeout(fn, ms) }) {
-  let entries = new Map(); // key -> { state, img, attempt, retryAt }
+// maxEntries / onEvict — an LRU cap: a browser tile is a 1 MB canvas, so panning for a while must not grow without bound. Reads (request / peek)
+// refresh an entry; past the cap the least recently used SETTLED entries go (a tile still loading is never evicted); onEvict(entry) lets the page
+// release the image. Default: unbounded (the server's PNG tiles are small).
+export function createTileCache({ makeImage, onSettle = () => {}, now = () => Date.now(), scheduleFn = (fn, ms) => setTimeout(fn, ms), maxEntries = Infinity, onEvict = () => {} }) {
+  let entries = new Map(); // key -> { state, img, attempt, retryAt } — Map order = recency (oldest first)
+  const touch = (key, e) => { if (maxEntries !== Infinity) { entries.delete(key); entries.set(key, e); } };
+  function evict() {
+    for (const [k, e] of entries) {
+      if (entries.size <= maxEntries) break;
+      if (e.state === "loading") continue;
+      entries.delete(k);
+      onEvict(e);
+    }
+  }
 
   function start(key, url, e) {
     const img = makeImage();
@@ -71,12 +83,14 @@ export function createTileCache({ makeImage, onSettle = () => {}, now = () => Da
         e = { state: "loading", img: null, attempt: 0, retryAt: 0 };
         entries.set(key, e);
         start(key, url, e);
-      } else if (e.state === "error" && now() >= e.retryAt) {
-        start(key, url, e);
+        evict();
+      } else {
+        touch(key, e);
+        if (e.state === "error" && now() >= e.retryAt) start(key, url, e);
       }
       return e;
     },
-    peek: (key) => entries.get(key),
+    peek(key) { const e = entries.get(key); if (e) touch(key, e); return e; },
     peekAll: () => [...entries],
     clear() { entries = new Map(); },
     get size() { return entries.size; },
@@ -133,6 +147,7 @@ export function composeStatus(v) {
   const { pending = 0, failed = 0 } = v.tiles ?? {};
   if (v.notice && v.now < v.notice.until) text = v.notice.text;
   else if (v.unreachable) text = `genmap server unreachable — retrying in ${Math.max(0, Math.ceil((v.unreachable.retryAt - v.now) / 1000))}s`;
+  else if (v.gen?.failed) text = `generation failed — ${String(v.gen.failed).split("\n")[0].slice(0, 160)}`; // the in-page generator's worker died (out of memory, a bug): say so, do not sit on a progress line
   else if (v.gen && !v.gen.ready) {
     const errs = v.gen.errors?.length ? ` — ${v.gen.errors.length} errors` : "";
     text = `generating seed ${v.seed}: ${v.gen.done}/${v.gen.total} areas${errs}…${pending ? ` (${pending} tiles queued)` : ""}`;

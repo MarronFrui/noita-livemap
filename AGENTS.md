@@ -18,10 +18,10 @@ Everything source lives under `src/`, in two layers:
   changing a *world-generation law* in `src/generator/lib/` (a constant, a lane, an RNG draw order). Viewer / server / bridge /
   build changes do not need it.
 
-The rest of the root is the usual: `public/` (the viewer page + the baked demo tiles), `mods/noita-live-map/` and `bridge/`
+The rest of the root is the usual: `public/` (the viewer page, the game-data pack, Noitool's engines), `mods/noita-live-map/` and `bridge/`
 (live tracking), `vendor/` (upstream clones), configs.
 
-Release 1 target: the generator running on GitHub Pages for the Noita community. **We ship the game data the generator needs**
+Release 1: the generator **runs in the visitor's browser** on GitHub Pages (a Web Worker on the game-data pack; no server). **We ship the game data the generator needs**
 (`public/game-data/`, see below) with the same disclaimer as noita-telescope (README → Credits: the game assets belong to Nolla
 Games; the project is not affiliated with Nolla Games) — a decision taken 2026-11-26.
 
@@ -52,9 +52,11 @@ npm run data:pack            # rebuild the pack + manifest from the current Noit
 npm run data:pack:check      # rebuild in memory and compare with the committed manifest (Noita update? changed selection?)
 npm run data:pack:validate   # prove the pack: 10 jobs (held-out seeds, NG+, PWs, Nightmare) must equal the full data, ~15 min
 
-# Static build (GitHub Pages: .github/workflows/deploy-pages.yml)
-npm run build
-npm run preview
+# The Pages site = the browser build (.github/workflows/deploy-pages.yml)
+npm run build        # vite build: genmap.html (backend marker flipped to "browser") + generator-client.js + generator-worker.js + the pack
+npm run preview      # serve dist/ (http://localhost:4173/)
+npm run e2e:browser  # drive the built site in a real headless Chromium (CHROMIUM=… or Playwright's cached shell): map, overlay, panels, seed/NG+/Nightmare, zoom — minutes, not part of npm test
+node src/generator/tools/build-fungal-assets.mjs   # regenerate public/fungal/ from vendor/noita-tools (committed)
 ```
 
 ## Structure
@@ -62,14 +64,15 @@ npm run preview
 | Path | What it is |
 | ---- | ---------- |
 | `src/generator/lib/` | The generator: biome layout, wang fill, terrain / caves / surface lanes, template + scene renderer, entity runtime (the game's own Lua in fengari), spawn report, game modes, NG+ |
-| `src/generator/server/` | The genmap server (`genmap-server.mjs`): `/gen/tile`, `/gen/status`, `/gen/spawns`, `/gen/zones`, `/gen/asset`, `/fungal/*`; tile / spawn worker pools and their disk caches; `bake-static.mjs` (pre-rendered demo for Pages) |
+| `src/generator/server/` | The genmap server (`genmap-server.mjs`): `/gen/tile`, `/gen/status`, `/gen/spawns`, `/gen/zones`, `/gen/asset`, `/fungal/*`; tile / spawn worker pools and their disk caches (the Node serving of all 7 zoom levels; the Pages site does not use it) |
 | `src/generator/viewer/` | The viewer's browser modules, served raw at the site root (so they import only each other): `live-link.mjs` (telemetry-bridge link state machine), `genmap-viewer.mjs` (tile entry / status machines), `genmap-spawns.mjs` + `genmap-tooltip.mjs` (spawn overlay logic, fed by `/gen/spawns/:seed`), `genmap-fungal.mjs` + `genmap-alchemy.mjs` (Noitool's `FungalShift.wasm` / `Alchemy.wasm` panels; materials via `server/fungal-assets.mjs`) |
-| `src/generator/tools/` | The game-data pack: `data-pack.mjs` (selection rules, NDP1 format, browser-safe parser), `build-data-pack.mjs` (CLI: build / `--dry` / `--check`), `validate-data-pack.mjs` (full data vs pack on held-out seeds) |
+| `src/generator/browser/` | The browser build of the generator: `worker-entry.mjs` (init: gunzip + mount the pack; roles `world` = tiles/zones/spell meta, `report` = spawn report), `client.mjs` (the page side: pack download, one world worker per seed/NG+/PW/mode — a switch TERMINATES it —, `apiFetch` answering the viewer's `/gen/*`, canvas tiles, blob-URL icons), `vfs.mjs` (in-memory `node:fs` over the pack, symlinks included), `polyfills.mjs` (Buffer / process / setImmediate), `shims/` (fs, os, url, crypto, readline-sync, pngjs, empty). `vite.config.ts` aliases the Node modules to the shims for this bundle only |
+| `src/generator/tools/` | The game-data pack: `data-pack.mjs` (selection rules, build), `pack-format.mjs` (NDP1 format + the Node-free parser the browser bundles), `build-data-pack.mjs` (CLI: build / `--dry` / `--check`), `validate-data-pack.mjs` (full data vs pack on held-out seeds); `build-fungal-assets.mjs`; `e2e-browser.mjs` |
 | `public/game-data/` | The shipped game data: `noita-data.pack` (11,249 files, 38.6 MB raw, 17.3 MB gzip), `manifest.json`, `LICENSE-noita-tools.txt` (MIT, for the one Noitool-derived file in the pack) |
 | `src/generator/update-golden.mjs` | Re-blesses the wang-js regression baseline (`--force` required) |
 | `public/genmap.html` | The viewer page (canvas map, spawn overlay, TOOLS panels) |
-| `public/static-tiles/` | The pre-baked tile pyramid the static Pages demo serves (`node src/generator/server/bake-static.mjs`) |
-| `index.html` | The Pages site root: redirects to `genmap.html?static=1` |
+| `public/fungal/` | Noitool's `FungalShift.wasm` / `Alchemy.wasm` + the material table + its MIT notice, as static files (the server answers the same `/fungal/*` from the vendor clone) |
+| `index.html` | The Pages site root: redirects to `genmap.html` (query and hash kept) |
 | `src/research/` | The reverse-engineering campaign and all tests — see `src/research/AGENTS.md` |
 | `src/research/tests/generator-test/` | The generator's regression suite (+ the layer-boundary guard) |
 | `src/research/tests/research-test/` | The research suite: exe byte pins, RE tooling, the commit gates, capture-artifact contracts |
@@ -97,6 +100,7 @@ npm run preview
   files per seed, and a missing file is silently skipped — a traced-files-only pack gave different worlds for 4 of 4 held-out seeds
   (2026-11-24). Change the selection or the pack only together with `data:pack:validate` passing; `committed-data-pack.test.mjs` pins
   the committed bytes to the manifest.
+- **Browser portability.** `src/generator/lib` runs unchanged in the browser bundle. It may use `fs`, `path`, `os`, `url`, `crypto` (sha1 / sha256 only), `Buffer`, `process.env` / `platform` / `cwd` / `argv` / `pid`, `setImmediate` — each has a shim — and nothing else of Node (no `worker_threads`, `child_process`, `http`, `zlib`, native modules; those live in `server/`, `tools/`). A new Node API on the generator path breaks the browser silently at run time: `pages-build.test.mjs` (no builtin left in the bundle) and `npm run e2e:browser` catch it. PNG decoding is `lib/png-decode.mjs` (pngjs only encodes, Node-side). Vite replaces the expression `process.env` — `vite.config.ts` maps it to the polyfilled object; do not remove that.
 - Generator code (`src/generator/`) is meant to stay portable: no personal paths. Reads outside the game data directory are
   limited to: the install's `data/translations/common.csv` and the Nightmare mod (`findNoitaInstallDir`), and `vendor/noita-tools`
   (the has-path coalmine overlay, the fungal / alchemy engines).

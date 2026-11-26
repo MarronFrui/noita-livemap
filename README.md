@@ -15,9 +15,11 @@ the game's world generation — not from pre-captured tiles. Enter a seed and ge
 
 ## Status
 
-The generator runs today as a local Node server on **your own extracted copy of the game data**. The GitHub Pages site serves a
-pre-rendered demo of a single seed (`78633191`); running the generator in the browser for any seed is the release-1 work, and its
-game data is already in the repo (below).
+**The generator runs in your browser** — open the GitHub Pages site, enter any seed. Nothing is generated on a server: the page downloads the
+game data pack (17 MB, cached afterwards) and runs the same generator code as the Node server in a Web Worker, so the world for a seed
+appears in ~10–20 s, tiles stream in as you pan, and the Wand / Items overlay builds in a second worker. The output is identical to the
+Node generator's, byte for byte, for the main world, New Game+, both Parallel Worlds and Nightmare (checked on a real browser).
+A browser generates a tile chunk by chunk, so the map zooms out to level 3; the Node server (below) serves all 7 levels.
 Fidelity is measured, not assumed: the research record (`src/research/VERIFIED.md`, `src/research/ISSUES.md`) lists what is verified
 against the game binary and captures and what is still approximate.
 
@@ -33,8 +35,15 @@ The pack is rebuilt from your own install with `npm run data:pack`.
 
 ## Run it locally
 
-Requirements: Node.js (CI builds with 22), and Noita's data extracted with `noita.exe -wizard_unpak` (set `NOITA_DATA_DIR`, or it is looked for in
-the usual Windows / WSL / Proton locations).
+**The browser build, as deployed** (needs nothing from your Noita install — the data pack is in the repo):
+
+```bash
+npm install
+npm run build && npm run preview     # http://localhost:4173/
+```
+
+**The Node server** (all 7 zoom levels, disk caches, the live-tracking bridge) needs Node.js (CI builds with 22) and Noita's data extracted with
+`noita.exe -wizard_unpak` (set `NOITA_DATA_DIR`, or it is looked for in the usual Windows / WSL / Proton locations).
 
 ```bash
 npm install
@@ -61,9 +70,10 @@ Needs Noita with unsafe mods allowed (the mod writes to the save folder):
 src/generator/lib/     the generator: world generation
 src/generator/server/  the tile + spawn server, worker pools, caches
 src/generator/viewer/  the viewer's browser modules (spawn overlay, tooltips, fungal / alchemy panels, live-link)
+src/generator/browser/ the browser build of the generator: worker, page client, in-memory filesystem, Node-module shims
 src/research/          how the generator was derived: reverse-engineering of the game binary, captures, experiments, the
                        registries (start at src/research/VERIFIED.md) — and all the tests (src/research/tests/)
-public/genmap.html     the viewer page;  public/static-tiles/ the baked demo
+public/genmap.html     the viewer page;  public/game-data/ the game-data pack;  public/fungal/ Noitool's engines
 bridge/  mods/noita-live-map/   live tracking
 vendor/                upstream code: noitamap (submodule, research only), noita-tools (plain clone, gitignored)
 ```

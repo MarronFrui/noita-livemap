@@ -190,3 +190,62 @@ describe("game mode (Nightmare) in the viewer", () => {
   });
 });
 
+
+describe("composeStatus: the in-page generator failed", () => {
+  const base = { seed: 8675309, z: 1, now: 1000, tiles: { pending: 3, failed: 0 } };
+  test("a failed generation is named (first line only), and wins over the progress line and the tile counts", () => {
+    const s = composeStatus({ ...base, gen: { ready: false, done: 12, total: 57, errors: [], failed: "world build failed: RangeError: out of memory\n    at stack…" } });
+    expect(s).toBe("generation failed — world build failed: RangeError: out of memory");
+    expect(composeStatus({ ...base, gen: { ready: false, done: 12, total: 57, failed: null } })).toMatch(/^generating seed 8675309: 12\/57 areas/);
+  });
+  test("a notice still outranks it (transient messages show first), and a very long message is cut", () => {
+    expect(composeStatus({ ...base, notice: { text: "copied", until: 5000 }, gen: { ready: false, failed: "x" } })).toBe("copied");
+    expect(composeStatus({ ...base, gen: { ready: false, failed: "y".repeat(500) } }).length).toBeLessThan(200);
+  });
+});
+
+describe("createTileCache: the LRU cap (browser tiles are 1 MB canvases)", () => {
+  const make = (extra) => {
+    const imgs = [], evicted = [];
+    const cache = createTileCache({ makeImage: () => { const i = {}; imgs.push(i); return i; }, onEvict: (e) => evicted.push(e), ...extra });
+    const load = (key) => { const e = cache.request(key, `/t/${key}`); e.img.onload(); return e; };
+    return { cache, imgs, evicted, load };
+  };
+  test("unbounded by default: nothing is ever evicted", () => {
+    const { cache, load, evicted } = make({});
+    for (let i = 0; i < 50; i++) load(`k${i}`);
+    expect(cache.size).toBe(50);
+    expect(evicted).toHaveLength(0);
+  });
+  test("past the cap the least recently used settled tiles go, and onEvict hands them back", () => {
+    const { cache, load, evicted } = make({ maxEntries: 3 });
+    for (const k of ["a", "b", "c", "d", "e"]) load(k);
+    expect(cache.size).toBe(3);
+    expect([...cache.peekAll().map(([k]) => k)]).toEqual(["c", "d", "e"]);
+    expect(evicted).toHaveLength(2);
+  });
+  test("reading a tile (request or peek) refreshes it: the tiles drawn this frame survive", () => {
+    const { cache, load } = make({ maxEntries: 3 });
+    for (const k of ["a", "b", "c"]) load(k);
+    cache.peek("a"); // a is now the most recent
+    load("d");
+    expect(cache.peekAll().map(([k]) => k).sort()).toEqual(["a", "c", "d"]);
+    cache.request("c", "/t/c"); // a re-request refreshes too
+    load("e");
+    expect(cache.peekAll().map(([k]) => k).sort()).toEqual(["c", "d", "e"]);
+  });
+  test("a tile that is still loading is never evicted (its callbacks would land on nothing)", () => {
+    const { cache, evicted } = make({ maxEntries: 2 });
+    for (const k of ["a", "b", "c", "d"]) cache.request(k, `/t/${k}`); // none has settled
+    expect(cache.size).toBe(4);
+    expect(evicted).toHaveLength(0);
+  });
+  test("an evicted tile that is asked for again simply loads again", () => {
+    const { cache, load, imgs } = make({ maxEntries: 1 });
+    load("a"); load("b");
+    expect(cache.peek("a")).toBeUndefined();
+    const n = imgs.length;
+    load("a");
+    expect(imgs.length).toBe(n + 1);
+  });
+});

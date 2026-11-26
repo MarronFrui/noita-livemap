@@ -12,13 +12,15 @@ import path from 'node:path';
 // says "browser" (runs the generator in a Web Worker on the game-data pack: generator-client.js +
 // generator-worker.js, built below).
 function pagesBuild(): Plugin {
+  let outDir = path.resolve('dist');
   return {
     name: 'pages-build',
+    configResolved(config) { outDir = path.resolve(config.root, config.build.outDir); },
     closeBundle() {
       for (const f of ['live-link.mjs', 'genmap-viewer.mjs', 'genmap-spawns.mjs', 'genmap-tooltip.mjs', 'genmap-fungal.mjs', 'genmap-alchemy.mjs']) {
-        fs.copyFileSync(path.resolve(`src/generator/viewer/${f}`), path.resolve(`dist/${f}`));
+        fs.copyFileSync(path.resolve(`src/generator/viewer/${f}`), path.join(outDir, f));
       }
-      const page = path.resolve('dist/genmap.html');
+      const page = path.join(outDir, 'genmap.html');
       const html = fs.readFileSync(page, 'utf8');
       const marker = '<meta name="genmap-backend" content="server">';
       if (!html.includes(marker)) throw new Error('genmap.html lost its backend marker');

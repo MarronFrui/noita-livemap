@@ -181,51 +181,26 @@
       const status = document.getElementById("status");
 
       const params = new URLSearchParams(location.search);
-      // static demo (GitHub Pages): the pyramid for one seed is pre-rendered
-      // by src/generator/server/bake-static.mjs into static-tiles/ — no genmap
-      // server, no bridge. Tiles outside the baked set are air (black).
-      const STATIC_DEMO = !BROWSER && params.get("static") === "1";
       let browserGen = null;
       if (BROWSER) {
         status.textContent = "loading the generator…";
-        const mod = await import("./generator-client.js");
-        browserGen = await mod.createBrowserGenerator({
-          onLoad: ({ stage, frac }) => { status.textContent = stage === "download" ? `downloading the game data… ${Math.round(frac * 100)} %` : stage === "unpack" ? "unpacking the game data…" : "game data ready"; },
-        });
+        try {
+          const mod = await import("./generator-client.js");
+          browserGen = await mod.createBrowserGenerator({
+            onLoad: ({ stage, frac }) => { status.textContent = stage === "download" ? `downloading the game data… ${Math.round(frac * 100)} %` : stage === "unpack" ? "unpacking the game data…" : "game data ready"; },
+          });
+        } catch (e) {
+          status.textContent = `the generator cannot start: ${e.message ?? e}`;
+          status.style.color = "#ff8f8f";
+          throw e; // nothing else on the page can work without it
+        }
       }
       const apiFetch = browserGen ? browserGen.fetch : fetch; // the viewer's /gen/* + /fungal/* calls: the server over HTTP, or the in-page generator
       const assetUrl = (rel) => (browserGen ? browserGen.assetUrl(rel) : `/gen/asset/${rel}`); // game icons / sprites
       setAssetUrl(assetUrl);
-      const AIR_PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4AWMAgv8AAQQBAP8H9UQAAAAASUVORK5CYII=";
-      let staticRev = null, staticSeed = null, staticBakedAt = null;
-      // The Image element cannot tell a 404 (not baked = air) from a network
-      // failure, and the tile cache would retry "air" forever — so the static
-      // loader fetches first: 200 → blob URL, 404 → the 1×1 air tile. The
-      // fetch logic rides a src setter ON the Image instance (the viewer
-      // hands e.img straight to ctx.drawImage); the FINAL assignment goes
-      // through the native setter, otherwise setting the blob URL would
-      // re-enter this setter and fetch the blob URL forever.
-      const NATIVE_IMG_SRC = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src").set;
-      function makeStaticImage() {
-        const img = new Image();
-        Object.defineProperty(img, "src", {
-          configurable: true,
-          set(url) {
-            fetch(url).then((r) => {
-              if (r.ok) {
-                return r.blob().then((b) => NATIVE_IMG_SRC.call(img, URL.createObjectURL(b)));
-              }
-              if (r.status === 404) { NATIVE_IMG_SRC.call(img, AIR_PNG); return; }
-              throw new Error(`HTTP ${r.status}`);
-            }).catch(() => { if (img.onerror) img.onerror(new Event("error")); });
-          },
-          get() { return img.getAttribute("src"); },
-        });
-        return img;
-      }
       document.head.insertAdjacentHTML("beforeend", `<style>${TOOLTIP_CSS}</style>`);
       let spellMeta = {};
-      if (!STATIC_DEMO) apiFetch("/gen/spellmeta").then((r) => r.json()).then((m) => { spellMeta = m; }).catch(() => {});
+      apiFetch("/gen/spellmeta").then((r) => r.json()).then((m) => { spellMeta = m; }).catch(() => {});
       const seedInput = document.getElementById("seed");
       seedInput.value = params.get("seed") ?? "78633191";
       document.getElementById("ngn").value = params.get("ng") ?? "0";
@@ -267,7 +242,13 @@
         if (zF !== zFtarget) zFanim = requestAnimationFrame(zoomStep);
         else { zFanim = null; zAnchor = null; }
       }
-      const tiles = createTileCache({ makeImage: STATIC_DEMO ? makeStaticImage : browserGen ? browserGen.makeTileImage : () => new Image(), onSettle: () => draw() });
+      const tiles = createTileCache({
+        makeImage: browserGen ? browserGen.makeTileImage : () => new Image(),
+        onSettle: () => draw(),
+        // a browser tile is a 1 MB canvas: keep the 256 most recently drawn, release the rest
+        maxEntries: browserGen ? 256 : Infinity,
+        onEvict: (e) => { if (e.img instanceof HTMLCanvasElement) { e.img.width = 0; e.img.height = 0; } },
+      });
       let gen = null; // latest /gen/status for `seed`
       let unreachable = null; // { retryAt } while the status poll fails
       let notice = null; // transient status message { text, until }
@@ -304,7 +285,7 @@
 
       const TONE_COLORS = { ok: "#7ce38b", warn: "#ffd479", error: "#ff8f8f", muted: "#8a9aaa" };
       function updateTelemetryBox() {
-        if (STATIC_DEMO || browserGen) return; // the boot wrote the demo / browser text; keep it
+        if (browserGen) return; // the boot wrote the browser text; keep it
         const { text, tone } = describeLink(link.model);
         tlInfo.textContent = "";
         const head = document.createElement("div");
@@ -369,14 +350,9 @@
       function loadSeed(s) {
         const v = parseInt(String(s), 10);
         if (Number.isNaN(v)) return;
-        if (STATIC_DEMO && staticSeed != null && (v >>> 0) !== staticSeed) {
-          setNotice(`static demo: only seed ${staticSeed} is baked`);
-          seedInput.value = String(staticSeed);
-          return;
-        }
         seed = v >>> 0;
         tiles.clear();
-        gen = STATIC_DEMO ? { ready: true, done: 1, total: 1, errors: [] } : null;
+        gen = null;
         unreachable = null;
         zones = null;
         spawnData = null;
@@ -385,8 +361,8 @@
         if (fungalOpen) renderFungal();
         if (alchOpen) renderAlchemy();
         seedInput.value = String(seed);
-        history.replaceState(null, "", `?seed=${seed}${urlWorld()}${STATIC_DEMO ? "&static=1" : ""}`);
-        if (!STATIC_DEMO) poller.follow(seed); // supersedes the previous seed's poll loop
+        history.replaceState(null, "", `?seed=${seed}${urlWorld()}`);
+        poller.follow(seed); // supersedes the previous seed's poll loop
         updateTelemetryBox();
         draw();
       }
@@ -468,7 +444,7 @@
         renderSpawnPanel();
         setNotice("loading wands / items…");
         const query = `?unlocks=${unlocksSel.value}&ng=${ngValue()}&pw=${pwValue()}${modeQ()}`;
-        if (!STATIC_DEMO) pollSpawnProgress(asked, forSeed, query);
+        pollSpawnProgress(asked, forSeed, query);
         apiFetch(`/gen/spawns/${forSeed}${query}`).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
           .then((d) => { if (asked === spawnAsk && forSeed === seed) { spawnData = d; spawnProg = null; setNotice(`${d.gameMode ? `${d.gameMode} · ` : ""}${d.ng ? `NG+${d.ng} · ` : ""}${d.pw ? `${pwName(d.pw)} · ` : ""}${d.count} wands / items loaded`); renderSpawnPanel(); draw(); } })
           .catch((e) => { if (asked === spawnAsk) setNotice(`wands / items overlay failed: ${e.message}`); });
@@ -489,10 +465,10 @@
       function worldChanged() {
         if (seed == null) return;
         tiles.clear(); gen = null; zones = null;
-        history.replaceState(null, "", `?seed=${seed}${urlWorld()}${STATIC_DEMO ? "&static=1" : ""}`);
+        history.replaceState(null, "", `?seed=${seed}${urlWorld()}`);
         if (showZones) loadZones();
         if (spawnOn) loadSpawns();
-        if (!STATIC_DEMO) poller.follow(seed);
+        poller.follow(seed);
         updateTelemetryBox();
         if (followMarker && marker && marker.seed === seed) centerOnPlayer();
         draw();
@@ -506,7 +482,6 @@
       addEventListener("resize", resize);
 
       function tileUrl(tx, ty, tz) {
-        if (STATIC_DEMO) return `static-tiles/${staticSeed}/${tz}/${tx}_${ty}.png?v=${staticRev ?? "0"}`;
         return `/gen/tile/${seed}/${tz}/${tx}/${ty}.png?e=${epoch}&c=${captureOn ? 1 : 0}&ng=${ngValue()}&pw=${pwValue()}${modeQ()}`;
       }
       const fetchTile = (tx, ty, tz) => tiles.request(`${seed}/${ngValue()}/${modeValue()}/${pwValue()}/${tz}/${tx}/${ty}`, tileUrl(tx, ty, tz));
@@ -874,35 +849,7 @@
 
       resize();
       load(); // auto-load the seed from the URL
-      if (STATIC_DEMO) {
-        // the static demo: manifest picks the baked seed + revision, the
-        // server-side features (live bridge, zones, regen) stay hidden
-        fetch("static-tiles/manifest.json").then((r) => {
-          if (!r.ok) throw new Error(`HTTP ${r.status}`);
-          return r.json();
-        }).then((m) => {
-          staticRev = m.rev;
-          staticSeed = m.seed;
-          staticBakedAt = m.bakedAt;
-          for (const id of ["tools-h", "alchemy", "live", "zones", "spawns", "fungal", "capture", "regen", "center", "ngn", "pw", "pwauto", "mode", "unlocks"]) {
-            document.getElementById(id)?.closest("label.f")?.style.setProperty("display", "none");
-            const el = document.getElementById(id);
-            if (el) el.style.display = "none";
-          }
-          const followLabel = document.getElementById("follow")?.parentElement;
-          if (followLabel) followLabel.style.display = "none";
-          // live tracking is not released: the same wording the live link shows when no bridge answers
-          // (fixed model — the static page never opens a socket to the visitor's localhost)
-          const bridge = describeLink({ state: "retrying", retryAt: 10000, now: 0 });
-          document.getElementById("tl-info").innerHTML =
-            `<b style="color:#7fd97f">static demo</b> — pre-rendered by the generator<br>seed ${m.seed} · baked ${String(m.bakedAt).slice(0, 10)}` +
-            `<div style="margin-top:6px"><span style="background:#a5701a;color:#fff;font-weight:bold;font-size:10px;letter-spacing:.5px;padding:1px 5px;border-radius:3px">UNRELEASED (WIP)</span> live tracking</div>` +
-            `<div style="color:${TONE_COLORS[bridge.tone]}">${esc(bridge.text)}</div>`;
-          document.getElementById("seed").disabled = true;
-          setNotice(`static demo — pre-rendered seed ${m.seed}`);
-          loadSeed(m.seed);
-        }).catch(() => setNotice("static tiles manifest missing — is this the Pages deployment?"));
-      } else if (browserGen) {
+      if (browserGen) {      } else if (browserGen) {
         // the Pages build: no bridge (live tracking is not released), no capture layer, no save folder
         for (const id of ["live", "center", "capture", "pwauto"]) {
           document.getElementById(id)?.closest("label.f")?.style.setProperty("display", "none");
@@ -911,11 +858,9 @@
         }
         document.getElementById("follow")?.parentElement?.style.setProperty("display", "none");
         unlocksSel.querySelector('option[value="save"]')?.remove();
-        const bridge = describeLink({ state: "retrying", retryAt: 10000, now: 0 });
         tlInfo.innerHTML =
           `<b style="color:#7fd97f">runs in your browser</b> — any seed, generated here<br>game data: ${browserGen.info.files} files · Noita build ${String(browserGen.info.build?.versionHash ?? "?").slice(0, 8)}` +
           `<div style="margin-top:6px"><span style="background:#a5701a;color:#fff;font-weight:bold;font-size:10px;letter-spacing:.5px;padding:1px 5px;border-radius:3px">UNRELEASED (WIP)</span> live tracking</div>` +
-          `<div style="color:${TONE_COLORS[bridge.tone]}">${esc(bridge.text)}</div>` +
           `<div style="margin-top:6px;color:#8a9aaa;font-size:11px;max-width:260px">All game assets belong to Nolla Games. This project is not affiliated with Nolla Games.</div>`;
       } else {
         setLive(true); // try the telemetry bridge (genmap shows the live run when Noita is open)

@@ -31,8 +31,19 @@ async function fetchPack(url, expectedBytes, onProgress) {
   return out.buffer;
 }
 
+// the browser features the generator needs; an Error naming the missing ones (the page shows its message)
+export function checkBrowserSupport(g = globalThis) {
+  const missing = [];
+  if (typeof g.Worker !== "function") missing.push("Web Workers");
+  if (typeof g.DecompressionStream !== "function") missing.push("DecompressionStream (gzip)");
+  if (typeof g.WebAssembly !== "object") missing.push("WebAssembly");
+  if (typeof g.MessageChannel !== "function") missing.push("MessageChannel");
+  if (missing.length) throw new Error(`this browser lacks ${missing.join(", ")} — use a current Chrome, Edge, Firefox or Safari`);
+}
+
 // opts: { siteUrl (default: the folder of this script), onLoad({ stage: "download" | "unpack" | "ready", frac? }) }
 export async function createBrowserGenerator({ siteUrl = new URL(/* @vite-ignore */ "./", import.meta.url), onLoad = () => {} } = {}) {
+  checkBrowserSupport();
   const root = new URL(siteUrl);
   const manifest = await (await fetch(new URL("game-data/manifest.json", root))).json();
   const packGz = await fetchPack(new URL("game-data/noita-data.pack", root), manifest.packBytes, (frac) => onLoad({ stage: "download", frac }));

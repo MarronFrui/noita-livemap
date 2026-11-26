@@ -12,6 +12,7 @@
     "capture:fetch": "node src/research/pipeline/1-fetch-capture.mjs",
     "gen:server": "node src/generator/server/genmap-server.mjs",
     "gen:clear": "node src/generator/server/gen-cache-clear.mjs",
+    "e2e:browser": "node src/generator/tools/e2e-browser.mjs",
     "data:pack": "node src/generator/tools/build-data-pack.mjs",
     "data:pack:check": "node src/generator/tools/build-data-pack.mjs --check",
     "data:pack:validate": "node src/generator/tools/validate-data-pack.mjs --pack public/game-data/noita-data.pack --parallel 1 --serial",

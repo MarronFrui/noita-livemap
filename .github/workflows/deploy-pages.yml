@@ -1,9 +1,8 @@
 name: Deploy to GitHub Pages
 
-# Publishes the static generated-map viewer (release 1: generator only, no live
-# tracking). The site root (index.html) redirects to genmap.html?static=1, which serves the
-# pre-rendered tile pyramid in public/static-tiles/. The bridge and the
-# server-side map generation need Node at runtime and stay out of this build.
+# Publishes the generator: genmap.html runs it IN THE VISITOR'S BROWSER (a Web Worker on the game-data pack in public/game-data/, built by
+# vite.config.ts into generator-client.js + generator-worker.js). There is no server and no build-time generation: `npm run build` is
+# a plain static build. Live tracking (bridge + mod) is not part of the site.
 on:
   push:
     branches: [main]
