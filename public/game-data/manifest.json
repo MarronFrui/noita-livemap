@@ -1,0 +1,81 @@
+{
+  "format": 1,
+  "build": {
+    "versionHash": "9dbd52ced019a643169a2db02f46c77f8766c6e5",
+    "branch": "master"
+  },
+  "sha256": "dbfe3d63ea3a4120ae18f306b22149cc69b08f0c440699173cb2833acd56349e",
+  "packBytes": 17299030,
+  "rawBytes": 38597549,
+  "files": 11249,
+  "groups": {
+    "data/biome": {
+      "files": 173,
+      "bytes": 927489
+    },
+    "data/biome_impl": {
+      "files": 2232,
+      "bytes": 15435254
+    },
+    "data/buildings_gfx": {
+      "files": 86,
+      "bytes": 77704
+    },
+    "data/enemies_gfx": {
+      "files": 665,
+      "bytes": 1835972
+    },
+    "data/entities": {
+      "files": 3432,
+      "bytes": 6050323
+    },
+    "data/items_gfx": {
+      "files": 1435,
+      "bytes": 599472
+    },
+    "data/magic_numbers.xml": {
+      "files": 1,
+      "bytes": 7990
+    },
+    "data/materials.xml": {
+      "files": 1,
+      "bytes": 418728
+    },
+    "data/materials_gfx": {
+      "files": 316,
+      "bytes": 1078787
+    },
+    "data/props_gfx": {
+      "files": 315,
+      "bytes": 544143
+    },
+    "data/scripts": {
+      "files": 1032,
+      "bytes": 3323814
+    },
+    "data/translations": {
+      "files": 1,
+      "bytes": 1538604
+    },
+    "data/ui_gfx": {
+      "files": 1291,
+      "bytes": 1830985
+    },
+    "data/wang_tiles": {
+      "files": 33,
+      "bytes": 914989
+    },
+    "data/weather_gfx": {
+      "files": 213,
+      "bytes": 3163323
+    },
+    "mods": {
+      "files": 22,
+      "bytes": 184272
+    },
+    "noita-tools": {
+      "files": 1,
+      "bytes": 79104
+    }
+  }
+}
