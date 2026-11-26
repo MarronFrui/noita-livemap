@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, test, expect } from "vitest";
-import { panelCats, SPAWN_CATS, catOf, defaultEnabled, enabledAtZoom, tooltip, visible, hit, counts, itemName, itemHint, MATERIAL_NAMES, BOSS_NAMES, EGG_NAMES, EGG_ICONS, STONE_NAMES, STONE_ICONS, ESSENCE_NAMES, ESSENCE_ICONS, ITEM_NAMES, ITEM_ICONS, BOOK_NAMES, BOOK_ICONS, PERK_ICON_FILES, perkIconPath, PROP_NAMES, PROP_ICONS, titleCase, humanize, spawnIconPath, describeSpawnLoad } from "../../../generator/viewer/genmap-spawns.mjs";
+import { iconSize, panelCats, SPAWN_CATS, catOf, defaultEnabled, enabledAtZoom, tooltip, visible, hit, counts, itemName, itemHint, MATERIAL_NAMES, BOSS_NAMES, EGG_NAMES, EGG_ICONS, STONE_NAMES, STONE_ICONS, ESSENCE_NAMES, ESSENCE_ICONS, ITEM_NAMES, ITEM_ICONS, BOOK_NAMES, BOOK_ICONS, PERK_ICON_FILES, perkIconPath, PROP_NAMES, PROP_ICONS, titleCase, humanize, spawnIconPath, describeSpawnLoad } from "../../../generator/viewer/genmap-spawns.mjs";
 import { findNoitaInstallDir } from "../../../generator/lib/game-mode.mjs";
 import { dataDir } from "../helpers/data.mjs";
 
@@ -15,10 +15,10 @@ const S = [
 ];
 
 describe("categories", () => {
-  test("every category has a colour + glyph; orbs / bosses / teleporters / wands default ON, hearts / shops OFF", () => {
+  test("every category has a colour + glyph; orbs / bosses / teleporters / wands / shops / the forge default ON, hearts / spells / flasks OFF", () => {
     for (const c of SPAWN_CATS) { expect(c.color).toMatch(/^#/); expect(c.glyph.length).toBeGreaterThan(0); }
     const on = defaultEnabled();
-    for (const k of ["orb", "boss", "teleporter", "wand", "chest", "perk", "egg", "stone", "essence", "item"]) expect(on.has(k)).toBe(true);
+    for (const k of ["orb", "boss", "teleporter", "wand", "chest", "perk", "egg", "stone", "essence", "item", "shop", "forge"]) expect(on.has(k)).toBe(true);
     expect(on.has("book")).toBe(false); // the tablets sit on the orbs: opt-in
     for (const k of ["heart", "spell", "potion", "prop"]) expect(on.has(k)).toBe(false);
     expect(catOf("zzz")).toBeUndefined();
@@ -104,10 +104,10 @@ describe("teleporters + shops", () => {
   test("a temple wand is marked for sale (in the hint, not a FOR SALE suffix)", () => {
     expect(tooltip({ k: "wand", x: 0, y: 0, id: "wand_level_02", shop: true, wand: { shuffle: false, perCast: 1, delay: 6, recharge: 6, mana: 1, charge: 1, capacity: 1, spells: [], alwaysCast: [] } })[0]).toContain("for sale");
   });
-  test("teleporters are always drawn, not listed in the panel; there is no shops category", () => {
+  test("teleporters are always drawn, not listed in the panel; shops are a category (one marker per shop room, not one per shop entity)", () => {
     expect(panelCats().some((c) => c.k === "teleporter")).toBe(false);
     expect(defaultEnabled().has("teleporter")).toBe(true);
-    expect(SPAWN_CATS.some((c) => c.k === "shop")).toBe(false);
+    expect(SPAWN_CATS.some((c) => c.k === "shop")).toBe(true);
   });
   test("a teleporter tooltip names its destination", () => {
     expect(tooltip({ k: "teleporter", x: 1, y: 2, id: "teleport", to: [-677, 280] }).join("\n")).toContain("leads to (-677, 280)");
@@ -224,7 +224,7 @@ describe("itemName", () => {
     expect(spawnIconPath({ k: "egg", id: "egg_monster" })).toBe("items_gfx/egg.png");
     expect(spawnIconPath({ k: "egg", id: "egg_unknown" })).toBe("items_gfx/egg.png");
     expect(spawnIconPath({ k: "perk", id: "EXTRA_HP" })).toBe("ui_gfx/perk_icons/extra_hp.png");
-    expect(spawnIconPath({ k: "potion", id: "potion" })).toBeNull();
+    expect(spawnIconPath({ k: "potion", id: "potion" })).toBe("items_gfx/potion.png");
   });
   test("titleCase + humanize keep diacritics", () => {
     expect(titleCase("chaotic polymorphine")).toBe("Chaotic Polymorphine");
@@ -367,5 +367,41 @@ describe("describeSpawnLoad (the panel's progress line)", () => {
     expect(describeSpawnLoad({ state: "building", label: "x", frac: 1, elapsed: 0.2 })).toEqual({ text: "x · 99 %", pct: 99 });
     expect(describeSpawnLoad({ state: "building", frac: -3, elapsed: 0 })).toEqual({ text: "building · 0 %", pct: 0 });
     expect(describeSpawnLoad({ state: "building" }).pct).toBe(0);
+  });
+});
+
+describe("the forge, the shops and the sprites of wands / flasks / hearts (ported from the pre-restructure branch dsh/thread-22f634)", () => {
+  test("the forge and the shops are categories, listed in the panel, with a colour + glyph", () => {
+    for (const k of ["forge", "shop"]) { expect(catOf(k)).toBeTruthy(); expect(panelCats().some((c) => c.k === k)).toBe(true); }
+    expect(catOf("forge").glyph).toBe("⚒");
+    expect(catOf("shop").glyph).toBe("$");
+  });
+  test("a wand shows its own sprite (the report carries wand.sprite); a wand without one keeps the glyph", () => {
+    expect(spawnIconPath({ k: "wand", id: "w", wand: { sprite: "items_gfx/wands/wand_0324.png" } })).toBe("items_gfx/wands/wand_0324.png");
+    expect(spawnIconPath({ k: "wand", id: "w" })).toBeNull();
+    expect(spawnIconPath({ k: "wand", id: "w", wand: { sprite: null } })).toBeNull();
+  });
+  test("flasks, pouches, hearts and the forge have in-game sprites", () => {
+    expect(spawnIconPath({ k: "potion", id: "potion" })).toBe("items_gfx/potion.png");
+    expect(spawnIconPath({ k: "potion", id: "powder_stash" })).toBe("items_gfx/powder_stash.png");
+    expect(spawnIconPath({ k: "heart", id: "heart" })).toBe("items_gfx/heart.png");
+    expect(spawnIconPath({ k: "forge", id: "forge_item_check" })).toBe("items_gfx/broken_wand.png");
+    expect(spawnIconPath({ k: "shop", id: "shop_hitbox" })).toBeNull(); // a shop keeps its "$" glyph
+  });
+  test("every sprite path the overlay can ask for is inside the whitelist of the asset route (items / ui / buildings / props _gfx)", () => {
+    const allowed = /^(ui_gfx|items_gfx|buildings_gfx|props_gfx)\/[\w/.-]+\.(png|xml)$/;
+    for (const s of [{ k: "potion", id: "potion" }, { k: "potion", id: "powder_stash" }, { k: "heart", id: "heart" }, { k: "forge", id: "forge_item_check" }, { k: "wand", id: "w", wand: { sprite: "items_gfx/wands/wand_0001.png" } }]) expect(spawnIconPath(s)).toMatch(allowed);
+  });
+  test("the forge and shop spawns are named; the forge explains itself in its tooltip", () => {
+    expect(itemName({ k: "forge", id: "forge_item_check" })).toBe("The Forge");
+    expect(itemName({ k: "shop", id: "shop_hitbox" })).toBe("Shop");
+    expect(tooltip({ k: "forge", x: 7, y: 9, id: "forge_item_check" })[0]).toBe("The Forge · throw a broken wand in for a better wand (7, 9)");
+    expect(tooltip({ k: "shop", x: 1, y: 2, id: "shop_hitbox" })[0]).toBe("Shop (1, 2)");
+  });
+  test("icons grow with the zoom, are never tiny nor huge", () => {
+    expect(iconSize(0.01)).toBe(20);
+    expect(iconSize(4)).toBeGreaterThan(iconSize(0.5));
+    expect(iconSize(1000)).toBe(44);
+    for (const s of [0.05, 0.25, 0.5, 1, 2, 4, 8]) expect(Number.isInteger(iconSize(s))).toBe(true);
   });
 });

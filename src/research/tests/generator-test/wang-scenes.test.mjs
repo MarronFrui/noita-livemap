@@ -8,7 +8,7 @@ import {
   CHUNK, WORLD_CHUNKS_W, WORLD_CHUNKS_H, binAnchor, worldColorAt, wangSceneAt, wangSceneBgAt, rawAreaMap, ensureWorld,
 } from "../../../generator/lib/world-gen.mjs";
 import { biomeAtPixel } from "../../../generator/lib/biomes.mjs";
-import { WangLuaHost, areaSceneCalls, sceneTriggerCalls, loadWangScriptsCsv, INIT_COLOR, spawnCallOrigin, spawnLoopPx, raytracePlatforms } from "../../../generator/lib/wang-scenes.mjs";
+import { WangLuaHost, areaSceneCalls, sceneImageSpawnCalls, sceneTriggerCalls, loadWangScriptsCsv, INIT_COLOR, spawnCallOrigin, spawnLoopPx, raytracePlatforms } from "../../../generator/lib/wang-scenes.mjs";
 import { worldHost } from "../../../generator/lib/entity-runtime.mjs";
 import { loadBiomeExtras } from "../../../generator/lib/colorize.mjs";
 import { seededPrng } from "../../../generator/lib/wang-js.mjs";
@@ -335,5 +335,37 @@ describe.skipIf(!hasNoitaData)("spawn_heart per-cell verdicts — the b:jtgg bug
     expect(lane.filter((e) => /chest/.test(e.path)).map((e) => `${e.x},${e.y}`).sort())
       .toEqual(["-1765,2257", "-665,2397", "205,2397"]);
     expect(lane.length).toBe(7); // the 8th cell (955,1917) drew r <= 0.3 -> nothing spawns there
+  });
+});
+
+describe("sceneImageSpawnCalls: a trigger px in a biome that lacks the function falls back to the scene origin's biome Lua (ISSUES A35 / I75, D-level)", () => {
+  const COLOR = 0x123456;
+  // a 3x1 scene image at world (100, 200): px 0 = transparent, px 1 = the trigger colour, px 2 = INIT_COLOR (never a trigger)
+  const img = { width: 3, height: 1, data: Uint8Array.from([0, 0, 0, 0,  0x12, 0x34, 0x56, 255,  0xff, 0xee, 0xdd, 255]) };
+  const mkHost = (name, label) => ({ table: new Map(name ? [[COLOR, name]] : []), scenes: [], calls: [], call(fn, x, y) { this.calls.push([fn, x, y, label]); this.scenes.push({ fn, x, y, label }); } });
+  const run = (hostAt) => sceneImageSpawnCalls("/data", [{ file: "scene.png", x: 100, y: 200 }], hostAt, () => img);
+
+  test("0: the biome under the trigger px has the function -> it runs there, the origin is not asked", () => {
+    const here = mkHost("spawn_it", "here"), origin = mkHost("spawn_origin", "origin");
+    const out = run((x) => (x === 101 ? here : origin));
+    expect(here.calls).toEqual([["spawn_it", 101, 200, "here"]]);
+    expect(origin.calls).toEqual([]);
+    expect(out).toEqual([{ fn: "spawn_it", x: 101, y: 200, label: "here" }]);
+  });
+  test("1: the biome under the px lacks the function (a solid_wall chunk) -> the scene ORIGIN's biome Lua runs it, at the px's position", () => {
+    const wall = mkHost(null, "wall"), origin = mkHost("spawn_forge", "origin");
+    const out = run((x) => (x === 101 ? wall : origin));
+    expect(wall.calls).toEqual([]);
+    expect(origin.calls).toEqual([["spawn_forge", 101, 200, "origin"]]);
+    expect(out).toEqual([{ fn: "spawn_forge", x: 101, y: 200, label: "origin" }]);
+  });
+  test("N / skip: neither biome knows the colour -> no call; no host at all (outside the map) -> no call; INIT_COLOR and transparent px never trigger", () => {
+    const wall = mkHost(null, "wall"), origin = mkHost(null, "origin");
+    expect(run((x) => (x === 101 ? wall : origin))).toEqual([]);
+    expect(run(() => null)).toEqual([]);
+    expect(wall.calls.length + origin.calls.length).toBe(0);
+  });
+  test("a scene whose image is missing is skipped (readImage -> null)", () => {
+    expect(sceneImageSpawnCalls("/data", [{ file: "gone.png", x: 0, y: 0 }], () => mkHost("x"), () => null)).toEqual([]);
   });
 });

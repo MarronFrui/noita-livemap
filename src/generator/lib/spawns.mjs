@@ -37,6 +37,7 @@ const RULES = [
   // (pickup/runestones/; runestone_base is only the shared template)
   ["stone", /\/pickup\/(thunderstone|brimstone|waterstone|stonestone|musicstone|beamstone|poopstone|wandstone)\.xml$|\/pickup\/runestones\/runestone_(?!base)/],
   ["enemy", /\/animals\//],
+  ["forge", /\/buildings\/forge_item_check/], // the Forge: throw a broken wand in -> a better wand (before the generic building rule)
   ["building", /\/buildings\//],
   ["prop", /\/props\//],
 ];

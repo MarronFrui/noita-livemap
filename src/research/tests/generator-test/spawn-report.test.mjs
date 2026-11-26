@@ -38,6 +38,17 @@ describe.skipIf(!hasNoitaData)("spawn report (data)", () => {
     expect(wands.every((w) => w.wand && w.wand.capacity >= 1 && w.wand.mana > 0)).toBe(true);
   });
 
+  test("the Forge (ISSUES A35 / I75, a D-level stand-in) and the shop rooms: 1 forge from the placed scene; 7 shop markers = 6 holy-mountain temples + 1 scene shop (the capture seed)", async () => {
+    await load();
+    expect(by("forge").map((f) => [f.id, f.source])).toEqual([["forge_item_check", "scene"]]);
+    const shops = by("shop");
+    expect(shops.length).toBe(7);
+    expect(shops.every((s) => s.id === "shop_hitbox")).toBe(true);
+    expect(shops.filter((s) => s.source === "temple").length).toBe(6); // one per holy mountain (x = -331)
+    expect(shops.filter((s) => s.source === "scene").length).toBe(1);
+    expect(rep.spawns.length).toBe(3922); // 3914 before the forge + shops were reported (+1 forge, +7 shops); every other category is unchanged
+  }, 120000);
+
   test("chest contents and potion materials ride along; 'all unlocks' = every flag of the spell table", async () => {
     await load();
     expect(by("chest").some((c) => c.contents?.some((x) => x.wand || /goldnugget/.test(x.id)))).toBe(true);

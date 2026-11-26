@@ -16,6 +16,8 @@ export const SPAWN_CATS = [
   { k: "stone", label: "Stones & runestones", color: "#9ff2c8", glyph: "◆", on: true },
   { k: "essence", label: "Essences", color: "#4df0d0", glyph: "✺", on: true },
   { k: "item", label: "Special items", color: "#ffb35c", glyph: "✧", on: true },
+  { k: "shop", label: "Shops", color: "#ffe08a", glyph: "$", on: true },
+  { k: "forge", label: "Forge (broken wand → better wand)", color: "#ff8a3d", glyph: "⚒", on: true },
   { k: "book", label: "Books & tablets", color: "#d8c8a0", glyph: "▤", on: false },
   { k: "prop", label: "Props", color: "#b8a68f", glyph: "◱", on: false },
   { k: "heart", label: "Hearts", color: "#ff7da8", glyph: "♥", on: false },
@@ -41,7 +43,13 @@ export const spawnIconPath = (s) =>
   : s.k === "item" ? (ITEM_ICONS[s.id] ? `items_gfx/${ITEM_ICONS[s.id]}` : null)
   : s.k === "book" ? `items_gfx/${BOOK_ICONS[s.id] ?? "book_small.png"}`
   : s.k === "prop" ? `props_gfx/${PROP_ICONS[s.id]}`
+  : s.k === "wand" ? (s.wand?.sprite ?? null) // the wand's own sprite (the report carries it)
+  : s.k === "potion" ? (/powder_stash|pouch/.test(s.id) ? "items_gfx/powder_stash.png" : "items_gfx/potion.png")
+  : s.k === "forge" ? "items_gfx/broken_wand.png"
+  : s.k === "heart" ? "items_gfx/heart.png"
   : null;
+// icon edge in screen px for a canvas zoom `scale` (px per world px): never tiny, grows when zoomed in
+export const iconSize = (scale) => Math.round(Math.min(44, Math.max(20, 16 + scale * 6)));
 export const catOf = (k) => SPAWN_CATS.find((c) => c.k === k);
 // categories the panel lists (teleporters are always drawn, with a destination anchor)
 export const panelCats = () => SPAWN_CATS.filter((c) => !c.always);
@@ -183,6 +191,8 @@ export function itemName(e) {
   if (id === "mystery_teleport_back") return "Portal back to the Mountain";
   if (/teleport/.test(id)) return `Portal (${humanize(id)})`;
   if (id === "wandstone") return "Sauvan Ydin";
+  if (id === "forge_item_check") return "The Forge";
+  if (id === "shop_hitbox") return "Shop";
   if (/^goldnugget/.test(id)) return "Gold Nugget";
   if (e?.k === "perk" || e?.k === "spell") return humanize(id);
   return humanize(id);
@@ -201,6 +211,7 @@ export function itemHint(s) {
   }
   if (s.id === "heart_fullhp_temple") h = "Holy Mountain";
   else if (s.id === "boss_sky_phase2_marker") h = "phase 2 marker";
+  else if (s.k === "forge") h = "throw a broken wand in for a better wand";
   else if (s.k === "perk") h = "perk";
   else if (s.k === "spell") h = "shop spell";
   else if ((s.k === "potion" || s.id === "powder_stash") && s.materials?.length > 1)

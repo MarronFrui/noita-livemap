@@ -377,8 +377,12 @@ export function sceneImageSpawnCalls(dataDir, scenes, hostFor, readImage) {
         if (img.data[q + 3] < 128) continue;
         const c = (img.data[q] << 16) | (img.data[q + 1] << 8) | img.data[q + 2];
         if (c === 0 || c === INIT_COLOR) continue;
-        const host = hostFor(sc.x + i, sc.y + j);
-        const name = host?.table.get(c);
+        let host = hostFor(sc.x + i, sc.y + j);
+        let name = host?.table.get(c);
+        if (!name) { // D-LEVEL STAND-IN (ISSUES A35 / I75): a trigger px that lands in a biome whose Lua lacks the function (the forge's px sits in a solid_wall chunk) runs the scene origin's biome Lua
+          host = hostFor(sc.x, sc.y);
+          name = host?.table.get(c);
+        }
         if (!name) continue;
         const before = host.scenes.length;
         host.call(name, sc.x + i, sc.y + j);

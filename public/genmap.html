@@ -165,7 +165,7 @@
       import { tooltipHtml, TOOLTIP_CSS, setAssetUrl } from "./genmap-tooltip.mjs";
       import { instantiateFungal, pickShifts, shiftRows, progressKey, parseProgress, toggleShift, cooldownLeft, fmtCooldown, MAX_SHIFTS } from "./genmap-fungal.mjs";
       import { instantiateAlchemy, pickAlchemy, recipeCards } from "./genmap-alchemy.mjs";
-      import { SPAWN_CATS, perkIconPath, spawnIconPath, panelCats, defaultEnabled, enabledAtZoom, visible, hit, counts, tooltip, describeSpawnLoad } from "./genmap-spawns.mjs";
+      import { SPAWN_CATS, iconSize, perkIconPath, spawnIconPath, panelCats, defaultEnabled, enabledAtZoom, visible, hit, counts, tooltip, describeSpawnLoad } from "./genmap-spawns.mjs";
 
       // canvas px = virtual-map px * 512; chunk (0,0) = biome px (0,-48) = world (-17920,-31744)
       // 71x144 chunks = clamped virtual map (48 sky rows + 70x48 band + 48 deep rows + 1 east col)
@@ -556,14 +556,18 @@
             // a shop spell shows the spell's OWN icon (b:y425); the category glyph stays the fallback
             const ip = sp.k === "spell" && spellMeta[sp.id]?.icon ? spellMeta[sp.id].icon : spawnIconPath(sp), pi = ip ? iconImg(ip) : null;
             const loaded = pi?.complete && pi.naturalWidth;
-            if (!(loaded && sp.k === "teleporter")) { ctx.fillStyle = "rgba(0,0,0,.65)"; ctx.beginPath(); ctx.arc(sx, sy, 8, 0, Math.PI * 2); ctx.fill(); }
+            const isz = iconSize(scale); // grows with the zoom, never tiny
+            if (!(loaded && sp.k === "teleporter")) { ctx.fillStyle = "rgba(0,0,0,.65)"; ctx.beginPath(); ctx.arc(sx, sy, isz / 2 + 1, 0, Math.PI * 2); ctx.fill(); }
             if (loaded) {
               ctx.imageSmoothingEnabled = false;
-              if (sp.k === "orb") ctx.drawImage(pi, 0, 0, 40, 50, sx - 10, sy - 12, 20, 25); // sprite sheet: 7 frames of 40x50, draw frame 0
+              if (sp.k === "orb") ctx.drawImage(pi, 0, 0, 40, 50, sx - isz * 0.6, sy - isz * 0.75, isz * 1.2, isz * 1.5); // sprite sheet: 7 frames of 40x50, draw frame 0
               else if (sp.k === "teleporter") { // as in game: the 96x96 portal sprite at its true world size, centred, no backdrop
                 const d = Math.max(24, 96 * scale);
                 ctx.drawImage(pi, sx - d / 2, sy - d / 2, d, d);
-              } else ctx.drawImage(pi, sx - 7, sy - 7, 14, 14);
+              } else { // fit the sprite into the icon box, keeping its aspect (wands are long and thin: drawn a little larger)
+                const r = Math.min(isz / pi.naturalWidth, isz / pi.naturalHeight) * (sp.k === "wand" ? 1.4 : 1), w = pi.naturalWidth * r, h = pi.naturalHeight * r;
+                ctx.drawImage(pi, sx - w / 2, sy - h / 2, w, h);
+              }
               continue;
             }
             ctx.fillStyle = cat.color;
@@ -811,7 +815,7 @@
           const r = cv.getBoundingClientRect();
           const wx = cam.x + (e.clientX - r.left - cv.width / 2) / scale - W2C.x;
           const wy = cam.y + (e.clientY - r.top - cv.height / 2) / scale - W2C.y;
-          const h = hit(spawnData.spawns, enabledAtZoom(spawnEnabled, zF), wx, wy, 11 / scale);
+          const h = hit(spawnData.spawns, enabledAtZoom(spawnEnabled, zF), wx, wy, (iconSize(scale) / 2 + 3) / scale);
           if (h) {
             tip.innerHTML = tooltipHtml(h, spellMeta);
             tip.style.display = "block";

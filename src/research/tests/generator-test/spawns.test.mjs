@@ -34,6 +34,9 @@ describe("categorize (path -> category, first rule wins)", () => {
     ["data/entities/items/pickup/utility_box.xml", "item"],
     ["data/entities/items/books/book_essences.xml", "book"],
     ["data/entities/animals/zombie.xml", "enemy"],
+    ["data/entities/buildings/forge_item_check.xml", "forge"], // the Forge (before the generic building rule)
+    ["data/entities/buildings/shop_hitbox.xml", "shop"],
+    ["data/entities/buildings/statue.xml", "building"], // other buildings are unchanged
     ["data/entities/nothing/unknown.xml", "other"],
   ])("%s -> %s", (p, cat) => expect(categorize(p)).toBe(cat));
 });
