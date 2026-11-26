@@ -59,4 +59,10 @@ describe("the built Pages site", () => {
     expect(html).not.toMatch(/[^i]fetch\(\s*[`"']\/(?:gen|fungal)\//); // a raw fetch of /gen/* or /fungal/* would 404 on Pages
     expect(html).not.toMatch(/src\s*=\s*["'`]\/gen\/asset/);
   });
+  test("the browser boot branch is real: a cut-and-paste once left `if (browserGen) {} else if (browserGen) {` and the page never showed its browser panel", () => {
+    const html = read("genmap.html");
+    expect(html).not.toMatch(/if \(browserGen\) \{\s*\}/);
+    expect(html).toMatch(/if \(browserGen\) \{\s*\/\/ the Pages build/);
+    expect(html).toContain("runs in your browser");
+  });
 });

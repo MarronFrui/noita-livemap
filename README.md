@@ -18,7 +18,9 @@ the game's world generation — not from pre-captured tiles. Enter a seed and ge
 **The generator runs in your browser** — open the GitHub Pages site, enter any seed. Nothing is generated on a server: the page downloads the
 game data pack (17 MB, cached afterwards) and runs the same generator code as the Node server in a Web Worker, so the world for a seed
 appears in ~10–20 s, tiles stream in as you pan, and the Wand / Items overlay builds in a second worker. The output is identical to the
-Node generator's, byte for byte, for the main world, New Game+, both Parallel Worlds and Nightmare (checked on a real browser).
+Node generator's for the main world, New Game+, both Parallel Worlds and Nightmare: on a real browser, 7 sampled tiles and the whole
+spawn report of each of 5 worlds are compared hash for hash with the Node generator on the full game data (`npm run parity:browser`); the pack itself is
+validated the same way, 10 of 10 jobs identical (`npm run data:pack:validate`).
 A browser generates a tile chunk by chunk, so the map zooms out to level 3; the Node server (below) serves all 7 levels.
 Fidelity is measured, not assumed: the research record (`src/research/VERIFIED.md`, `src/research/ISSUES.md`) lists what is verified
 against the game binary and captures and what is still approximate.

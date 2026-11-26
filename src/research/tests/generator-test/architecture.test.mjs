@@ -4,7 +4,10 @@
 //      not what this pins.
 //   2. src/generator/viewer/** are served as raw static files at the site root (the genmap server routes + the Pages build copy
 //      them next to genmap.html), so a relative import that leaves viewer/ would 404 in the browser: they import each other only.
+//   3. nothing the site / generator / tests need is swallowed by a .gitignore rule. (A `tools/` rule once hid src/generator/tools/ from three
+//      commits: every local run passed because the files were on disk, and a clean CI checkout could not have built the site.)
 import fs from "node:fs";
+import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
 
@@ -46,5 +49,25 @@ describe("the layer boundary", () => {
     expect(viewer.length).toBeGreaterThanOrEqual(6);
     const offenders = viewer.flatMap((f) => relativeImports(f).filter((i) => !inside(i.target, VIEWER)).map((i) => `${path.relative(ROOT, f)} -> ${i.spec}`));
     expect(offenders).toEqual([]);
+  });
+
+  test("no source file of the shipped trees matches a .gitignore rule (a clean checkout must have everything the build and the tests import)", (ctx) => {
+    const roots = ["src/generator", "src/research/tests", "src/research/scripts", "src/research/lib", "public", "bridge", "mods/noita-live-map", "vite.config.ts", "index.html", "package.json"];
+    const all = [];
+    const collect = (p) => {
+      const abs = path.join(ROOT, p);
+      if (!fs.existsSync(abs) || p.endsWith("node_modules")) return;
+      if (fs.statSync(abs).isDirectory()) for (const e of fs.readdirSync(abs)) { if (e !== "node_modules") collect(path.posix.join(p, e)); }
+      else all.push(p);
+    };
+    roots.forEach(collect);
+    expect(all.length).toBeGreaterThan(150);
+    let out = "";
+    try { out = execFileSync("git", ["check-ignore", "--no-index", "--stdin"], { cwd: ROOT, input: all.join("\n"), encoding: "utf8" }); }
+    catch (e) {
+      if (e.code === "ENOENT") return ctx.skip(); // no git binary (a tarball checkout)
+      if (e.status !== 1) throw e; // 1 = nothing ignored: the good case
+    }
+    expect(out.split("\n").filter(Boolean)).toEqual([]);
   });
 });

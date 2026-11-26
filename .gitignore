@@ -4,7 +4,7 @@ dist/
 .DS_Store
 SESSION_CONTEXT.md
 Current_work.md
-tools/
+/tools/
 CE_GUIDE.md
 CLAUDE.md
 

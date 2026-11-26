@@ -69,6 +69,12 @@ describe("starting", () => {
     expect(fetch).toHaveBeenCalledWith(new URL("game-data/noita-data.pack", SITE));
     expect(workers).toHaveLength(0); // no worker until a world is asked for
   });
+  test("a host that already applied Content-Encoding: gzip hands over the decoded pack: it still unpacks (gunzip leaves non-gzip bytes alone)", async () => {
+    const built = tinyPack();
+    fetch.mockImplementation(async (u) => (String(u).endsWith("manifest.json") ? new Response(JSON.stringify({ packBytes: built.raw.length, build: {}, files: 5 })) : new Response(built.raw)));
+    const g = await make();
+    expect(g.assetUrl("items_gfx/wands/wand_0001.png")).toMatch(/^blob:/);
+  });
   test("a failed pack download is an error the page can show", async () => {
     fetch.mockImplementation(async (u) => (String(u).endsWith("manifest.json") ? new Response("{\"packBytes\":1}") : new Response("x", { status: 503 })));
     await expect(make()).rejects.toThrow(/HTTP 503/);

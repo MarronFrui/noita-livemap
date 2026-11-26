@@ -849,7 +849,7 @@
 
       resize();
       load(); // auto-load the seed from the URL
-      if (browserGen) {      } else if (browserGen) {
+      if (browserGen) {
         // the Pages build: no bridge (live tracking is not released), no capture layer, no save folder
         for (const id of ["live", "center", "capture", "pwauto"]) {
           document.getElementById(id)?.closest("label.f")?.style.setProperty("display", "none");
