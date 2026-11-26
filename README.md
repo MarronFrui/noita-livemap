@@ -13,11 +13,6 @@ the game's world generation — not from pre-captured tiles. Enter a seed and ge
 
 ![License](https://img.shields.io/badge/license-GPL--3.0-blue.svg)
 
-> **Disclaimer.** Noita is © Nolla Games. This is an unofficial community project, not affiliated with or endorsed by Nolla
-> Games. Noita's game data (images, scripts, materials) remains the property of Nolla Games; the generator reads it to compute
-> the map, and anything derived from it that this project publishes is provided for community tooling only. If you are a rights
-> holder and want something removed, open an issue.
-
 ## Status
 
 The generator runs today as a local Node server on **your own extracted copy of the game data**. The GitHub Pages site serves a
@@ -72,7 +67,9 @@ the game data). Contributor and agent guidance: `AGENTS.md`; the research method
   (MIT); the has-path overlay data is read from the same clone.
 - Libraries: [fengari](https://github.com/fengari-lua/fengari) (Lua 5.3 in JavaScript, MIT) runs the game's own scripts;
   [pngjs](https://github.com/pngjs/pngjs) (MIT); [sharp](https://github.com/lovell/sharp) (Apache-2.0, dev tooling).
-- Noita and all of its data: © Nolla Games.
+- All game assets (biome maps, Wang tiles, pixel scenes, sprites, images, icons, and translations) belong to Nolla Games.
+
+*This project is not affiliated with Nolla Games.*
 
 ## License
 
