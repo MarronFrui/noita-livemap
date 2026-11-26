@@ -9,7 +9,7 @@
 // run everywhere, always RUN (never skip).
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
-import { parseVitestSummary, parseVitestFiles, decideBattery, lanesFor, expectedSkipped, tier1Plan, decideRelated, stripAnsi, isLaw, isGhidra, isCode, GUARDS, STALL_RE } from "../../scripts/precommit-gates-lib.mjs";
+import { parseVitestSummary, parseVitestFiles, decideBattery, lanesFor, expectedSkipped, tier1Plan, decideRelated, stripAnsi, baselineHint, testDelta, isLaw, isGhidra, isCode, GUARDS, STALL_RE } from "../../scripts/precommit-gates-lib.mjs";
 
 const BASE_ALL = JSON.parse(fs.readFileSync(new URL("../../scripts/precommit-baseline.json", import.meta.url), "utf8"));
 const BASE = BASE_ALL.research; // the decision core is lane-agnostic; the research lane's section is the subject here
@@ -215,5 +215,32 @@ describe("a coloured vitest summary still parses (2026-11-27: a push died on 'no
     expect(parseVitestFiles(colour).total).toBe(64);
     expect(decideRelated({ exitCode: 0, output: colour }, { maxSkipped: 1 }).verdict).toBe("ok");
     expect(decideRelated({ exitCode: 1, output: `\x1b[31mError: Timeout calling "onTaskUpdate"\x1b[39m` }, {}, { retries: 0 }).verdict).toBe("retry");
+  });
+});
+
+describe("a clean run with different counts says exactly how to re-count (not just 'refused')", () => {
+  const base = { filesTotal: 64, testsTotal: 979, testsSkipped: 1 };
+  const run = (o) => ({ lane: "prod", key: "generator", exitCode: 0, summary: { passed: 980, failed: 0, skipped: 1, total: 981 }, files: { total: 64 }, env: null, ...o });
+  it("names the file, the field and the new number", () => {
+    const h = baselineHint(run({}), base);
+    expect(h).toContain("src/research/scripts/precommit-baseline.json");
+    expect(h).toContain('"generator.testsTotal": 979  ->  981');
+    expect(h).not.toContain("filesTotal"); // unchanged fields are not listed
+  });
+  it("is silent for real problems: a failure, a non-zero exit, no summary, or counts that match", () => {
+    expect(baselineHint(run({ summary: { failed: 1, skipped: 1, total: 981 } }), base)).toBeNull();
+    expect(baselineHint(run({ exitCode: 1 }), base)).toBeNull();
+    expect(baselineHint(run({ summary: null }), base)).toBeNull();
+    expect(baselineHint(run({ summary: { failed: 0, skipped: 1, total: 979 } }), base)).toBeNull();
+  });
+  it("an env-keyed skip drift names the env's own field", () => {
+    const b = { filesTotal: 27, testsTotal: 205, testsSkipped: 2, testsSkippedByEnv: { re: 1, ghidra: 0 } };
+    const h = baselineHint({ lane: "research", key: "research", exitCode: 0, summary: { failed: 0, skipped: 2, total: 205 }, files: { total: 27 }, env: "re" }, b);
+    expect(h).toContain('"research.testsSkippedByEnv.re": 1  ->  2');
+  });
+  it("testDelta counts the tests a staged diff opens / closes", () => {
+    const diff = ["--- a/x.test.mjs", "+++ b/x.test.mjs", '+  it("new one", () => {', '+  test.skip("parked", () => {', '-  it("old", () => {', "+  const it2 = 1;"].join("\n");
+    expect(testDelta(diff)).toBe(1);
+    expect(testDelta("")).toBe(0);
   });
 });

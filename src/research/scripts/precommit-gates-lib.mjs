@@ -164,3 +164,37 @@ export function lanesFor(staged) {
   }
   return { prod, research };
 }
+
+// baselineHint — when a full battery is CLEAN (exit 0, nothing failed) but its counts differ from the pinned baseline, the usual reason
+// is a deliberate change to the test set (a test added / removed), not a bug: say exactly which file / field to edit and to what.
+// Returns null when the run is not of that shape (a failure, a missing summary, a stall — those are real problems, not a re-count).
+export function baselineHint({ lane, key, exitCode, summary, files, env }, baseline) {
+  if (exitCode !== 0 || !summary || summary.failed) return null;
+  const diffs = [];
+  if (summary.total !== baseline.testsTotal) diffs.push(`  "${key}.testsTotal": ${baseline.testsTotal}  ->  ${summary.total}`);
+  if (files && files.total !== baseline.filesTotal) diffs.push(`  "${key}.filesTotal": ${baseline.filesTotal}  ->  ${files.total}`);
+  const wantSkip = expectedSkipped(baseline, env);
+  if (summary.skipped !== wantSkip) diffs.push(`  "${key}.${baseline.testsSkippedByEnv && env in baseline.testsSkippedByEnv ? `testsSkippedByEnv.${env}` : "testsSkipped"}": ${wantSkip}  ->  ${summary.skipped}`);
+  if (!diffs.length) return null;
+  return [
+    `The ${lane} lane ran CLEAN (exit 0, nothing failed) but its counts differ from the pinned baseline. If you added or removed tests on purpose, this is just a re-count:`,
+    "",
+    "  edit src/research/scripts/precommit-baseline.json and set:",
+    ...diffs,
+    "  (also refresh that section's \"source\" line), commit it, and push again.",
+    "",
+    "If you did NOT change the test set, a test file may be failing to load or being skipped silently — look at the list above before touching the baseline.",
+    "(Make sure the working tree holds exactly what you are publishing: uncommitted tests change the counts.)",
+  ].join("\n");
+}
+
+// testDelta — the net number of tests a staged diff adds (+) or removes (-): lines opening an it( / test( block. A heuristic for a reminder only.
+export function testDelta(diffText) {
+  let d = 0;
+  for (const l of String(diffText).split("\n")) {
+    if (/^\+\+\+|^---/.test(l)) continue;
+    if (/^\+\s*(it|test)(\.\w+)*\(/.test(l)) d++;
+    else if (/^-\s*(it|test)(\.\w+)*\(/.test(l)) d--;
+  }
+  return d;
+}

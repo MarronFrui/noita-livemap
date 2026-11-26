@@ -10,7 +10,7 @@ import { execSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { parseVitestSummary, parseVitestFiles, decideBattery, decideRelated, stripAnsi, lanesFor, tier1Plan, isLaw, isGhidra, isCode, expectedSkipped } from "./precommit-gates-lib.mjs";
+import { parseVitestSummary, parseVitestFiles, decideBattery, decideRelated, stripAnsi, baselineHint, testDelta, lanesFor, tier1Plan, isLaw, isGhidra, isCode, expectedSkipped } from "./precommit-gates-lib.mjs";
 
 const LANES = {
   prod: { cmd: "npm run test:gen", baseline: "generator", what: "the generator suite (src/research/tests/generator-test/)" },
@@ -166,6 +166,15 @@ function runPreCommit(staged) {
   //    docs only -> nothing. The Ghidra reproducibility test rides along only when the Ghidra export changed.
   //    Before a push the full batteries run again (`pre-push`), so the slow check is "before you publish", not on every save.
   const ghidra = staged.some(isGhidra);
+  // a reminder, never a refusal: exact counts are only checked by the full batteries (law commits, pushes), so tell the author NOW
+  const testFiles = staged.filter((f) => /^src\/research\/tests\/(generator-test|research-test)\/.*\.test\.mjs$/.test(f));
+  if (testFiles.length) {
+    const delta = testDelta(sh(`git diff --cached -U0 -- ${testFiles.map(shQuote).join(" ")}`));
+    if (delta !== 0) {
+      const lanesTouched = [...new Set(testFiles.map((f) => (f.includes("/generator-test/") ? "generator" : "research")))];
+      console.log(`[precommit-gates] NOTE: this commit ${delta > 0 ? "adds" : "removes"} about ${Math.abs(delta)} test(s) — the pinned count of the ${lanesTouched.join(" + ")} lane(s) changes. Update src/research/scripts/precommit-baseline.json before you push (\`npm run gate:${lanesTouched[0] === "generator" ? "prod" : "research"}\` prints the real totals), or the push gate will refuse.`);
+    }
+  }
   if (staged.some(isLaw)) {
     const lanes = lanesFor(staged);
     const run = ["prod", "research"].filter((l) => lanes[l]);
@@ -271,7 +280,8 @@ function runBattery(lane, { ghidra = false } = {}) {
       journal(`pre-commit battery retry ${retries}`);
       continue;
     }
-    fail(`${cmd} (${lane} lane) — ${d.reason}`);
+    const hint = baselineHint({ lane, key, exitCode, summary, files, env }, baseline);
+    fail(`${cmd} (${lane} lane) — ${d.reason}${hint ? `\n\n${hint}` : ""}`);
   }
 }
 
