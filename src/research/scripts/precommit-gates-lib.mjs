@@ -18,7 +18,12 @@ export const STALL_RE = /Timeout calling "(?:onTaskUpdate|onCountTaskStart|onUse
 // Returns null when no Tests line is found (truncated before the summary;
 // the caller refuses on null).
 // total falls back to the fields' sum when the trailer is absent.
+// vitest colours its summary when FORCE_COLOR is set (npm exports it from an interactive terminal): `ESC[2m      Tests ESC[22m …`
+// would never match `^\s*Tests`. Every parser below strips ANSI first.
+export const stripAnsi = (s) => String(s ?? "").replace(/\x1b\[[0-9;]*[A-Za-z]/g, "");
+
 export function parseVitestSummary(output) {
+  output = stripAnsi(output);
   const line = (/^[ \t]*Tests\s+(.*)$/m.exec(output ?? "") ?? [])[1];
   if (line === undefined) return null;
   const fields = {};
@@ -36,6 +41,7 @@ export function parseVitestSummary(output) {
 
 // parseVitestFiles — the `Test Files  A passed | B skipped (T)` line, same shape.
 export function parseVitestFiles(output) {
+  output = stripAnsi(output);
   const line = (/^[ \t]*Test Files\s+(.*)$/m.exec(output ?? "") ?? [])[1];
   if (line === undefined) return null;
   const fields = {};
@@ -54,7 +60,7 @@ export function decideBattery(run, baseline, { retries = 0 } = {}) {
   if (!Number.isInteger(b.testsTotal) || b.testsTotal < 1) {
     return { verdict: "refuse", reason: "the battery baseline is missing/unreadable (src/research/scripts/precommit-baseline.json) — the count law has no reference" };
   }
-  const stalled = (run.output ?? "").match(STALL_RE) != null;
+  const stalled = stripAnsi(run.output).match(STALL_RE) != null;
   const summary = run.summary ?? parseVitestSummary(run.output);
   const files = run.files ?? parseVitestFiles(run.output);
   const nonZeroExit = run.exitCode !== 0;
@@ -134,7 +140,7 @@ export function decideRelated(run, { maxSkipped = 0 } = {}, { retries = 0 } = {}
   }
   if (run.exitCode !== 0) bad.push(`exit code ${run.exitCode} ≠ 0`);
   if (bad.length === 0) return { verdict: "ok", reason: `${summary.total} related tests clean` };
-  const stalled = STALL_RE.test(run.output ?? "");
+  const stalled = STALL_RE.test(stripAnsi(run.output));
   if (stalled && retries < 1) return { verdict: "retry", reason: `watchdog stall (${bad.join("; ")})` };
   return { verdict: "refuse", reason: `${bad.join("; ")}${stalled ? " — the stall class persisted past the retry" : ""}` };
 }

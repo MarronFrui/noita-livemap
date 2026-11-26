@@ -9,7 +9,7 @@
 // run everywhere, always RUN (never skip).
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
-import { parseVitestSummary, parseVitestFiles, decideBattery, lanesFor, expectedSkipped, tier1Plan, decideRelated, isLaw, isGhidra, isCode, GUARDS, STALL_RE } from "../../scripts/precommit-gates-lib.mjs";
+import { parseVitestSummary, parseVitestFiles, decideBattery, lanesFor, expectedSkipped, tier1Plan, decideRelated, stripAnsi, isLaw, isGhidra, isCode, GUARDS, STALL_RE } from "../../scripts/precommit-gates-lib.mjs";
 
 const BASE_ALL = JSON.parse(fs.readFileSync(new URL("../../scripts/precommit-baseline.json", import.meta.url), "utf8"));
 const BASE = BASE_ALL.research; // the decision core is lane-agnostic; the research lane's section is the subject here
@@ -204,5 +204,16 @@ describe("the tiers — a commit proves only what it can have broken", () => {
     expect(expectedSkipped(b, "ghidra")).toBe(0);
     expect(expectedSkipped(b, "re")).toBe(1);
     expect(expectedSkipped(b, "bare")).toBe(2);
+  });
+});
+
+describe("a coloured vitest summary still parses (2026-11-27: a push died on 'no Tests summary line' with the summary on screen)", () => {
+  const colour = "\x1b[2m      Tests \x1b[22m \x1b[1m\x1b[32m980 passed\x1b[39m\x1b[22m\x1b[2m | \x1b[22m\x1b[33m1 skipped\x1b[39m\x1b[90m (981)\x1b[39m\n\x1b[2m Test Files \x1b[22m \x1b[1m\x1b[32m64 passed\x1b[39m\x1b[22m\x1b[90m (64)\x1b[39m";
+  it("ANSI is stripped before the summary / files / stall parsers", () => {
+    expect(stripAnsi(colour)).toContain("Tests  980 passed | 1 skipped (981)");
+    expect(parseVitestSummary(colour)).toEqual({ passed: 980, failed: 0, skipped: 1, todo: 0, total: 981 });
+    expect(parseVitestFiles(colour).total).toBe(64);
+    expect(decideRelated({ exitCode: 0, output: colour }, { maxSkipped: 1 }).verdict).toBe("ok");
+    expect(decideRelated({ exitCode: 1, output: `\x1b[31mError: Timeout calling "onTaskUpdate"\x1b[39m` }, {}, { retries: 0 }).verdict).toBe("retry");
   });
 });

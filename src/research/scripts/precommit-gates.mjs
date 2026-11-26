@@ -6,11 +6,11 @@
 // process failure to be registered). Machine-checkable structure in this
 // script; the full test battery runs whenever generator/research code is staged.
 //
-import { execSync } from "node:child_process";
+import { execSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { parseVitestSummary, parseVitestFiles, decideBattery, decideRelated, lanesFor, tier1Plan, isLaw, isGhidra, isCode, expectedSkipped } from "./precommit-gates-lib.mjs";
+import { parseVitestSummary, parseVitestFiles, decideBattery, decideRelated, stripAnsi, lanesFor, tier1Plan, isLaw, isGhidra, isCode, expectedSkipped } from "./precommit-gates-lib.mjs";
 
 const LANES = {
   prod: { cmd: "npm run test:gen", baseline: "generator", what: "the generator suite (src/research/tests/generator-test/)" },
@@ -236,6 +236,14 @@ function runPreCommit(staged) {
 
 
 
+// Run a test command and capture BOTH streams, colourless: the summary must be parseable whatever the caller's terminal does
+// (git runs a hook with the terminal attached, npm then exports FORCE_COLOR to vitest — the 2026-11-27 push that "had no summary").
+function capture(cmd, extraEnv = {}) {
+  const env = { ...process.env, ...extraEnv, NO_COLOR: "1", FORCE_COLOR: "0", npm_config_color: "false" };
+  const r = spawnSync(cmd, { shell: true, encoding: "utf8", cwd: process.cwd(), maxBuffer: 268435456, env });
+  return { output: stripAnsi(`${r.stdout ?? ""}${r.stderr ?? ""}`), exitCode: r.status ?? 1 };
+}
+
 function runBattery(lane, { ghidra = false } = {}) {
   const { cmd, baseline: key, what } = LANES[lane];
   let all;
@@ -244,17 +252,9 @@ function runBattery(lane, { ghidra = false } = {}) {
   const baseline = all[key];
   if (!baseline) fail(`precommit-baseline.json has no "${key}" section — the ${lane} lane's count law has no reference`);
   const env = lane === "research" ? researchEnv(ghidra) : null;
-  const childEnv = ghidra && lane === "research" ? { ...process.env, REA_GHIDRA_REPRO: "1" } : process.env;
   let retries = 0;
   for (;;) {
-    let output = "";
-    let exitCode = 0;
-    try {
-      output = execSync(cmd, { encoding: "utf8", cwd: process.cwd(), maxBuffer: 268435456, env: childEnv });
-    } catch (e) {
-      output = `${e.stdout ?? ""}${e.stderr ?? ""}`;
-      exitCode = e.status ?? 1;
-    }
+    const { output, exitCode } = capture(cmd, ghidra && lane === "research" ? { REA_GHIDRA_REPRO: "1" } : {});
     // show the vitest tail (output is captured so the summary is parseable)
     console.log(output.split("\n").filter(Boolean).slice(-40).join("\n"));
     const summary = parseVitestSummary(output);
@@ -286,9 +286,7 @@ function runRelated(staged, { ghidra }) {
   console.log(`[precommit-gates] tier 1 — tests related to ${files.length} staged file(s) + ${guards.length} guard(s)`);
   let retries = 0;
   for (;;) {
-    let output = "", exitCode = 0;
-    try { output = execSync(cmd, { encoding: "utf8", cwd: process.cwd(), maxBuffer: 268435456, env: process.env }); }
-    catch (e) { output = `${e.stdout ?? ""}${e.stderr ?? ""}`; exitCode = e.status ?? 1; }
+    const { output, exitCode } = capture(cmd);
     console.log(output.split("\n").filter(Boolean).slice(-12).join("\n"));
     const summary = parseVitestSummary(output);
     journalBattery({ exitCode, summary, files: parseVitestFiles(output), retries, lane: "related" });
@@ -300,9 +298,7 @@ function runRelated(staged, { ghidra }) {
   if (ghidra) {
     // the Ghidra export changed: its reproducibility test must run (it re-runs headless Ghidra, ~10 s)
     console.log("[precommit-gates] the Ghidra export changed — running its reproducibility test");
-    let output = "", exitCode = 0;
-    try { output = execSync("npx vitest run src/research/tests/research-test/re-ghidra-repro.test.mjs", { encoding: "utf8", env: { ...process.env, REA_GHIDRA_REPRO: "1" } }); }
-    catch (e) { output = `${e.stdout ?? ""}${e.stderr ?? ""}`; exitCode = e.status ?? 1; }
+    const { output, exitCode } = capture("npx vitest run src/research/tests/research-test/re-ghidra-repro.test.mjs", { REA_GHIDRA_REPRO: "1" });
     const sm = parseVitestSummary(output);
     if (exitCode !== 0 || !sm || sm.failed || sm.skipped) fail(`re-ghidra-repro did not pass (exit ${exitCode}${sm ? `, ${sm.passed} passed / ${sm.failed} failed / ${sm.skipped} skipped` : ""}) — it needs headless Ghidra (not runnable in a sandbox that cannot write ~/.config/ghidra)\n${output.split("\n").slice(-25).join("\n")}`);
     ok("re-ghidra-repro (the Ghidra export reproduces byte-identically)");
@@ -314,6 +310,11 @@ function runRelated(staged, { ghidra }) {
 // batteries run against the exact-count baselines. Nothing code-shaped in the push -> nothing to run.
 function runPrePush() {
   const lines = fs.readFileSync(0, "utf8").split("\n").filter(Boolean);
+  // the batteries test the WORKING TREE: with uncommitted edits to tracked files they would certify something other than what is pushed
+  const dirty = execSync("git status --porcelain --untracked-files=no", { encoding: "utf8" }).split("\n").filter(Boolean);
+  if (dirty.length) {
+    fail(`pre-push: ${dirty.length} tracked file(s) have uncommitted changes — the batteries test the working tree, so the result would not describe what is pushed.\nCommit or stash them first (git stash), then push again:\n${dirty.slice(0, 12).join("\n")}`);
+  }
   const zero = /^0+$/;
   const files = new Set();
   let unknownBase = false;
