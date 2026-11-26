@@ -174,7 +174,7 @@
       // page on the game-data pack (generator-client.js, built by vite.config.ts). The built page's <meta name="genmap-backend"> says which.
       const BROWSER = document.querySelector('meta[name="genmap-backend"]')?.content === "browser";
       // a tile is generated chunk by chunk (≈ 60 ms each in a browser worker): z3 = 64 chunks per tile is the coarsest a browser can serve
-      const TILE = 512, MAXZ = BROWSER ? 3 : 6;
+      const TILE = 512, MAXZ = 6;
       const cv = document.getElementById("cv");
       const ctx = cv.getContext("2d");
       ctx.imageSmoothingEnabled = false;
