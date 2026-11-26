@@ -69,7 +69,7 @@ const scenarios = {
     return page;
   },
 
-  async "Wand / Items overlay: report built in a worker, marks drawn, icons served from the pack"() {
+  async "Wand / Items overlay: report derived from the open world, marks drawn, icons served from the pack"() {
     const page = await openPage("?seed=8675309");
     await until(page, "the map", IDLE);
     await page.click("#spawns");

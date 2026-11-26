@@ -4,8 +4,9 @@
 //   makeTileImage()     an <img>-like object whose `src = "/gen/tile/…"` is rendered by the worker (a canvas: drawImage takes it)
 //   assetUrl(rel)       blob URLs of the game's icons / sprites, cut out of the pack
 //   setView({x,y,z})    the camera, so the worker renders what is on screen first
-// One world worker at a time (a world is ~1.4 GB: switching seed / NG+ / PW / mode TERMINATES it and starts a fresh one); one report
-// worker for the Wand / Items overlay, which waits for the world to be ready (two worlds at once would double the memory peak).
+// ONE worker, ONE world at a time (a world is ~1.4 GB: switching seed / NG+ / PW / mode TERMINATES the worker and starts a fresh one).
+// The Wand / Items overlay's spawn report is derived by that same worker from the world it already holds (no second world), once the
+// world is ready; closing the world rejects its pending reports, so nothing can outlive a seed switch.
 import { gunzip } from "./gunzip.mjs";
 import { parsePack } from "../tools/pack-format.mjs";
 
@@ -55,11 +56,11 @@ export async function createBrowserGenerator({ siteUrl = new URL(/* @vite-ignore
   let epoch = 0;
 
   // ---------------------------------------------------------------------------------------------- workers
-  function startWorker(role, onMessage) {
+  function startWorker(onMessage) {
     const worker = new Worker(workerUrl, { type: "module" });
     worker.onmessage = ({ data }) => onMessage(data);
     worker.onerror = (e) => onMessage({ t: "error", message: `worker crashed: ${e.message ?? e}` });
-    worker.postMessage({ t: "init", role, packGz: packGz.slice(0) }); // a copy: the page keeps the original for the next worker
+    worker.postMessage({ t: "init", packGz: packGz.slice(0) }); // a copy: the page keeps the original for the next worker
     return worker;
   }
 
@@ -72,9 +73,10 @@ export async function createBrowserGenerator({ siteUrl = new URL(/* @vite-ignore
       this.spec = spec; this.key = specKey(spec);
       this.state = { ready: false, done: 0, total: 0, errors: 0, failed: null, startedAt: Date.now() };
       this.pending = new Map(); this.nextId = 1; this.closed = false;
+      this.reportJobs = new Map(); // unlocks -> { onProgress, resolve, reject }: the spawn reports this world is deriving
       this.ready = new Promise((res, rej) => { this.resolveReady = res; this.rejectReady = rej; });
       this.ready.catch(() => {}); // a failure is reported through state.failed and the rejected tile promises
-      this.worker = startWorker("world", (m) => this.onMessage(m));
+      this.worker = startWorker((m) => this.onMessage(m));
       this.worker.postMessage({ t: "world", ...spec });
     }
     onMessage(m) {
@@ -84,17 +86,37 @@ export async function createBrowserGenerator({ siteUrl = new URL(/* @vite-ignore
       else if (m.t === "tile") this.settle(m.id, (p) => p.resolve(new Uint8ClampedArray(m.rgba)));
       else if (m.t === "tileError") this.settle(m.id, (p) => p.reject(new Error(m.message)));
       else if (m.t === "zones" || m.t === "spellmeta") this.settle(m.t, (p) => p.resolve(m));
+      else if (m.t === "spawnProgress") this.reportJobs.get(m.unlocks)?.onProgress(m);
+      else if (m.t === "spawns") this.settleReport(m.unlocks, (j) => j.resolve(m.report));
       else if (m.t === "error") {
-        if (m.id != null && this.pending.has(m.id)) this.settle(m.id, (p) => p.reject(new Error(m.message)));
+        if (m.unlocks != null) this.settleReport(m.unlocks, (j) => j.reject(new Error(m.message))); // a failed report: the world is fine
+        else if (m.id != null && this.pending.has(m.id)) this.settle(m.id, (p) => p.reject(new Error(m.message)));
         else { this.state.failed = m.message; this.rejectReady(new Error(m.message)); console.error("[generator]", m.message); }
       }
     }
     settle(id, fn) { const p = this.pending.get(id); if (p) { this.pending.delete(id); fn(p); } }
+    settleReport(unlocks, fn) { const j = this.reportJobs.get(unlocks); if (j) { this.reportJobs.delete(unlocks); fn(j); } }
+    // the spawn report of this world (the worker derives it from the world it holds); rejects if the world is closed / fails first
+    report(unlocks, onProgress) {
+      return this.ready.then(() => new Promise((resolve, reject) => {
+        if (this.closed) return reject(new Error("world closed"));
+        this.reportJobs.set(unlocks, { onProgress, resolve, reject });
+        this.worker.postMessage({ t: "spawns", unlocks });
+      }));
+    }
     request(key, msg) { return new Promise((resolve, reject) => { this.pending.set(key, { resolve, reject }); this.worker.postMessage(msg); }); }
     tile(z, x, y) { const id = this.nextId++; return this.request(id, { t: "tile", id, z, x, y }); }
     zones() { return this.request("zones", { t: "zones" }); }
     spellMeta() { return this.request("spellmeta", { t: "spellmeta" }).then((m) => m.meta); }
-    close() { this.closed = true; this.worker.terminate(); for (const p of this.pending.values()) p.reject(new Error("world closed")); this.pending.clear(); }
+    close() {
+      this.closed = true; this.worker.terminate();
+      const err = new Error("world closed");
+      for (const p of this.pending.values()) p.reject(err);
+      this.pending.clear();
+      for (const j of this.reportJobs.values()) j.reject(err);
+      this.reportJobs.clear();
+      this.rejectReady(err); // a report still waiting for the map must not wait forever
+    }
   }
 
   let world = null;
@@ -105,31 +127,29 @@ export async function createBrowserGenerator({ siteUrl = new URL(/* @vite-ignore
     return world;
   }
 
-  // ---------------------------------------------------------------------------------------------- the spawn report (its own worker, after the world)
-  const reports = new Map(); // key -> { state, promise, worker }
+  // ---------------------------------------------------------------------------------------------- the spawn report (the world worker's, once the map is built)
+  const reports = new Map(); // key -> { state, promise, startedAt }; a finished report stays (plain JSON), an unfinished one dies with its world
   function reportFor(spec, unlocks) {
     const key = `${specKey(spec)}/${unlocks}`;
     let r = reports.get(key);
     if (r) return r;
-    r = { state: { state: "queued", stage: null, label: "waiting for the map", frac: 0, elapsed: 0 }, startedAt: Date.now(), worker: null };
-    r.promise = (async () => {
-      await worldFor(spec).ready.catch(() => {}); // the report starts once the map is built: two worlds at once would double the peak memory
-      if (!reports.has(key)) return null; // cleared meanwhile
-      return await new Promise((resolve, reject) => {
-        r.state = { state: "building", stage: "lanes", label: "placing scenes, shops and holy mountains", frac: 0, elapsed: 0 };
-        r.worker = startWorker("report", (m) => {
-          if (m.t === "inited") r.worker.postMessage({ t: "spawns", ...spec, unlocks });
-          else if (m.t === "spawnProgress") r.state = { state: "building", stage: m.stage, label: m.label, frac: m.frac, elapsed: 0 };
-          else if (m.t === "spawns") { r.state = { state: "ready", stage: null, label: null, frac: 1, elapsed: 0 }; r.worker.terminate(); r.worker = null; resolve(m.report); }
-          else if (m.t === "error") { r.state = { state: "error", label: m.message, frac: 0, elapsed: 0 }; r.worker?.terminate(); reject(new Error(m.message)); }
-        });
-      });
-    })();
+    r = { state: { state: "queued", stage: null, label: "waiting for the map", frac: 0, elapsed: 0 }, startedAt: Date.now() };
+    const w = worldFor(spec);
+    r.promise = w.report(unlocks, (m) => {
+      r.state = { state: "building", stage: m.stage, label: m.label, frac: m.frac, elapsed: 0 };
+    }).then(
+      (report) => { r.state = { state: "ready", stage: null, label: null, frac: 1, elapsed: 0 }; return report; },
+      (e) => {
+        // the world was closed (seed switch, clear) before the report existed: forget it, the next request starts over
+        if (w.closed) { if (reports.get(key) === r) reports.delete(key); } else r.state = { state: "error", label: String(e?.message ?? e), frac: 0, elapsed: 0 };
+        throw e;
+      },
+    );
     r.promise.catch(() => {});
     reports.set(key, r);
     return r;
   }
-  const dropReports = () => { for (const r of reports.values()) r.worker?.terminate(); reports.clear(); };
+  const dropReports = () => reports.clear();
 
   // ---------------------------------------------------------------------------------------------- the viewer's HTTP surface
   const siteFetch = (rel, init) => fetch(new URL(rel, root), init);

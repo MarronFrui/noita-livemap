@@ -1,40 +1,38 @@
 // The generator worker: the Node generator (src/generator/lib) running in a Web Worker on the game-data pack. Bundled by Vite with
-// the Node modules aliased to ./shims (vite.config.ts). One worker = one role:
-//   "world"  builds a world (tiles + zones) and renders tiles on request          (one world = ~1.4 GB: a seed switch TERMINATES the worker)
-//   "report" builds the spawn report (Wand / Items overlay) for a world spec       (a second world's worth of memory, so its own worker)
+// the Node modules aliased to ./shims (vite.config.ts). One worker = ONE world: it builds the world (tiles + zones), renders tiles on
+// request AND derives the spawn report (Wand / Items overlay) from that same world. A world is ~1.4 GB, so a second one for the
+// report would double the memory: a seed switch TERMINATES the worker, and its report with it.
 //
 // Protocol (page -> worker):
-//   { t: "init", role, packGz: ArrayBuffer }                       decompress + mount the pack          <- { t: "inited", files, build, ms }
+//   { t: "init", packGz: ArrayBuffer }                             decompress + mount the pack          <- { t: "inited", files, build, ms }
 //   { t: "world", seed, ng, pw, mode }                             build the world                      <- { t: "progress", done, total } …  { t: "ready", total, errors, ms }
 //   { t: "tile", id, z, x, y }                                     queue a tile (nearest to the view first) <- { t: "tile", id, rgba: ArrayBuffer, ms } | { t: "tileError", id, message }
 //   { t: "view", x, y, z }                                          the camera (canvas px) + zoom level, for the tile order
 //   { t: "cancel", ids }                                           drop queued tiles
 //   { t: "zones" } / { t: "spellmeta" }                            <- { t: "zones", w, h, tags } / { t: "spellmeta", meta }
-//   { t: "spawns", seed, ng, pw, mode, unlocks }                   (role "report")                      <- { t: "spawnProgress", stage, frac, label } … { t: "spawns", report }
-// Any failure: { t: "error", id?, message }.
+//   { t: "spawns", unlocks }                                       the report of the open world         <- { t: "spawnProgress", unlocks, stage, frac, label } … { t: "spawns", unlocks, report }
+// Any failure: { t: "error", id?, unlocks?, message } (`unlocks` = a failed report: the world itself is fine).
 import "./polyfills.mjs"; // MUST stay first: Buffer / process / setImmediate for everything below
 import { setFsImpl } from "./shims/fs.mjs";
 import { createVfs, fromPackFiles } from "./vfs.mjs";
 import { parsePack } from "../tools/pack-format.mjs";
 import { gunzip } from "./gunzip.mjs";
-import { ensureWorld, worldColorAt, WORLD_CHUNKS_W, WORLD_CHUNKS_H } from "../lib/world-gen.mjs";
+import { ensureWorld, worldColorAt, WORLD_CHUNKS_W, WORLD_CHUNKS_H, wangEntities, imageSpawnsFor } from "../lib/world-gen.mjs";
 import { setTexPhaseX } from "../lib/colorize.mjs";
 import { renderTileRGBA, combineChildren } from "../server/tile-render.mjs";
-import { buildReportJob, STAGES } from "../server/spawn-job.mjs";
-import { allUnlockFlags } from "../lib/spawn-report.mjs";
+import { STAGES, stageFrac } from "../server/spawn-job.mjs";
+import { allUnlockFlags, buildSpawnReport, sameBuildFlags } from "../lib/spawn-report.mjs";
 import { loadSpellMeta } from "../server/ui-assets.mjs";
 
 const INSTALL = "/install", DATA = `${INSTALL}/data`;
 const post = (msg, transfer) => self.postMessage(msg, transfer ?? []);
 const now = () => performance.now();
-let role = null;
 let world = null, queue = [], draining = false, worldSpec = null;
 let view = { x: 35 * 512, y: 62 * 512, z: 1 }; // the page's camera (canvas px) + zoom level: what to render first
 const tilePrio = (q) => Math.hypot((q.x + 0.5) * 512 * 2 ** q.z - view.x, (q.y + 0.5) * 512 * 2 ** q.z - view.y) / 512 + (q.z === view.z ? 0 : 1000);
 
-async function init({ role: r, packGz }) {
+async function init({ packGz }) {
   const t0 = now();
-  role = r;
   const parsed = parsePack(await gunzip(packGz));
   setFsImpl(createVfs(fromPackFiles(parsed.files, INSTALL)));
   process.env.NOITA_DATA_DIR = DATA; // the generator's own discovery (paths.mjs) and the Nightmare overlay (game-mode.mjs) read these
@@ -107,17 +105,33 @@ function zones() {
   return { w: WORLD_CHUNKS_W, h: WORLD_CHUNKS_H, tags };
 }
 
-async function spawns({ seed, ng = 0, pw = 0, mode = null, unlocks = "all" }) {
+// The report is read off the OPEN world (no second world): a report under the world's own build flags ("none" = a fresh save) is
+// just collected; under another unlock set ("all") the wang + scene-image lanes re-run over the world's raw maps
+// (spawn-report.mjs). Equal to a spawn-only world built with the report's flags: spawn-report-flags.test.mjs.
+// Three synchronous steps of a few seconds each (wang re-pass, scene-image re-pass, the report itself), a tick between them so the
+// tile queue and the page's messages are served at each boundary.
+async function spawns({ unlocks = "all" }) {
+  await world?.ready;
+  if (!world || !worldSpec) throw new Error("no world is open");
   const flags = unlocks === "none" ? new Set() : allUnlockFlags(DATA);
-  const report = await buildReportJob({
-    seed: seed >>> 0, ng, pw, gameMode: mode, flags, dataDir: DATA, cacheDir: null,
-    onProgress: (p) => post({ t: "spawnProgress", stage: p.stage, frac: p.frac, label: STAGES.find((s) => s.name === p.stage)?.label ?? null }),
-  });
-  const { timings, ...rest } = report;
-  post({ t: "spawns", report: { ...rest, unlocks, ng, pw, gameMode: mode }, timings });
+  const progress = (stage, frac) => post({ t: "spawnProgress", unlocks, stage, frac, label: STAGES.find((s) => s.name === stage)?.label ?? null });
+  progress("lanes", 0);
+  const tick = () => new Promise((r) => setImmediate(r));
+  let report;
+  try {
+    world.onSpawnProgress = (stage, done, total) => progress(stage, stageFrac(stage, total ? done / total : 0)); // the scene-image lane's own ticks
+    if (!sameBuildFlags(world, flags)) {
+      imageSpawnsFor(world, flags); await tick();
+      progress("wang", stageFrac("wang", 0));
+      wangEntities(world, flags); await tick();
+    }
+    world.onSpawnProgress = null;
+    report = buildSpawnReport(world, { flags, onProgress: (k) => progress("report", stageFrac("report", k)) }); // both re-passes are cached by now
+  } finally { world.onSpawnProgress = null; }
+  post({ t: "spawns", unlocks, report: { ...report, unlocks, ng: worldSpec.ng, pw: worldSpec.pw, gameMode: worldSpec.mode } });
 }
 
-let initDone = null;
+let initDone = null, spawnQueue = Promise.resolve();
 self.onmessage = async ({ data: m }) => {
   try {
     if (m.t === "init") { initDone = init(m); await initDone; return; }
@@ -128,6 +142,6 @@ self.onmessage = async ({ data: m }) => {
     else if (m.t === "cancel") { const drop = new Set(m.ids); queue = queue.filter((q) => !drop.has(q.id)); }
     else if (m.t === "zones") { await world.ready; post({ t: "zones", ...zones() }); }
     else if (m.t === "spellmeta") post({ t: "spellmeta", meta: loadSpellMeta(DATA) });
-    else if (m.t === "spawns") await spawns(m);
+    else if (m.t === "spawns") spawnQueue = spawnQueue.then(() => spawns(m)).catch((e) => post({ t: "error", unlocks: m.unlocks ?? "all", message: String(e?.stack ?? e) })); // one report at a time
   } catch (e) { post({ t: "error", id: m.id, message: String(e?.stack ?? e) }); }
 };

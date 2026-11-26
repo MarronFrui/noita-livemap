@@ -1,6 +1,6 @@
 // The page-side client of the browser generator (src/generator/browser/client.mjs) against a FAKE Worker that plays the worker side of
 // the protocol documented in worker-entry.mjs: what the client sends, how it answers the viewer's /gen/* calls, when it terminates a
-// worker (a seed switch frees the ~1.4 GB world), how a tile reaches a canvas, and where the icons come from.
+// worker (a seed switch frees the ~1.4 GB world AND its report: one worker per world), how a tile reaches a canvas, and where the icons come from.
 import zlib from "node:zlib";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { buildPack } from "../../../generator/tools/data-pack.mjs";
@@ -15,7 +15,7 @@ class FakeWorker {
   terminate() { this.terminated = true; }
   say(data) { this.onmessage({ data }); } // the worker -> page direction
 }
-const lastOf = (role) => workers.filter((w) => w.sent[0]?.role === role).at(-1);
+const lastWorker = () => workers.at(-1); // ONE worker per world: the spawn report is derived by the world worker itself
 const msgs = (w, t) => w.sent.filter((m) => m.t === t);
 
 function tinyPack() {
@@ -86,10 +86,10 @@ describe("the world worker", () => {
     const g = await make();
     const s = await status(g, "ng=1&pw=-1&mode=nightmare");
     expect(s).toMatchObject({ ready: false, done: 0, total: 0, epoch: 0, capture: false, saveFlags: 0 });
-    const w = lastOf("world");
+    const w = lastWorker();
     expect(w.url).toBe(`${SITE}generator-worker.js`);
     expect(w.opts).toEqual({ type: "module" });
-    expect(w.sent[0]).toMatchObject({ t: "init", role: "world" });
+    expect(w.sent[0]).toMatchObject({ t: "init" });
     expect(w.sent[0].packGz).toBeInstanceOf(ArrayBuffer);
     expect(Buffer.from(zlib.gunzipSync(Buffer.from(w.sent[0].packGz))).subarray(0, 4).toString()).toBe("NDP1"); // a valid pack, not the page's own buffer
     expect(w.sent[1]).toEqual({ t: "world", seed: 8675309, ng: 1, pw: -1, mode: "nightmare" });
@@ -97,7 +97,7 @@ describe("the world worker", () => {
   test("progress and ready flow into /gen/status; the same spec reuses the worker", async () => {
     const g = await make();
     await status(g);
-    const w = lastOf("world");
+    const w = lastWorker();
     w.say({ t: "progress", done: 20, total: 57 });
     expect(await status(g)).toMatchObject({ ready: false, done: 20, total: 57 });
     w.say({ t: "ready", total: 57, errors: 0, ms: 9000 });
@@ -107,7 +107,7 @@ describe("the world worker", () => {
   test("a seed / NG+ / PW / mode switch TERMINATES the old worker (memory) and starts a fresh one", async () => {
     const g = await make();
     await status(g);
-    const first = lastOf("world");
+    const first = lastWorker();
     await status(g, "ng=0&pw=0&mode=nightmare");
     expect(first.terminated).toBe(true);
     expect(workers.filter((w) => !w.terminated)).toHaveLength(1);
@@ -119,9 +119,9 @@ describe("the world worker", () => {
   test("a worker that dies is reported in the status (failed) instead of a stuck progress line", async () => {
     const g = await make();
     await status(g);
-    lastOf("world").say({ t: "error", message: "world build failed: out of memory" });
+    lastWorker().say({ t: "error", message: "world build failed: out of memory" });
     expect(await status(g)).toMatchObject({ ready: false, failed: "world build failed: out of memory" });
-    lastOf("world").onerror({ message: "boom" });
+    lastWorker().onerror({ message: "boom" });
     expect((await status(g)).failed).toMatch(/worker crashed: boom/);
   });
 });
@@ -133,7 +133,7 @@ describe("tiles", () => {
     let loaded = 0;
     img.onload = () => loaded++;
     img.src = "/gen/tile/8675309/1/18/32.png?e=0&c=0&ng=0&pw=0";
-    const w = lastOf("world");
+    const w = lastWorker();
     const req = msgs(w, "tile")[0];
     expect(req).toMatchObject({ t: "tile", z: 1, x: 18, y: 32 });
     w.say({ t: "tile", id: req.id, rgba: new ArrayBuffer(512 * 512 * 4), ms: 50 });
@@ -149,7 +149,7 @@ describe("tiles", () => {
     a.onerror = () => errors++;
     b.onerror = () => stray++; b.onload = () => stray++;
     a.src = "/gen/tile/8675309/0/35/62.png?ng=0&pw=0";
-    const w1 = lastOf("world");
+    const w1 = lastWorker();
     b.src = "/gen/tile/8675309/0/36/62.png?ng=0&pw=0";
     w1.say({ t: "tileError", id: msgs(w1, "tile")[0].id, message: "boom" });
     await vi.advanceTimersByTimeAsync(0);
@@ -161,7 +161,7 @@ describe("tiles", () => {
   test("setView is throttled: only the latest camera reaches the worker, once per 120 ms", async () => {
     const g = await make();
     await status(g);
-    const w = lastOf("world");
+    const w = lastWorker();
     g.setView({ x: 1, y: 2, z: 1.2 }); g.setView({ x: 3, y: 4, z: 1.6 }); g.setView({ x: 5, y: 6, z: 2.4 });
     expect(msgs(w, "view")).toHaveLength(0);
     await vi.advanceTimersByTimeAsync(130);
@@ -174,51 +174,88 @@ describe("zones, spell meta, the spawn report, clear", () => {
     const g = await make();
     const p = g.fetch("/gen/zones/8675309?_=1");
     await vi.advanceTimersByTimeAsync(0);
-    lastOf("world").say({ t: "zones", w: 71, h: 144, tags: [1, 0] });
+    lastWorker().say({ t: "zones", w: 71, h: 144, tags: [1, 0] });
     expect(await (await p).json()).toEqual({ w: 71, h: 144, tags: [1, 0] });
     const q = g.fetch("/gen/spellmeta");
     await vi.advanceTimersByTimeAsync(0);
-    lastOf("world").say({ t: "spellmeta", meta: { BOMB: { icon: "ui_gfx/gun_actions/bomb.png" } } });
+    lastWorker().say({ t: "spellmeta", meta: { BOMB: { icon: "ui_gfx/gun_actions/bomb.png" } } });
     expect(await (await q).json()).toEqual({ BOMB: { icon: "ui_gfx/gun_actions/bomb.png" } });
   });
-  test("the report waits for the world, runs in its OWN worker, reports its stages, and is cached", async () => {
+  test("the report waits for the map, is derived by the SAME worker (no second world), reports its stages, and is cached", async () => {
     const g = await make();
     const st = async () => (await g.fetch("/gen/spawns-status/8675309?unlocks=all&ng=0&pw=0")).json();
     expect(await st()).toMatchObject({ state: "none" });
     const report = g.fetch("/gen/spawns/8675309?unlocks=all&ng=0&pw=0");
     await vi.advanceTimersByTimeAsync(0);
+    const w = lastWorker();
     expect(await st()).toMatchObject({ state: "queued", label: "waiting for the map" });
-    expect(lastOf("report")).toBeUndefined(); // two worlds at once would double the memory peak
-    lastOf("world").say({ t: "ready", total: 57, errors: 0, ms: 1 });
+    expect(msgs(w, "spawns")).toHaveLength(0); // asked once the map is ready
+    w.say({ t: "ready", total: 57, errors: 0, ms: 1 });
     await vi.advanceTimersByTimeAsync(0);
-    const rw = lastOf("report");
-    expect(rw).toBeDefined();
-    rw.say({ t: "inited", files: 5 });
-    expect(msgs(rw, "spawns")[0]).toEqual({ t: "spawns", seed: 8675309, ng: 0, pw: 0, mode: null, unlocks: "all" });
-    rw.say({ t: "spawnProgress", stage: "wang", frac: 0.5, label: "running the biome scripts" });
+    expect(workers).toHaveLength(1); // the report is the world worker's own job: a second world would double the memory
+    expect(msgs(w, "spawns")).toEqual([{ t: "spawns", unlocks: "all" }]);
+    w.say({ t: "spawnProgress", unlocks: "all", stage: "wang", frac: 0.5, label: "running the biome scripts" });
     expect(await st()).toMatchObject({ state: "building", stage: "wang", frac: 0.5, label: "running the biome scripts" });
-    rw.say({ t: "spawns", report: { count: 7, spawns: [] } });
+    w.say({ t: "spawns", unlocks: "all", report: { count: 7, spawns: [] } });
     expect(await (await report).json()).toEqual({ count: 7, spawns: [] });
-    expect(rw.terminated).toBe(true);
+    expect(w.terminated).toBe(false); // the world keeps serving tiles
     expect(await st()).toMatchObject({ state: "ready" });
-    await (await g.fetch("/gen/spawns/8675309?unlocks=all&ng=0&pw=0")).json(); // cached: no second worker
-    expect(workers.filter((w) => w.sent[0]?.role === "report")).toHaveLength(1);
+    await (await g.fetch("/gen/spawns/8675309?unlocks=all&ng=0&pw=0")).json(); // cached: no second request
+    expect(msgs(w, "spawns")).toHaveLength(1);
+  });
+  test("two reports of one world (all / none) are answered by their own `unlocks`; a failed report leaves the world alive", async () => {
+    const g = await make();
+    const all = g.fetch("/gen/spawns/8675309?unlocks=all&ng=0&pw=0"), none = g.fetch("/gen/spawns/8675309?unlocks=none&ng=0&pw=0");
+    await vi.advanceTimersByTimeAsync(0);
+    const w = lastWorker();
+    w.say({ t: "ready", total: 1, errors: 0 });
+    await vi.advanceTimersByTimeAsync(0);
+    w.say({ t: "spawns", unlocks: "none", report: { flags: 0 } });
+    w.say({ t: "error", unlocks: "all", message: "report failed: boom" });
+    expect(await (await none).json()).toEqual({ flags: 0 });
+    expect((await all).status).toBe(500);
+    expect((await (await g.fetch("/gen/spawns-status/8675309?unlocks=all&ng=0&pw=0")).json())).toMatchObject({ state: "error", label: expect.stringContaining("boom") });
+    expect((await status(g)).failed).toBeNull(); // the world itself is fine
+    expect(w.terminated).toBe(false);
+  });
+  test("a seed switch kills the old world's pending report with its worker: nothing is left running, the report can be asked again", async () => {
+    const g = await make();
+    const pending = g.fetch("/gen/spawns/8675309?unlocks=all&ng=0&pw=0");
+    await vi.advanceTimersByTimeAsync(0);
+    const w1 = lastWorker();
+    w1.say({ t: "ready", total: 1, errors: 0 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(msgs(w1, "spawns")).toHaveLength(1); // the report is being derived
+    await status(g, "ng=0&pw=0"); // same seed: no switch
+    expect(w1.terminated).toBe(false);
+    await g.fetch("/gen/status/111?ng=0&pw=0"); // another seed
+    expect(w1.terminated).toBe(true);
+    expect((await pending).status).toBe(500); // rejected, not hanging
+    expect(workers.filter((x) => !x.terminated)).toHaveLength(1); // only the new world's worker runs
+    expect((await (await g.fetch("/gen/spawns-status/8675309?unlocks=all&ng=0&pw=0")).json())).toMatchObject({ state: "none" }); // forgotten
+    // a report still waiting for a map that never got built dies the same way
+    const waiting = g.fetch("/gen/spawns/111?unlocks=all&ng=0&pw=0");
+    await vi.advanceTimersByTimeAsync(0);
+    const w2 = lastWorker();
+    await g.fetch("/gen/status/222?ng=0&pw=0");
+    expect(w2.terminated).toBe(true);
+    expect((await waiting).status).toBe(500);
+    expect(workers.filter((x) => !x.terminated)).toHaveLength(1);
   });
   test("unlocks 'save' is not available in a browser: it falls back to all; 'none' is kept", async () => {
     const g = await make();
-    lastOf("world")?.say?.({ t: "ready", total: 1, errors: 0 });
     await status(g);
-    lastOf("world").say({ t: "ready", total: 1, errors: 0 });
+    lastWorker().say({ t: "ready", total: 1, errors: 0 });
     const p = g.fetch("/gen/spawns/8675309?unlocks=save&ng=0&pw=0");
     await vi.advanceTimersByTimeAsync(0);
-    const rw = lastOf("report"); rw.say({ t: "inited" });
-    expect(msgs(rw, "spawns")[0].unlocks).toBe("all");
-    rw.say({ t: "spawns", report: {} }); await p;
+    const w = lastWorker();
+    expect(msgs(w, "spawns")[0].unlocks).toBe("all");
+    w.say({ t: "spawns", unlocks: "all", report: {} }); await p;
   });
   test("/gen/clear terminates every worker, forgets the reports and bumps the epoch (the viewer drops its tiles)", async () => {
     const g = await make();
     await status(g);
-    const w = lastOf("world");
+    const w = lastWorker();
     expect((await (await g.fetch("/gen/clear/8675309", { method: "POST" })).json())).toMatchObject({ cleared: true, epoch: 1 });
     expect(w.terminated).toBe(true);
     expect((await status(g)).epoch).toBe(1);
