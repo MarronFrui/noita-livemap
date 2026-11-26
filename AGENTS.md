@@ -44,8 +44,9 @@ npm run dev:bridge   # telemetry bridge, WebSocket on :8080 (BRIDGE_PORT, TELEME
 
 # Tests (vitest; data-dependent suites auto-skip without extracted data)
 npm test             # everything (both lanes)
-npm run gate:prod    # the PROD lane's commit gate now: test:gen against its pinned baseline (needs only the game data)
-npm run gate:research  # the RESEARCH lane's commit gate now: test:research against its pinned baseline (the exe + Ghidra for the gated pins)
+npm run gate:prod    # the PROD lane's full battery now: test:gen against its pinned baseline (needs only the game data; ~6 min) — also what `git push` runs
+npm run gate:research  # the RESEARCH lane's full battery now: test:research against its pinned baseline
+npm run gate:ghidra  # the research battery + the Ghidra reproducibility test (headless Ghidra; ~10 s)
 npm run test:gen     # src/research/tests/generator-test/ — the generator's regression suite (needs only the game data)
 npm run test:research  # src/research/tests/research-test/ — exe byte pins, RE tooling, capture contracts
 
@@ -62,21 +63,22 @@ npm run e2e:browser  # drive the built site in a real headless Chromium (CHROMIU
 node src/generator/tools/build-fungal-assets.mjs   # regenerate public/fungal/ from vendor/noita-tools (committed)
 ```
 
-## Two lanes: prod and research
+## What a commit must prove: tiers
 
-The commit gate (`src/research/scripts/precommit-gates.mjs`, `lanesFor`) runs only the battery of the lane(s) a commit touches, each pinned
-by its own section of `src/research/scripts/precommit-baseline.json` (I36 count law: total AND skipped, exact):
+The commit gate (`src/research/scripts/precommit-gates.mjs`, rules in `precommit-gates-lib.mjs`) proves only what a change can have broken.
+The slow check runs before you **publish**, not on every save.
 
-| Lane | Touched paths | Battery | Needs |
-| ---- | ------------- | ------- | ----- |
-| **prod** | `src/generator/{browser,viewer,server,tools}`, `public/`, `index.html`, `vite.config.ts`, `package.json`, `tests/generator-test/` | `npm run test:gen` | the game data only — never the exe or Ghidra |
-| **research** | `src/research/{lib,pipeline,experiments,scripts,re,mods,mapcap}`, `tests/research-test/` | `npm run test:research` | the pinned exe + Ghidra for the 3 gated pins (they skip without them; the baseline pins the skip count per environment) |
-| **both** | `src/generator/lib/` (the world-generation law — research pins read it), `tests/helpers/`, `tests/fixtures/` | both | — |
+| Tier | When | What runs | Cost |
+| ---- | ---- | --------- | ---- |
+| **1 — every commit** | code staged, no law | `vitest related` on the staged files (the tests that import them, transitively) + the always-on guards (`GUARDS`: layer rule, Pages bundle, the gate's own logic; + the pack guards when `public/game-data/` moves). Must be clean: exit 0, a summary, ≥ 1 test, no failure, skips within the baselines' budget. No exact counts | seconds |
+| **2 — the law, and every push** | a commit touching `src/generator/lib/` or the shared `tests/helpers/` / `tests/fixtures/`; and **every `git push`** (`.githooks/pre-push`) for the lanes the pushed commits touched | the FULL lane batteries with the I36 exact counts (`precommit-baseline.json`, one section per lane): **prod** = `npm run test:gen` (game data only), **research** = `npm run test:research` | ~6 min (the generator suite builds whole worlds) |
+| **3 — the Ghidra export** | `src/research/scripts/ghidra/`, `re-ghidra.sh` or `extractions/ghidra-full/` changed (commit or push) | `re-ghidra-repro.test.mjs` re-runs headless Ghidra and compares byte-for-byte (opt-in: `REA_GHIDRA_REPRO=1`; `npm run gate:ghidra`) | ~10 s, needs Ghidra (not runnable in a sandbox that cannot write `~/.config/ghidra`) |
 | none | `.md` only | — | — |
 
-Shipping work (viewer, Pages build, server) never waits on a Ghidra test; a change to a world-generation law (`src/generator/lib`) still
-answers to the research pins. Dig commits keep their registry structure (commit-msg gate). Re-count a lane's baseline only on a machine
-that runs its tests (`npm run gate:<lane>` prints the totals).
+Why it is safe to skip the research suite for a viewer / build change: `generator-test/architecture.test.mjs` pins that research tests, helpers,
+lib and scripts import only `src/generator/lib` — never `server`, `browser`, `viewer`, `tools`. Dig commits keep their registry structure
+(commit-msg gate). Run a tier by hand: `npm run gate:prod`, `gate:research`, `gate:ghidra`, `gate` (= prod + research). Re-count a lane's
+baseline only on a machine that runs its tests.
 
 ## Structure
 

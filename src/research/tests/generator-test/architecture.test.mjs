@@ -4,6 +4,9 @@
 //      not what this pins.
 //   2. src/generator/viewer/** are served as raw static files at the site root (the genmap server routes + the Pages build copy
 //      them next to genmap.html), so a relative import that leaves viewer/ would 404 in the browser: they import each other only.
+//   2b. research code and research tests import only the generator's LAW (src/generator/lib), never its server / browser / viewer / tools:
+//      the commit gate (scripts/precommit-gates-lib.mjs, tier 1) relies on it to skip the research tests for a viewer / build change.
+//      (experiments/ — one-off scripts run by hand — do use server/gen-cache + capture-layer; only the ones a test imports are covered.)
 //   3. nothing the site / generator / tests need is swallowed by a .gitignore rule. (A `tools/` rule once hid src/generator/tools/ from three
 //      commits: every local run passed because the files were on disk, and a clean CI checkout could not have built the site.)
 import fs from "node:fs";
@@ -48,6 +51,19 @@ describe("the layer boundary", () => {
     const viewer = files.filter((f) => inside(f, VIEWER));
     expect(viewer.length).toBeGreaterThanOrEqual(6);
     const offenders = viewer.flatMap((f) => relativeImports(f).filter((i) => !inside(i.target, VIEWER)).map((i) => `${path.relative(ROOT, f)} -> ${i.spec}`));
+    expect(offenders).toEqual([]);
+  });
+
+  test("research code and tests import the generator's lib only — never server / browser / viewer / tools (the commit gate's routing rests on it)", () => {
+    const dirs = ["tests/research-test", "tests/helpers", "lib", "scripts", "pipeline"].map((d) => path.join(RESEARCH, d)).filter((d) => fs.existsSync(d));
+    const base = dirs.flatMap(walk);
+    // one hop: an experiment a test imports is part of what the test runs
+    const hop = base.flatMap((f) => relativeImports(f).map((i) => i.target).filter((t) => inside(t, path.join(RESEARCH, "experiments")) && fs.existsSync(t)));
+    const research = [...new Set([...base, ...hop])];
+    expect(hop.length).toBeGreaterThan(0); // anti-vacuity: the tests do import experiments
+    expect(research.length).toBeGreaterThan(20);
+    const prod = ["server", "browser", "viewer", "tools"].map((d) => path.join(GENERATOR, d));
+    const offenders = research.flatMap((f) => relativeImports(f).filter((i) => prod.some((d) => inside(i.target, d))).map((i) => `${path.relative(ROOT, f)} -> ${i.spec}`));
     expect(offenders).toEqual([]);
   });
 

@@ -80,8 +80,8 @@ and the bench instruments always read the raw generator.
 
 ### tests
 
-`npm run test:gen` runs the generator suite (`../research/tests/generator-test/`) — the PROD lane's commit gate (`npm run gate:prod`);
-`npm run test:research` runs the research suite (`../research/tests/research-test/`) — the RESEARCH lane's. Each is pinned by its own
-section of `../research/scripts/precommit-baseline.json`; a commit touching only the viewer / browser / server / tools / Pages build runs
-the generator suite alone (`src/generator/lib` runs both). Data-dependent suites skip automatically when the extracted game
+`npm run test:gen` runs the generator suite (`../research/tests/generator-test/`) — the PROD lane (`npm run gate:prod`: the same run against its pinned
+counts); `npm run test:research` runs the research suite (`../research/tests/research-test/`). A commit that touches no world-generation law runs
+only the tests related to its files plus a few guards (seconds); a change to `lib/` and every push run the full batteries — see the root
+`AGENTS.md`, "What a commit must prove". Data-dependent suites skip automatically when the extracted game
 data (or the corresponding artifacts) are absent.

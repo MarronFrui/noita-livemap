@@ -22,6 +22,7 @@
     "test:research": "vitest run src/research/tests/research-test/",
     "gate:prod": "node src/research/scripts/precommit-gates.mjs --battery prod",
     "gate:research": "node src/research/scripts/precommit-gates.mjs --battery research",
+    "gate:ghidra": "node src/research/scripts/precommit-gates.mjs --battery research --ghidra",
     "gate": "node src/research/scripts/precommit-gates.mjs --battery all",
     "re:target": "node src/research/scripts/rea-target.mjs",
     "re:check": "node src/research/scripts/rea-target.mjs --check",

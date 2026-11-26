@@ -1,6 +1,7 @@
 // X234/X235 reproducibility: regenerate the whole-function exports through src/research/scripts/re-ghidra.sh
 // and compare to the md5 recorded in MANIFEST (md5 of the files concatenated in name order).
-// Gated on the pinned exe + the Ghidra project + the dump dir; skips without them.
+// Gated on the pinned exe + the Ghidra project + the dump dir, AND opt-in (REA_GHIDRA_REPRO=1): it re-runs headless Ghidra, so the commit
+// gate asks for it only when the Ghidra export changed (precommit-gates-lib.mjs isGhidra) and before a push that changed it. Skips otherwise.
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
@@ -12,7 +13,8 @@ import { TARGET, PINNED_SHA256, sha256 } from "../../scripts/rea-lib.mjs";
 const GF = "src/research/extractions/ghidra-full";
 const PROJ = process.env.REA_GHIDRA_PROJECT_DIR ?? path.join(os.homedir(), "work/ghidra-projects");
 const GH = process.env.REA_GHIDRA_DIR ?? path.join(os.homedir(), "tools/ghidra");
-const ready = fs.existsSync(TARGET) && sha256(fs.readFileSync(TARGET)) === PINNED_SHA256
+const wanted = process.env.REA_GHIDRA_REPRO === "1";
+const ready = wanted && fs.existsSync(TARGET) && sha256(fs.readFileSync(TARGET)) === PINNED_SHA256
   && fs.existsSync(path.join(PROJ, "noita.gpr")) && fs.existsSync(path.join(GH, "support/analyzeHeadless")) && fs.existsSync(GF);
 
 const md = fs.readFileSync("src/research/extractions/MANIFEST.md", "utf8");

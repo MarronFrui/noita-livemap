@@ -94,6 +94,51 @@ export function expectedSkipped(b, env) {
   return b?.testsSkippedByEnv?.[env] ?? b?.testsSkipped;
 }
 
+// ---- what a commit must prove (the tiers) ----------------------------------------------------------------------
+// TIER 1 — every commit, seconds: `vitest related` on the staged code files (the tests that import them, transitively) plus the
+//          always-on GUARDS below. No exact counts (the set varies with the change), but the run must be clean: exit 0, a
+//          summary, no failure, at least one test, skips within the baselines' own skip budget.
+// TIER 2 — the FULL lane batteries with the I36 exact-count law: when a commit touches the world-generation LAW
+//          (src/generator/lib, the shared test helpers / fixtures), and before every push (`.githooks/pre-push`).
+// TIER 3 — the Ghidra reproducibility test: only when the Ghidra export (scripts/ghidra, re-ghidra.sh, extractions/ghidra-full) changed.
+export const GUARDS = [
+  "src/research/tests/generator-test/architecture.test.mjs", // the layer rule + the gitignore guard
+  "src/research/tests/generator-test/pages-build.test.mjs", // the browser bundle: no Node builtin left, the boot branch, the viewer imports
+  "src/research/tests/research-test/precommit-gates.test.mjs", // the gate's own decision core
+];
+export const GUARDS_BY_PATH = [
+  [/^public\/game-data\//, "src/research/tests/generator-test/committed-data-pack.test.mjs"], // the committed pack's bytes vs its manifest
+  [/^src\/generator\/tools\/(data-pack|pack-format)/, "src/research/tests/generator-test/data-pack.test.mjs"],
+];
+export const isCode = (f) => /\.(mjs|js|ts)$/.test(f) && /^(src\/|vite\.config\.ts$)/.test(f);
+export const isLaw = (f) => /^src\/generator\/lib\//.test(f) && !/\.md$/.test(f) || /^src\/research\/tests\/(helpers|fixtures)\//.test(f);
+export const isGhidra = (f) => /^src\/research\/(scripts\/ghidra\/|scripts\/re-ghidra\.sh$|extractions\/ghidra-full\/)/.test(f);
+
+// tier1Plan(staged) -> { files, guards }: what `vitest related` + the guards run for a commit that touches no law
+export function tier1Plan(staged) {
+  const guards = new Set(GUARDS);
+  for (const f of staged) for (const [re, g] of GUARDS_BY_PATH) if (re.test(f)) guards.add(g);
+  return { files: staged.filter(isCode), guards: [...guards] };
+}
+
+// decideRelated — the verdict on a tier-1 run (no exact baseline). run = { exitCode, output }, { maxSkipped } = the skip budget
+// (the baselines' own skips can only be a subset of the related set). Verdicts: "ok" | "retry" | "refuse".
+export function decideRelated(run, { maxSkipped = 0 } = {}, { retries = 0 } = {}) {
+  const summary = parseVitestSummary(run.output);
+  const bad = [];
+  if (summary === null) bad.push("no Tests summary line (truncated, or vitest aborted before reporting)");
+  else {
+    if (!(summary.total >= 1)) bad.push("no test ran");
+    if (summary.failed !== 0) bad.push(`${summary.failed} test(s) failed`);
+    if (summary.skipped > maxSkipped) bad.push(`${summary.skipped} skipped > the skip budget ${maxSkipped} (skips are never a green mask)`);
+  }
+  if (run.exitCode !== 0) bad.push(`exit code ${run.exitCode} ≠ 0`);
+  if (bad.length === 0) return { verdict: "ok", reason: `${summary.total} related tests clean` };
+  const stalled = STALL_RE.test(run.output ?? "");
+  if (stalled && retries < 1) return { verdict: "retry", reason: `watchdog stall (${bad.join("; ")})` };
+  return { verdict: "refuse", reason: `${bad.join("; ")}${stalled ? " — the stall class persisted past the retry" : ""}` };
+}
+
 // ---- the two lanes ------------------------------------------------------------------------------------------------
 // PROD     = the shipped product: the generator's viewer / browser build / server / tools, the Pages site, the build.
 //            Gate: `npm run test:gen` (src/research/tests/generator-test/) — needs only the game data, never the exe / Ghidra.

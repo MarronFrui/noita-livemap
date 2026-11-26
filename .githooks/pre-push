@@ -1,0 +1,4 @@
+#!/bin/sh
+# The SLOW check, run before you publish (a push deploys the Pages site): the full lane batteries with the exact I36 counts, for the
+# lanes the pushed commits touched. A commit only runs the fast tier (precommit-gates.mjs).
+exec node "$(git rev-parse --show-toplevel)/src/research/scripts/precommit-gates.mjs" pre-push "$@"

@@ -10,15 +10,16 @@ import { execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { parseVitestSummary, parseVitestFiles, decideBattery, lanesFor } from "./precommit-gates-lib.mjs";
+import { parseVitestSummary, parseVitestFiles, decideBattery, decideRelated, lanesFor, tier1Plan, isLaw, isGhidra, isCode, expectedSkipped } from "./precommit-gates-lib.mjs";
 
 const LANES = {
   prod: { cmd: "npm run test:gen", baseline: "generator", what: "the generator suite (src/research/tests/generator-test/)" },
   research: { cmd: "npm run test:research", baseline: "research", what: "the research suite (src/research/tests/research-test/)" },
 };
-// the research lane's skip count depends on what this machine has (the pinned exe + Ghidra gate 3 tests)
-const researchEnv = () => (fs.existsSync("src/research/re/target/noita_dev.exe")
-  && fs.existsSync(path.join(process.env.REA_GHIDRA_DIR ?? path.join(os.homedir(), "tools/ghidra"), "support/analyzeHeadless")) ? "re" : "bare");
+// the research lane's skip count depends on what this machine has AND on whether the Ghidra reproducibility test was asked for
+// (REA_GHIDRA_REPRO=1, set only when the Ghidra export changed): "bare" = no pinned exe; "re" = the exe, Ghidra repro off; "ghidra" = repro on
+const haveGhidra = () => fs.existsSync(path.join(process.env.REA_GHIDRA_DIR ?? path.join(os.homedir(), "tools/ghidra"), "support/analyzeHeadless"));
+const researchEnv = (ghidra) => (!fs.existsSync("src/research/re/target/noita_dev.exe") ? "bare" : ghidra ? "ghidra" : "re");
 
 const fail = (m) => {
   console.error(`\n[precommit-gates] FAIL: ${m}`);
@@ -41,9 +42,12 @@ const staged = sh("git diff --cached --name-only --diff-filter=ACM")
 if (process.argv[2] === "--battery") {
   const want = process.argv[3] ?? "all";
   if (!["prod", "research", "all"].includes(want)) fail(`--battery takes prod | research | all, got "${want}"`);
-  for (const l of want === "all" ? ["prod", "research"] : [want]) runBattery(l);
+  const ghidra = process.argv.includes("--ghidra"); // also run the Ghidra reproducibility test (needs headless Ghidra)
+  for (const l of want === "all" ? ["prod", "research"] : [want]) runBattery(l, { ghidra });
   process.exit(0);
 }
+
+if (process.argv[2] === "pre-push") runPrePush();
 
 const mode = process.argv[2] === "post-commit"
   ? "post-commit"
@@ -156,18 +160,20 @@ function runPostCommit() {
 
 // ── pre-commit: gate battery + citation resolvability ──────────────────────
 function runPreCommit(staged) {
-  // 1. The test batteries — TWO LANES (src/research/scripts/precommit-gates-lib.mjs `lanesFor`): a PROD change (viewer, browser
-  //    build, server, tools, Pages site) runs only `npm run test:gen` (needs the game data, never the exe / Ghidra); a RESEARCH
-  //    change (src/research code, scripts, exe pins) runs only `npm run test:research`; src/generator/lib (the world-generation
-  //    law) runs both; docs-only runs neither. Each lane's vitest summary is pinned against its own section of
-  //    src/research/scripts/precommit-baseline.json (I36: a truncated run is refused regardless of the exit code, one retry on
-  //    the `Timeout calling "onTaskUpdate"` watchdog stall; the count law pins the total AND the skipped count).
-  const lanes = lanesFor(staged);
-  const run = ["prod", "research"].filter((l) => lanes[l]);
-  if (run.length) {
-    console.log(`[precommit-gates] lanes: ${run.join(" + ")} — running ${run.map((l) => LANES[l].cmd).join(" ; ")}`);
-    for (const l of run) runBattery(l);
-  } else ok("no generator / research code staged — test battery not required");
+  // 1. WHAT THE COMMIT MUST PROVE — three tiers (precommit-gates-lib.mjs):
+  //    law touched (src/generator/lib, shared test helpers / fixtures) -> the FULL lane batteries, exact I36 counts (prod + research);
+  //    anything else with code staged -> TIER 1: `vitest related` on the staged files + the always-on guards (seconds);
+  //    docs only -> nothing. The Ghidra reproducibility test rides along only when the Ghidra export changed.
+  //    Before a push the full batteries run again (`pre-push`), so the slow check is "before you publish", not on every save.
+  const ghidra = staged.some(isGhidra);
+  if (staged.some(isLaw)) {
+    const lanes = lanesFor(staged);
+    const run = ["prod", "research"].filter((l) => lanes[l]);
+    console.log(`[precommit-gates] the world-generation law is staged — FULL batteries (${run.join(" + ")}), exact counts`);
+    for (const l of run) runBattery(l, { ghidra });
+  } else if (staged.some(isCode)) {
+    runRelated(staged, { ghidra });
+  } else ok("no code staged — no tests required");
 
   // 2/3. Per-staged-doc citation hygiene on added lines only (existing text
   //      is grandfathered).
@@ -230,20 +236,21 @@ function runPreCommit(staged) {
 
 
 
-function runBattery(lane) {
+function runBattery(lane, { ghidra = false } = {}) {
   const { cmd, baseline: key, what } = LANES[lane];
   let all;
   try { all = JSON.parse(fs.readFileSync(path.join(process.cwd(), "src/research/scripts/precommit-baseline.json"), "utf8")); }
   catch { fail("src/research/scripts/precommit-baseline.json unreadable — the I36 count law has no reference"); }
   const baseline = all[key];
   if (!baseline) fail(`precommit-baseline.json has no "${key}" section — the ${lane} lane's count law has no reference`);
-  const env = lane === "research" ? researchEnv() : null;
+  const env = lane === "research" ? researchEnv(ghidra) : null;
+  const childEnv = ghidra && lane === "research" ? { ...process.env, REA_GHIDRA_REPRO: "1" } : process.env;
   let retries = 0;
   for (;;) {
     let output = "";
     let exitCode = 0;
     try {
-      output = execSync(cmd, { encoding: "utf8", cwd: process.cwd(), maxBuffer: 268435456 });
+      output = execSync(cmd, { encoding: "utf8", cwd: process.cwd(), maxBuffer: 268435456, env: childEnv });
     } catch (e) {
       output = `${e.stdout ?? ""}${e.stderr ?? ""}`;
       exitCode = e.status ?? 1;
@@ -266,6 +273,67 @@ function runBattery(lane) {
     }
     fail(`${cmd} (${lane} lane) — ${d.reason}`);
   }
+}
+
+// TIER 1: the tests that import the staged files (transitively) + the always-on guards. Seconds. No exact counts — the set varies
+// with the change — but the run must be clean (decideRelated).
+function runRelated(staged, { ghidra }) {
+  const { files, guards } = tier1Plan(staged);
+  let base = {};
+  try { base = JSON.parse(fs.readFileSync(path.join(process.cwd(), "src/research/scripts/precommit-baseline.json"), "utf8")); } catch { fail("precommit-baseline.json unreadable"); }
+  const maxSkipped = (base.generator?.testsSkipped ?? 0) + (expectedSkipped(base.research, researchEnv(false)) ?? 0);
+  const cmd = `npx vitest related --run ${[...files, ...guards].map(shQuote).join(" ")}`;
+  console.log(`[precommit-gates] tier 1 — tests related to ${files.length} staged file(s) + ${guards.length} guard(s)`);
+  let retries = 0;
+  for (;;) {
+    let output = "", exitCode = 0;
+    try { output = execSync(cmd, { encoding: "utf8", cwd: process.cwd(), maxBuffer: 268435456, env: process.env }); }
+    catch (e) { output = `${e.stdout ?? ""}${e.stderr ?? ""}`; exitCode = e.status ?? 1; }
+    console.log(output.split("\n").filter(Boolean).slice(-12).join("\n"));
+    const summary = parseVitestSummary(output);
+    journalBattery({ exitCode, summary, files: parseVitestFiles(output), retries, lane: "related" });
+    const d = decideRelated({ exitCode, output }, { maxSkipped }, { retries });
+    if (d.verdict === "ok") { ok(`tier 1 — ${d.reason}`); break; }
+    if (d.verdict === "retry") { retries += 1; console.log(`[precommit-gates] RETRY ${retries}/1: ${d.reason}`); continue; }
+    fail(`tier 1 (related tests) — ${d.reason}`);
+  }
+  if (ghidra) {
+    // the Ghidra export changed: its reproducibility test must run (it re-runs headless Ghidra, ~10 s)
+    console.log("[precommit-gates] the Ghidra export changed — running its reproducibility test");
+    let output = "", exitCode = 0;
+    try { output = execSync("npx vitest run src/research/tests/research-test/re-ghidra-repro.test.mjs", { encoding: "utf8", env: { ...process.env, REA_GHIDRA_REPRO: "1" } }); }
+    catch (e) { output = `${e.stdout ?? ""}${e.stderr ?? ""}`; exitCode = e.status ?? 1; }
+    const sm = parseVitestSummary(output);
+    if (exitCode !== 0 || !sm || sm.failed || sm.skipped) fail(`re-ghidra-repro did not pass (exit ${exitCode}${sm ? `, ${sm.passed} passed / ${sm.failed} failed / ${sm.skipped} skipped` : ""}) — it needs headless Ghidra (not runnable in a sandbox that cannot write ~/.config/ghidra)\n${output.split("\n").slice(-25).join("\n")}`);
+    ok("re-ghidra-repro (the Ghidra export reproduces byte-identically)");
+  }
+}
+
+// pre-push: the slow check is run before you PUBLISH, not on every save. git feeds `<local ref> <local sha> <remote ref> <remote sha>`
+// lines on stdin; the files changed by the pushed commits pick the lanes (the law and shared test files -> both), and the full
+// batteries run against the exact-count baselines. Nothing code-shaped in the push -> nothing to run.
+function runPrePush() {
+  const lines = fs.readFileSync(0, "utf8").split("\n").filter(Boolean);
+  const zero = /^0+$/;
+  const files = new Set();
+  let unknownBase = false;
+  for (const line of lines) {
+    const [, local, , remote] = line.split(" ");
+    if (!local || zero.test(local)) continue; // a branch deletion pushes no code
+    let base = remote && !zero.test(remote) ? remote : null;
+    if (!base) { try { base = execSync(`git merge-base ${local} origin/main`, { encoding: "utf8" }).trim(); } catch { unknownBase = true; } }
+    if (!base) continue;
+    try { execSync(`git diff --name-only ${base} ${local}`, { encoding: "utf8", maxBuffer: 268435456 }).split("\n").filter(Boolean).forEach((f) => files.add(f)); }
+    catch { unknownBase = true; } // the remote sha is not known locally: be safe, run everything
+  }
+  const list = [...files];
+  const ghidra = list.some(isGhidra);
+  const lanes = unknownBase ? { prod: true, research: true } : lanesFor(list);
+  const run = ["prod", "research"].filter((l) => lanes[l]);
+  if (!run.length) { ok("pre-push: no code in this push — no battery required"); process.exit(0); }
+  console.log(`[precommit-gates] pre-push — FULL batteries before publishing (${run.join(" + ")})${unknownBase ? " [the pushed range is unknown: everything]" : ""}${ghidra ? " + the Ghidra repro" : ""}`);
+  for (const l of run) runBattery(l, { ghidra });
+  process.exit(0);
 }
 
 function shQuote(s) {

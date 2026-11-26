@@ -9,7 +9,7 @@
 // run everywhere, always RUN (never skip).
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
-import { parseVitestSummary, parseVitestFiles, decideBattery, lanesFor, expectedSkipped, STALL_RE } from "../../scripts/precommit-gates-lib.mjs";
+import { parseVitestSummary, parseVitestFiles, decideBattery, lanesFor, expectedSkipped, tier1Plan, decideRelated, isLaw, isGhidra, isCode, GUARDS, STALL_RE } from "../../scripts/precommit-gates-lib.mjs";
 
 const BASE_ALL = JSON.parse(fs.readFileSync(new URL("../../scripts/precommit-baseline.json", import.meta.url), "utf8"));
 const BASE = BASE_ALL.research; // the decision core is lane-agnostic; the research lane's section is the subject here
@@ -163,5 +163,46 @@ describe("the two lanes (prod / research) — the gate stops running the researc
     expect(decideBattery({ exitCode: 0, output: tail(3), env: "re" }, b).verdict).toBe("refuse");
     expect(decideBattery({ exitCode: 0, output: tail(3), env: "bare" }, b).verdict).toBe("ok");
     expect(decideBattery({ exitCode: 0, output: tail(1), env: "bare" }, b).verdict).toBe("refuse");
+  });
+});
+
+describe("the tiers — a commit proves only what it can have broken", () => {
+  it("only the world-generation law (and the files both suites share) triggers the FULL batteries", () => {
+    for (const f of ["src/generator/lib/colorize.mjs", "src/research/tests/helpers/world.mjs", "src/research/tests/fixtures/g.json"]) expect(isLaw(f), f).toBe(true);
+    for (const f of ["public/genmap.html", "src/generator/server/tile-render.mjs", "src/generator/browser/worker-entry.mjs", "src/generator/viewer/live-link.mjs", "src/research/scripts/precommit-gates.mjs", "src/research/tests/research-test/coords.test.mjs", "src/generator/lib/README.md"]) expect(isLaw(f), f).toBe(false);
+  });
+  it("the Ghidra reproducibility test is asked for only when the Ghidra export changed", () => {
+    for (const f of ["src/research/scripts/ghidra/ExportFunctions.java", "src/research/scripts/re-ghidra.sh", "src/research/extractions/ghidra-full/ghidra-full-100b7c0.asm"]) expect(isGhidra(f), f).toBe(true);
+    for (const f of ["src/research/scripts/precommit-gates.mjs", "src/research/scripts/rea-mcp.sh", "src/research/extractions/MANIFEST.md", "src/generator/lib/world-gen.mjs"]) expect(isGhidra(f), f).toBe(false);
+  });
+  it("tier 1 = the staged code files + the always-on guards (+ the pack guards when the pack moves); never a doc", () => {
+    const p = tier1Plan(["public/genmap.html", "src/generator/browser/worker-entry.mjs", "README.md", "vite.config.ts"]);
+    expect(p.files).toEqual(["src/generator/browser/worker-entry.mjs", "vite.config.ts"]);
+    expect(p.guards).toEqual(GUARDS);
+    expect(tier1Plan(["public/game-data/noita-data.pack"]).guards.some((g) => g.endsWith("committed-data-pack.test.mjs"))).toBe(true);
+    expect(isCode("README.md")).toBe(false);
+  });
+  it("every always-on guard exists on disk (a renamed guard must not silently stop guarding)", () => {
+    for (const g of GUARDS) expect(fs.existsSync(new URL(`../../../../${g}`, import.meta.url)), g).toBe(true);
+  });
+  const ok = "      Tests  12 passed (12)";
+  it("a related run is clean only with exit 0, a summary, >= 1 test, no failure, skips within budget", () => {
+    expect(decideRelated({ exitCode: 0, output: ok }).verdict).toBe("ok");
+    expect(decideRelated({ exitCode: 1, output: "      Tests  11 passed | 1 failed (12)" }).verdict).toBe("refuse");
+    expect(decideRelated({ exitCode: 0, output: "" }).verdict).toBe("refuse"); // no summary = truncated
+    expect(decideRelated({ exitCode: 0, output: "      Tests  0 passed (0)" }).verdict).toBe("refuse");
+    expect(decideRelated({ exitCode: 0, output: "      Tests  9 passed | 3 skipped (12)" }, { maxSkipped: 1 }).verdict).toBe("refuse");
+    expect(decideRelated({ exitCode: 0, output: "      Tests  11 passed | 1 skipped (12)" }, { maxSkipped: 1 }).verdict).toBe("ok");
+  });
+  it("a watchdog stall is retried once, then refused", () => {
+    const out = `Error: Timeout calling "onTaskUpdate"`;
+    expect(decideRelated({ exitCode: 1, output: out }, {}, { retries: 0 }).verdict).toBe("retry");
+    expect(decideRelated({ exitCode: 1, output: out }, {}, { retries: 1 }).verdict).toBe("refuse");
+  });
+  it("the research lane's skip count is exact per environment (bare / re / ghidra)", () => {
+    const b = BASE_ALL.research;
+    expect(expectedSkipped(b, "ghidra")).toBe(0);
+    expect(expectedSkipped(b, "re")).toBe(1);
+    expect(expectedSkipped(b, "bare")).toBe(2);
   });
 });
