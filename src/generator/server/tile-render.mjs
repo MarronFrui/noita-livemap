@@ -66,6 +66,41 @@ export function renderTileRGBA(colorAt, z, x, y) {
 }
 
 
+// 2×2 → 1 combine of four child RGBA tiles (null = absent child = all air)
+// children order: [top-left, top-right, bottom-left, bottom-right]
+export function combineChildren(children) {
+  const out = new Uint8Array(512 * 512 * 4);
+  const H = 512 / 2;
+  const tally = new Map();
+  for (let j = 0; j < 512; j++) {
+    for (let i = 0; i < 512; i++) {
+      const c = children[(j >= H ? 2 : 0) + (i >= H ? 1 : 0)];
+      const p = 4 * (j * 512 + i);
+      out[p + 3] = 255;
+      if (!c) continue;
+      const ci = 2 * (i % H), cj = 2 * (j % H);
+      let solid = 0, best = -1, bestN = 0;
+      tally.clear();
+      for (let dy = 0; dy < 2; dy++) {
+        for (let dx = 0; dx < 2; dx++) {
+          const q = 4 * ((cj + dy) * 512 + ci + dx);
+          const r = c[q], g = c[q + 1], b = c[q + 2];
+          if ((r | g | b) === 0) continue; // air
+          solid++;
+          const key = (r << 16) | (g << 8) | b;
+          const n = (tally.get(key) ?? 0) + 1;
+          tally.set(key, n);
+          if (n > bestN) { bestN = n; best = key; }
+        }
+      }
+      if (solid * 2 >= 4 && best >= 0) {
+        out[p] = best >> 16; out[p + 1] = (best >> 8) & 255; out[p + 2] = best & 255;
+      }
+    }
+  }
+  return out;
+}
+
 export function encodeTilePng(rgba) {
   const png = new PNG({ width: 512, height: 512 });
   png.data.set(rgba);

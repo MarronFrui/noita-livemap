@@ -19,7 +19,7 @@ import { parsePack } from "../tools/pack-format.mjs";
 import { gunzip } from "./gunzip.mjs";
 import { ensureWorld, worldColorAt, WORLD_CHUNKS_W, WORLD_CHUNKS_H } from "../lib/world-gen.mjs";
 import { setTexPhaseX } from "../lib/colorize.mjs";
-import { renderTileRGBA } from "../server/tile-render.mjs";
+import { renderTileRGBA, combineChildren } from "../server/tile-render.mjs";
 import { buildReportJob, STAGES } from "../server/spawn-job.mjs";
 import { allUnlockFlags } from "../lib/spawn-report.mjs";
 import { loadSpellMeta } from "../server/ui-assets.mjs";
@@ -43,6 +43,7 @@ async function init({ role: r, packGz }) {
 }
 
 function openWorld({ seed, ng = 0, pw = 0, mode = null }) {
+  memo.clear();
   worldSpec = { seed: seed >>> 0, ng, pw, mode };
   const t0 = now();
   let done = 0, last = 0;
@@ -57,6 +58,22 @@ function openWorld({ seed, ng = 0, pw = 0, mode = null }) {
   );
 }
 
+// The tile law, as the server's tile service runs it: z <= DIRECT_MAXZ rendered from the chunks, coarser = the pyramid (4 children at
+// z-1 combined 2x2). The direct law at z >= 5 touches 900-7500 chunks per tile and thrashes the chunk cache. Tiles are memoised
+// (a small LRU) so the 4 parents of a child do not render it again.
+const DIRECT_MAXZ = 4, GRID_W = 71, GRID_H = 144, memo = new Map();
+function tileRGBA(z, x, y) {
+  if (x < 0 || y < 0 || x >= Math.ceil(GRID_W / 2 ** z) || y >= Math.ceil(GRID_H / 2 ** z)) return null; // outside the map: air
+  const k = `${z}/${x}/${y}`, hit = memo.get(k);
+  if (hit) { memo.delete(k); memo.set(k, hit); return hit; }
+  const rgba = z <= DIRECT_MAXZ
+    ? renderTileRGBA((wx, wy) => worldColorAt(world, wx, wy), z, x, y)
+    : combineChildren([tileRGBA(z - 1, 2 * x, 2 * y), tileRGBA(z - 1, 2 * x + 1, 2 * y), tileRGBA(z - 1, 2 * x, 2 * y + 1), tileRGBA(z - 1, 2 * x + 1, 2 * y + 1)]);
+  memo.set(k, rgba);
+  while (memo.size > 96) memo.delete(memo.keys().next().value); // ~100 MB at most
+  return rgba;
+}
+
 // tiles: one at a time, lowest `prio` first; between tiles the worker yields so cancels / new requests are seen
 async function drain() {
   if (draining) return;
@@ -69,7 +86,7 @@ async function drain() {
       const t0 = now();
       try {
         setTexPhaseX(world.pwDx ?? 0); // a parallel world's texture phase is shifted by pw·W
-        const rgba = renderTileRGBA((wx, wy) => worldColorAt(world, wx, wy), z, x, y);
+        const rgba = new Uint8Array(tileRGBA(z, x, y) ?? new Uint8Array(512 * 512 * 4)); // a copy: the memo keeps its own, this one is transferred
         post({ t: "tile", id, rgba: rgba.buffer, ms: Math.round(now() - t0) }, [rgba.buffer]);
       } catch (e) { post({ t: "tileError", id, message: String(e?.stack ?? e) }); }
       await new Promise((r) => setImmediate(r));
