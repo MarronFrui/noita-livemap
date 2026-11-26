@@ -9,7 +9,16 @@
 import { execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { parseVitestSummary, parseVitestFiles, decideBattery } from "./precommit-gates-lib.mjs";
+import os from "node:os";
+import { parseVitestSummary, parseVitestFiles, decideBattery, lanesFor } from "./precommit-gates-lib.mjs";
+
+const LANES = {
+  prod: { cmd: "npm run test:gen", baseline: "generator", what: "the generator suite (src/research/tests/generator-test/)" },
+  research: { cmd: "npm run test:research", baseline: "research", what: "the research suite (src/research/tests/research-test/)" },
+};
+// the research lane's skip count depends on what this machine has (the pinned exe + Ghidra gate 3 tests)
+const researchEnv = () => (fs.existsSync("src/research/re/target/noita_dev.exe")
+  && fs.existsSync(path.join(process.env.REA_GHIDRA_DIR ?? path.join(os.homedir(), "tools/ghidra"), "support/analyzeHeadless")) ? "re" : "bare");
 
 const fail = (m) => {
   console.error(`\n[precommit-gates] FAIL: ${m}`);
@@ -26,6 +35,15 @@ const sh = (cmd) => {
 
 const staged = sh("git diff --cached --name-only --diff-filter=ACM")
   .split("\n").filter(Boolean);
+
+// `node precommit-gates.mjs --battery prod|research|all` (npm run gate:prod / gate:research / gate): run the lane(s)' battery
+// against the pinned baseline NOW, without committing.
+if (process.argv[2] === "--battery") {
+  const want = process.argv[3] ?? "all";
+  if (!["prod", "research", "all"].includes(want)) fail(`--battery takes prod | research | all, got "${want}"`);
+  for (const l of want === "all" ? ["prod", "research"] : [want]) runBattery(l);
+  process.exit(0);
+}
 
 const mode = process.argv[2] === "post-commit"
   ? "post-commit"
@@ -109,10 +127,11 @@ function journal(mode) {
 
 // I36: every battery attempt gets a structured journal line recording its
 // exit code + parsed totals.
-function journalBattery({ exitCode, summary, files, retries }) {
+function journalBattery({ exitCode, summary, files, retries, lane = "all" }) {
   const line = [
     Math.floor(Date.now() / 1000),
     "battery",
+    `lane=${lane}`,
     `exit=${exitCode}`,
     files ? `files=${files.total}/pass=${files.passed}/skip=${files.skipped}` : "files=unparsed",
     summary ? `tests=${summary.total}/pass=${summary.passed}/skip=${summary.skipped}/fail=${summary.failed}` : "tests=unparsed",
@@ -137,57 +156,18 @@ function runPostCommit() {
 
 // ── pre-commit: gate battery + citation resolvability ──────────────────────
 function runPreCommit(staged) {
-  // 1. Full test battery when any generator/research code is staged. The suite
-  //    includes the data-dependent oracle bars; a hard-skip also fails (2).
-  //    I36: the battery output is captured and its vitest summary totals
-  //    are pinned against src/research/scripts/precommit-baseline.json, so a truncated
-  //    run is refused regardless of the exit code, with one retry on the
-  //    `Timeout calling "onTaskUpdate"` watchdog stall. The decision core
-  //    lives in src/research/scripts/precommit-gates-lib.mjs (src/research/tests/research-test/precommit-gates.test.mjs).
-  //    The baseline pins both the total and the skip count (charter: counts
-  //    run, not skip).
-  const codeChanged = staged.some(
-    (f) => /^src\/(generator\/(lib|server)|research\/(lib|pipeline|experiments))\/.*\.(mjs|js)$/.test(f) || /^src\/research\/tests\/.*\.mjs$/.test(f)
-  );
-  if (codeChanged) {
-    console.log("[precommit-gates] generator/research code staged — running the FULL gate battery (npm test)…");
-    const baselinePath = path.join(process.cwd(), "src/research/scripts/precommit-baseline.json");
-    let baseline = null;
-    try {
-      baseline = JSON.parse(fs.readFileSync(baselinePath, "utf8"));
-    } catch {
-      fail(`${baselinePath} unreadable — the I36 count law has no reference`);
-    }
-    let retries = 0;
-    for (;;) {
-      let output = "";
-      let exitCode = 0;
-      try {
-        output = execSync("npm test", { encoding: "utf8", cwd: process.cwd(), maxBuffer: 268435456 });
-      } catch (e) {
-        output = `${e.stdout ?? ""}${e.stderr ?? ""}`;
-        exitCode = e.status ?? 1;
-      }
-      // show the vitest tail (output is captured so the summary is parseable)
-      const tail = output.split("\n").filter(Boolean).slice(-40);
-      console.log(tail.join("\n"));
-      const summary = parseVitestSummary(output);
-      const files = parseVitestFiles(output);
-      journalBattery({ exitCode, summary, files, retries });
-      const d = decideBattery({ exitCode, output, summary, files }, baseline, { retries });
-      if (d.verdict === "ok") {
-        ok(`npm test (full battery incl. oracle bars)${retries ? ` — retried ${retries}× past the watchdog stall, totals verified` : ""}`);
-        break;
-      }
-      if (d.verdict === "retry") {
-        retries += 1;
-        console.log(`[precommit-gates] RETRY ${retries}/1: ${d.reason}`);
-        journal(`pre-commit battery retry ${retries}`);
-        continue;
-      }
-      fail(`npm test — ${d.reason}`);
-    }
-  } else ok("no generator/research code staged — test battery not required");
+  // 1. The test batteries — TWO LANES (src/research/scripts/precommit-gates-lib.mjs `lanesFor`): a PROD change (viewer, browser
+  //    build, server, tools, Pages site) runs only `npm run test:gen` (needs the game data, never the exe / Ghidra); a RESEARCH
+  //    change (src/research code, scripts, exe pins) runs only `npm run test:research`; src/generator/lib (the world-generation
+  //    law) runs both; docs-only runs neither. Each lane's vitest summary is pinned against its own section of
+  //    src/research/scripts/precommit-baseline.json (I36: a truncated run is refused regardless of the exit code, one retry on
+  //    the `Timeout calling "onTaskUpdate"` watchdog stall; the count law pins the total AND the skipped count).
+  const lanes = lanesFor(staged);
+  const run = ["prod", "research"].filter((l) => lanes[l]);
+  if (run.length) {
+    console.log(`[precommit-gates] lanes: ${run.join(" + ")} — running ${run.map((l) => LANES[l].cmd).join(" ; ")}`);
+    for (const l of run) runBattery(l);
+  } else ok("no generator / research code staged — test battery not required");
 
   // 2/3. Per-staged-doc citation hygiene on added lines only (existing text
   //      is grandfathered).
@@ -249,6 +229,44 @@ function runPreCommit(staged) {
 }
 
 
+
+function runBattery(lane) {
+  const { cmd, baseline: key, what } = LANES[lane];
+  let all;
+  try { all = JSON.parse(fs.readFileSync(path.join(process.cwd(), "src/research/scripts/precommit-baseline.json"), "utf8")); }
+  catch { fail("src/research/scripts/precommit-baseline.json unreadable — the I36 count law has no reference"); }
+  const baseline = all[key];
+  if (!baseline) fail(`precommit-baseline.json has no "${key}" section — the ${lane} lane's count law has no reference`);
+  const env = lane === "research" ? researchEnv() : null;
+  let retries = 0;
+  for (;;) {
+    let output = "";
+    let exitCode = 0;
+    try {
+      output = execSync(cmd, { encoding: "utf8", cwd: process.cwd(), maxBuffer: 268435456 });
+    } catch (e) {
+      output = `${e.stdout ?? ""}${e.stderr ?? ""}`;
+      exitCode = e.status ?? 1;
+    }
+    // show the vitest tail (output is captured so the summary is parseable)
+    console.log(output.split("\n").filter(Boolean).slice(-40).join("\n"));
+    const summary = parseVitestSummary(output);
+    const files = parseVitestFiles(output);
+    journalBattery({ exitCode, summary, files, retries, lane });
+    const d = decideBattery({ exitCode, output, summary, files, env }, baseline, { retries });
+    if (d.verdict === "ok") {
+      ok(`${cmd} — ${what}${retries ? ` — retried ${retries}× past the watchdog stall, totals verified` : ""}`);
+      return;
+    }
+    if (d.verdict === "retry") {
+      retries += 1;
+      console.log(`[precommit-gates] RETRY ${retries}/1: ${d.reason}`);
+      journal(`pre-commit battery retry ${retries}`);
+      continue;
+    }
+    fail(`${cmd} (${lane} lane) — ${d.reason}`);
+  }
+}
 
 function shQuote(s) {
   return `'${s.replaceAll("'", `'\\''`)}'`;

@@ -1,7 +1,7 @@
 // dig #156 — I36's registered fix under count tests. The gate's decision core
 // (src/research/scripts/precommit-gates-lib.mjs) is THE count-tested subject:
 //   (1) each law pin FAILS under the pre-fix law (the exit-code-only gate):
-//       the truncated 205-test class, the pre-summary abort class, the skip
+//       the truncated 111-test class, the pre-summary abort class, the skip
 //       drift, the stall class — all now REFUSE/RETRY where the old gate
 //       would have let an exit-0 truncated run pass;
 //   (2) the baseline file itself is pinned (the count law's reference).
@@ -9,9 +9,10 @@
 // run everywhere, always RUN (never skip).
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
-import { parseVitestSummary, parseVitestFiles, decideBattery, STALL_RE } from "../../scripts/precommit-gates-lib.mjs";
+import { parseVitestSummary, parseVitestFiles, decideBattery, lanesFor, expectedSkipped, STALL_RE } from "../../scripts/precommit-gates-lib.mjs";
 
-const BASE = JSON.parse(fs.readFileSync(new URL("../../scripts/precommit-baseline.json", import.meta.url), "utf8"));
+const BASE_ALL = JSON.parse(fs.readFileSync(new URL("../../scripts/precommit-baseline.json", import.meta.url), "utf8"));
+const BASE = BASE_ALL.research; // the decision core is lane-agnostic; the research lane's section is the subject here
 
 // the REAL 2026-10-17 tail shapes (the dig-#155 run + the (148)-era truncated one)
 // the healthy tail = CONSTRUCTED from the tracked baseline (the decider's
@@ -30,12 +31,12 @@ const TAIL_TRUNCATED = [ // the I36 class: the run aborted before reaching the e
   " ✓ src/research/tests/generator-test/prng.test.mjs (14 tests) 40ms",
   " STDERR: Timeout calling \"onTaskUpdate\": a vitest worker RPC stall (the I36/(146) journal class)",
   "",
-  "── 9 of 22 test files (205 tests)…",
+  "── 9 of 22 test files (111 tests)…",
 ].join("\n");
 
 const TAIL_PARTIAL_SUMMARY = [ // a partial run that DID reach a (wrong) summary
   " Test Files  9 passed (22)",
-  "      Tests  205 passed (205)",
+  "      Tests  111 passed (111)",
 ].join("\n");
 
 const TAIL_SKIP_DRIFT = [ // counts RUN, not skip — a hard-skip inflates M
@@ -73,11 +74,11 @@ describe("dig #156 — the battery gate decision core (I36 forms (a)+(b)", () =>
     expect(s.total).toBe(341);
   });
 
-  it("LAW (a): the I36 truncated run (9 files / 205 tests via the partial summary) = REFUSE, exit 0 and no stall needed — FAILS under the old exit-code-only gate", () => {
+  it("LAW (a): the I36 truncated run (9 files / 111 tests via the partial summary) = REFUSE, exit 0 and no stall needed — FAILS under the old exit-code-only gate", () => {
     const run = { exitCode: 0, output: TAIL_PARTIAL_SUMMARY };
     const d = decideBattery(run, BASE, { retries: 0 });
     expect(d.verdict).toBe("refuse");
-    expect(d.reason).toContain(`Tests total 205 ≠ the baseline ${BASE.testsTotal}`);
+    expect(d.reason).toContain(`Tests total 111 ≠ the baseline ${BASE.testsTotal}`);
     expect(d.reason).toContain("≠ the baseline"); // the count law's shape itself
   });
 
@@ -116,9 +117,51 @@ describe("dig #156 — the battery gate decision core (I36 forms (a)+(b)", () =>
 
   it("the tracked baseline is present, parseable, and pin-shaped (no reference = no law)", () => {
     expect(BASE.testsTotal).toBeTypeOf("number");
-    expect(BASE.testsTotal).toBeGreaterThan(330); // the (155)-era 341 floor
+    expect(BASE.testsTotal).toBeGreaterThan(150); // the research lane (the old single battery was 341 at dig #155)
     expect(BASE.testsSkipped).toBeTypeOf("number"); // the count tracks the committed test set (the dig-#205 I50b skip = 4)
     expect(BASE.filesTotal).toBeGreaterThan(23);
     expect(typeof BASE.source).toBe("string");
+  });
+});
+
+describe("the two lanes (prod / research) — the gate stops running the research battery for prod work", () => {
+  it("a viewer / browser / server / build change is PROD only: no exe, no Ghidra in its gate", () => {
+    for (const f of ["public/genmap.html", "src/generator/browser/worker-entry.mjs", "src/generator/server/tile-render.mjs", "src/generator/viewer/genmap-spawns.mjs", "src/generator/tools/e2e-browser.mjs", "vite.config.ts", "index.html", "package.json", "src/research/tests/generator-test/pages-build.test.mjs"]) {
+      expect(lanesFor([f]), f).toEqual({ prod: true, research: false });
+    }
+  });
+  it("research code / scripts / exe pins are RESEARCH only", () => {
+    for (const f of ["src/research/lib/capture-sources.mjs", "src/research/scripts/re-ghidra.sh", "src/research/scripts/precommit-gates.mjs", "src/research/tests/research-test/coords.test.mjs", "src/research/experiments/x.mjs"]) {
+      expect(lanesFor([f]), f).toEqual({ prod: false, research: true });
+    }
+  });
+  it("the world-generation law (generator/lib) and the helpers / fixtures both suites read run BOTH lanes", () => {
+    for (const f of ["src/generator/lib/colorize.mjs", "src/research/tests/helpers/x.mjs", "src/research/tests/fixtures/y.json"]) {
+      expect(lanesFor([f]), f).toEqual({ prod: true, research: true });
+    }
+  });
+  it("docs-only commits run neither lane; a mixed commit is the union", () => {
+    expect(lanesFor(["README.md", "src/research/ABOUT_MATH.md", "src/generator/README.md"])).toEqual({ prod: false, research: false });
+    expect(lanesFor(["public/genmap.html", "src/research/scripts/re-ghidra.sh"])).toEqual({ prod: true, research: true });
+    expect(lanesFor([])).toEqual({ prod: false, research: false });
+  });
+  it("each lane has its own pinned baseline section", () => {
+    for (const k of ["generator", "research"]) {
+      const b = BASE_ALL[k];
+      expect(b?.testsTotal, k).toBeGreaterThan(10);
+      expect(b?.filesTotal, k).toBeGreaterThan(1);
+      expect(expectedSkipped(b, "re"), k).toBeTypeOf("number");
+      expect(expectedSkipped(b, "bare"), k).toBeTypeOf("number");
+      expect(typeof b.source, k).toBe("string");
+    }
+    expect(BASE_ALL.generator.testsSkippedByEnv).toBeUndefined(); // the prod lane never depends on the exe / Ghidra
+  });
+  it("an env-keyed skip count is exact for the env asked, and falls back to testsSkipped", () => {
+    const b = { filesTotal: 2, testsTotal: 10, testsSkipped: 3, testsSkippedByEnv: { re: 1 } };
+    const tail = (sk) => ` Test Files  2 passed (2)\n      Tests  ${10 - sk} passed | ${sk} skipped (10)`;
+    expect(decideBattery({ exitCode: 0, output: tail(1), env: "re" }, b).verdict).toBe("ok");
+    expect(decideBattery({ exitCode: 0, output: tail(3), env: "re" }, b).verdict).toBe("refuse");
+    expect(decideBattery({ exitCode: 0, output: tail(3), env: "bare" }, b).verdict).toBe("ok");
+    expect(decideBattery({ exitCode: 0, output: tail(1), env: "bare" }, b).verdict).toBe("refuse");
   });
 });

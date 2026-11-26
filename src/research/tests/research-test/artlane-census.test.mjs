@@ -10,7 +10,8 @@ import { describe, expect, it } from "vitest";
 
 const artifact = "src/research/extractions/artlane-2026-10-13.json";
 const hasArtifact = fs.existsSync(artifact);
-const hasData = fs.existsSync("/mnt/c/Users/xan98/AppData/LocalLow/Nolla_Games_Noita/data/scripts");
+import { dataDir as RESOLVED_DATA_DIR } from "../helpers/data.mjs"; // the resolved game-data dir (paths.mjs findNoitaDataDir) — never a personal path
+const hasData = RESOLVED_DATA_DIR != null;
 
 describe.skipIf(!hasArtifact || !hasData)("artlane census (dig #129, I32 input)", () => {
   const j = JSON.parse(fs.readFileSync(artifact, "utf8"));
@@ -42,7 +43,7 @@ describe.skipIf(!hasArtifact || !hasData)("artlane census (dig #129, I32 input)"
   });
 
   it("every resolved scene maps to a real file on disk under its OWN resolution class (the byte-completeness gate)", () => {
-    const dataDir = "/mnt/c/Users/xan98/AppData/LocalLow/Nolla_Games_Noita/data";
+    const dataDir = RESOLVED_DATA_DIR;
     for (const c of j.calls) {
       if (c.sceneState !== "resolved" && c.sceneState !== "resolved-spliced") continue;
       const rel = c.sceneState === "resolved-spliced"

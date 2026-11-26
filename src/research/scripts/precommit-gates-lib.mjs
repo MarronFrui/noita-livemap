@@ -66,9 +66,10 @@ export function decideBattery(run, baseline, { retries = 0 } = {}) {
       mismatch.push(`Tests total ${summary.total} ≠ the baseline ${b.testsTotal} (the I36 truncation class: a partial run is REFUSED regardless of the exit code)`);
     }
     if (summary.failed !== 0) mismatch.push(`${summary.failed} test(s) failed`);
-    if (Number.isInteger(b.testsSkipped) && summary.skipped !== b.testsSkipped) {
-      mismatch.push(`Tests skipped ${summary.skipped} ≠ the baseline ${b.testsSkipped} (skips are never a green mask)`);
-    } else if (!Number.isInteger(b.testsSkipped)) {
+    const wantSkipped = expectedSkipped(b, run.env);
+    if (Number.isInteger(wantSkipped) && summary.skipped !== wantSkipped) {
+      mismatch.push(`Tests skipped ${summary.skipped} ≠ the baseline ${wantSkipped} (skips are never a green mask)`);
+    } else if (!Number.isInteger(wantSkipped)) {
       mismatch.push(`the baseline pins no testsSkipped field — pin it (the count law is TOTAL + SKIPPED)`);
     }
   }
@@ -78,10 +79,37 @@ export function decideBattery(run, baseline, { retries = 0 } = {}) {
   if (nonZeroExit) mismatch.push(`battery exit code ${run.exitCode} ≠ 0`);
 
   if (mismatch.length === 0) {
-    return { verdict: "ok", reason: `totals match the baseline (${b.filesTotal} files / ${b.testsTotal} tests, ${b.testsSkipped} skipped), exit 0`, retried: retries };
+    return { verdict: "ok", reason: `totals match the baseline (${b.filesTotal} files / ${b.testsTotal} tests, ${expectedSkipped(b, run.env)} skipped), exit 0`, retried: retries };
   }
   if (stalled && retries < 1) {
     return { verdict: "retry", reason: `the watchdog stall class matched (${mismatch.join("; ")}) — retrying the battery once (I36 form (b)); per-gate-attempt behavior is journaled`, retried: retries };
   }
   return { verdict: "refuse", reason: `${mismatch.join("; ")}${stalled ? " — the stall class persisted past the retry" : ""} — commit REFUSED (fix the gates or land a registered re-count)` };
+}
+
+// expectedSkipped — the baseline's skip count. Most lanes pin one number; a lane whose tests are gated on a machine
+// resource (the research lane: the pinned exe + Ghidra) may pin `testsSkippedByEnv: { <env>: n }`, the env being named by
+// the caller (`run.env`). An env without an entry falls back to `testsSkipped`. Still exact — never a range.
+export function expectedSkipped(b, env) {
+  return b?.testsSkippedByEnv?.[env] ?? b?.testsSkipped;
+}
+
+// ---- the two lanes ------------------------------------------------------------------------------------------------
+// PROD     = the shipped product: the generator's viewer / browser build / server / tools, the Pages site, the build.
+//            Gate: `npm run test:gen` (src/research/tests/generator-test/) — needs only the game data, never the exe / Ghidra.
+// RESEARCH = how the generator was derived: src/research code, scripts, the exe byte pins. Gate: `npm run test:research`.
+// src/generator/lib is the world-generation LAW: both lanes, because the research pins read it (6 research tests import
+// it; none imports server / browser / viewer / tools). Docs-only commits run neither.
+// -> { prod: boolean, research: boolean }
+export function lanesFor(staged) {
+  let prod = false, research = false;
+  for (const f of staged) {
+    if (/\.md$/.test(f)) continue;
+    if (/^src\/generator\/lib\//.test(f)) { prod = true; research = true; }
+    else if (/^src\/generator\//.test(f) || /^public\//.test(f) || /^(index\.html|vite\.config\.ts|package(-lock)?\.json)$/.test(f)) prod = true;
+    else if (/^src\/research\/tests\/generator-test\//.test(f)) prod = true;
+    else if (/^src\/research\/tests\/(helpers|fixtures)\//.test(f)) { prod = true; research = true; } // shared by both suites
+    else if (/^src\/research\/(lib|pipeline|experiments|scripts|re|mods|mapcap|tests\/research-test)\//.test(f)) research = true;
+  }
+  return { prod, research };
 }

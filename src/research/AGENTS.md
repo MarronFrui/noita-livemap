@@ -24,7 +24,7 @@ generation law (viewer, tile server, spawn-panel UI, bridge, build, docs) do not
 | `tests/` | ALL tests. `generator-test/` = the generator's regression suite + the layer-boundary guard (needs only the game data); `research-test/` = exe byte pins (`a17-*`, `a27-*`, `a28-*`, `i24-*`, `i68-*`, `l3-*`, `pgrid-field0`), RE tooling (`re-*`, `rea-seeds`), the gates, capture-artifact contracts (they skip when the exe / extractions are absent); `helpers/` + `fixtures/` shared by both |
 | `out/` | Instrument output (gitignored). The generator's own caches stay in `.cache/generator/` |
 
-`npm run test:gen` runs `generator-test/`, `npm run test:research` runs `research-test/`, `npm test` runs everything (the pre-commit gate's battery).
+`npm run test:gen` runs `generator-test/`, `npm run test:research` runs `research-test/`, `npm test` runs everything. The pre-commit gate runs per LANE (see the root `AGENTS.md`, "Two lanes"): a prod change → `test:gen` only, a research change → `test:research` only, `src/generator/lib` → both; each pinned by its own section of `scripts/precommit-baseline.json`.
 
 ## Commands
 

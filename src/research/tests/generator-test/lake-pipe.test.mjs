@@ -15,12 +15,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const hasData = (() => {
-  try {
-    const s = fs.statSync(process.env.NOITA_DATA_DIR ?? "/mnt/c/Users/xan98/AppData/LocalLow/Nolla_Games_Noita/data");
-    return s.isDirectory();
-  } catch { return false; }
-})();
+import { dataDir as RESOLVED_DATA_DIR } from "../helpers/data.mjs"; // the resolved game-data dir (paths.mjs findNoitaDataDir) — never a personal path
+const hasData = RESOLVED_DATA_DIR != null;
 const d = hasData ? describe : describe.skip;
 
 d("dig #155 — the lake pipe uid population (biomes.mjs parse + uidFrom)", () => {

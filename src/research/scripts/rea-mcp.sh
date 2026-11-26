@@ -17,11 +17,11 @@ export GHIDRA_HEADLESS_MAXMEM="${GHIDRA_HEADLESS_MAXMEM:-6G}"
 export REA_GHIDRA_STARTUP_TIMEOUT_MS="${REA_GHIDRA_STARTUP_TIMEOUT_MS:-28800000}"
 export REA_ANALYSIS_PROVIDER="${REA_ANALYSIS_PROVIDER:-ghidra}"
 if [ "${REA_SEEDS:-1}" != "0" ]; then
-  export REA_GHIDRA_SEED_FILE="$ROOT/research/re/noita_dev.seeds.tsv"
+  export REA_GHIDRA_SEED_FILE="$ROOT/src/research/re/noita_dev.seeds.tsv"
 fi
 
 # Pin the target (copy + sha256 check). A failure is reported but does not
 # block the server: REA stays usable for other targets.
-node "$ROOT/research/scripts/rea-target.mjs" 1>&2 || echo "[rea-mcp] WARNING: target pin failed (see above)" >&2
+node "$ROOT/src/research/scripts/rea-target.mjs" 1>&2 || echo "[rea-mcp] WARNING: target pin failed (see above)" >&2
 
 exec npx -y "rea-agents@${REA_VERSION:-6.4.0}" mcp

@@ -7,4 +7,4 @@ export JAVA_HOME="${REA_JAVA_HOME:-$HOME/tools/jdk}"
 G="${REA_GHIDRA_DIR:-$HOME/tools/ghidra}"
 PROJ="${REA_GHIDRA_PROJECT_DIR:-$HOME/work/ghidra-projects}"
 "$G/support/analyzeHeadless" "$PROJ" noita -process -noanalysis -readOnly \
-  -scriptPath "$ROOT/research/scripts/ghidra" -postScript ExportFunctions.java "$@" 2>&1 | grep -E 'NOFUNC|ERROR|Exception' || true
+  -scriptPath "$ROOT/src/research/scripts/ghidra" -postScript ExportFunctions.java "$@" 2>&1 | grep -E 'NOFUNC|ERROR|Exception' || true

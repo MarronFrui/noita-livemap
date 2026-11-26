@@ -15,7 +15,8 @@ import { releaseWorld } from "../helpers/world.mjs";
 delete process.env.SURFACE_V2;
 process.env.SURFACE_V3 = "1";
 
-const DATA_DIR = "/mnt/c/Users/xan98/AppData/LocalLow/Nolla_Games_Noita/data";
+import { dataDir as RESOLVED_DATA_DIR } from "../helpers/data.mjs"; // the resolved game-data dir (paths.mjs findNoitaDataDir) — never a personal path
+const DATA_DIR = RESOLVED_DATA_DIR ?? "/no-noita-game-data"; // absent -> every hasData guard below is false
 const hasData = fs.existsSync(DATA_DIR + "/scripts");
 
 // One world per file: ensureWorld() is one long sync span (renderTemplateWorld

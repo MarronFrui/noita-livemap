@@ -17,9 +17,8 @@ import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 
-const DATA_DIR =
-  process.env.NOITA_DATA_DIR ??
-  "/mnt/c/Users/xan98/AppData/LocalLow/Nolla_Games_Noita/data";
+import { dataDir as RESOLVED_DATA_DIR } from "../helpers/data.mjs"; // the resolved game-data dir (paths.mjs findNoitaDataDir) — never a personal path
+const DATA_DIR = RESOLVED_DATA_DIR ?? "/no-noita-game-data";
 
 const hasData = (() => {
   try {

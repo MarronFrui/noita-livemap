@@ -43,7 +43,9 @@ npm run gen:clear    # wipe the generated-world cache (-- --seed N scopes to one
 npm run dev:bridge   # telemetry bridge, WebSocket on :8080 (BRIDGE_PORT, TELEMETRY_PATH)
 
 # Tests (vitest; data-dependent suites auto-skip without extracted data)
-npm test             # everything = the commit gate's battery
+npm test             # everything (both lanes)
+npm run gate:prod    # the PROD lane's commit gate now: test:gen against its pinned baseline (needs only the game data)
+npm run gate:research  # the RESEARCH lane's commit gate now: test:research against its pinned baseline (the exe + Ghidra for the gated pins)
 npm run test:gen     # src/research/tests/generator-test/ — the generator's regression suite (needs only the game data)
 npm run test:research  # src/research/tests/research-test/ — exe byte pins, RE tooling, capture contracts
 
@@ -59,6 +61,22 @@ npm run parity:browser  # the built site's generator (browser, pack) vs the Node
 npm run e2e:browser  # drive the built site in a real headless Chromium (CHROMIUM=… or Playwright's cached shell): map, overlay, panels, seed/NG+/Nightmare, zoom — minutes, not part of npm test
 node src/generator/tools/build-fungal-assets.mjs   # regenerate public/fungal/ from vendor/noita-tools (committed)
 ```
+
+## Two lanes: prod and research
+
+The commit gate (`src/research/scripts/precommit-gates.mjs`, `lanesFor`) runs only the battery of the lane(s) a commit touches, each pinned
+by its own section of `src/research/scripts/precommit-baseline.json` (I36 count law: total AND skipped, exact):
+
+| Lane | Touched paths | Battery | Needs |
+| ---- | ------------- | ------- | ----- |
+| **prod** | `src/generator/{browser,viewer,server,tools}`, `public/`, `index.html`, `vite.config.ts`, `package.json`, `tests/generator-test/` | `npm run test:gen` | the game data only — never the exe or Ghidra |
+| **research** | `src/research/{lib,pipeline,experiments,scripts,re,mods,mapcap}`, `tests/research-test/` | `npm run test:research` | the pinned exe + Ghidra for the 3 gated pins (they skip without them; the baseline pins the skip count per environment) |
+| **both** | `src/generator/lib/` (the world-generation law — research pins read it), `tests/helpers/`, `tests/fixtures/` | both | — |
+| none | `.md` only | — | — |
+
+Shipping work (viewer, Pages build, server) never waits on a Ghidra test; a change to a world-generation law (`src/generator/lib`) still
+answers to the research pins. Dig commits keep their registry structure (commit-msg gate). Re-count a lane's baseline only on a machine
+that runs its tests (`npm run gate:<lane>` prints the totals).
 
 ## Structure
 
