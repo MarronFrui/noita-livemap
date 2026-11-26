@@ -4,6 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>noita livemap — generated world</title>
+    <!-- "server": talks to the genmap server (src/generator/server). The Pages build rewrites this to "browser" (vite.config.ts): the generator then runs in a Web Worker. -->
+    <meta name="genmap-backend" content="server">
     <style>
       html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: monospace; }
       #ui {
@@ -160,7 +162,7 @@
       // (src/generator/viewer/genmap-viewer.mjs). Both are tested in tests/; this page renders.
       import { createLiveLink, describe as describeLink } from "./live-link.mjs";
       import { createTileCache, createStatusPoller, composeStatus, notice as makeNotice } from "./genmap-viewer.mjs";
-      import { tooltipHtml, TOOLTIP_CSS } from "./genmap-tooltip.mjs";
+      import { tooltipHtml, TOOLTIP_CSS, setAssetUrl } from "./genmap-tooltip.mjs";
       import { instantiateFungal, pickShifts, shiftRows, progressKey, parseProgress, toggleShift, cooldownLeft, fmtCooldown, MAX_SHIFTS } from "./genmap-fungal.mjs";
       import { instantiateAlchemy, pickAlchemy, recipeCards } from "./genmap-alchemy.mjs";
       import { SPAWN_CATS, perkIconPath, spawnIconPath, panelCats, defaultEnabled, enabledAtZoom, visible, hit, counts, tooltip, describeSpawnLoad } from "./genmap-spawns.mjs";
@@ -168,7 +170,11 @@
       // canvas px = virtual-map px * 512; chunk (0,0) = biome px (0,-48) = world (-17920,-31744)
       // 71x144 chunks = clamped virtual map (48 sky rows + 70x48 band + 48 deep rows + 1 east col)
       const CHUNKS_W = 71, CHUNKS_H = 144;
-      const TILE = 512, MAXZ = 6;
+      // BACKEND: "server" = the genmap server answers /gen/* and /fungal/*; "browser" = the Pages build: the generator runs in a Web Worker of this
+      // page on the game-data pack (generator-client.js, built by vite.config.ts). The built page's <meta name="genmap-backend"> says which.
+      const BROWSER = document.querySelector('meta[name="genmap-backend"]')?.content === "browser";
+      // a tile is generated chunk by chunk (≈ 60 ms each in a browser worker): z3 = 64 chunks per tile is the coarsest a browser can serve
+      const TILE = 512, MAXZ = BROWSER ? 3 : 6;
       const cv = document.getElementById("cv");
       const ctx = cv.getContext("2d");
       ctx.imageSmoothingEnabled = false;
@@ -178,7 +184,18 @@
       // static demo (GitHub Pages): the pyramid for one seed is pre-rendered
       // by src/generator/server/bake-static.mjs into static-tiles/ — no genmap
       // server, no bridge. Tiles outside the baked set are air (black).
-      const STATIC_DEMO = params.get("static") === "1";
+      const STATIC_DEMO = !BROWSER && params.get("static") === "1";
+      let browserGen = null;
+      if (BROWSER) {
+        status.textContent = "loading the generator…";
+        const mod = await import("./generator-client.js");
+        browserGen = await mod.createBrowserGenerator({
+          onLoad: ({ stage, frac }) => { status.textContent = stage === "download" ? `downloading the game data… ${Math.round(frac * 100)} %` : stage === "unpack" ? "unpacking the game data…" : "game data ready"; },
+        });
+      }
+      const apiFetch = browserGen ? browserGen.fetch : fetch; // the viewer's /gen/* + /fungal/* calls: the server over HTTP, or the in-page generator
+      const assetUrl = (rel) => (browserGen ? browserGen.assetUrl(rel) : `/gen/asset/${rel}`); // game icons / sprites
+      setAssetUrl(assetUrl);
       const AIR_PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4AWMAgv8AAQQBAP8H9UQAAAAASUVORK5CYII=";
       let staticRev = null, staticSeed = null, staticBakedAt = null;
       // The Image element cannot tell a 404 (not baked = air) from a network
@@ -208,7 +225,7 @@
       }
       document.head.insertAdjacentHTML("beforeend", `<style>${TOOLTIP_CSS}</style>`);
       let spellMeta = {};
-      if (!STATIC_DEMO) fetch("/gen/spellmeta").then((r) => r.json()).then((m) => { spellMeta = m; }).catch(() => {});
+      if (!STATIC_DEMO) apiFetch("/gen/spellmeta").then((r) => r.json()).then((m) => { spellMeta = m; }).catch(() => {});
       const seedInput = document.getElementById("seed");
       seedInput.value = params.get("seed") ?? "78633191";
       document.getElementById("ngn").value = params.get("ng") ?? "0";
@@ -250,7 +267,7 @@
         if (zF !== zFtarget) zFanim = requestAnimationFrame(zoomStep);
         else { zFanim = null; zAnchor = null; }
       }
-      const tiles = createTileCache({ makeImage: STATIC_DEMO ? makeStaticImage : () => new Image(), onSettle: () => draw() });
+      const tiles = createTileCache({ makeImage: STATIC_DEMO ? makeStaticImage : browserGen ? browserGen.makeTileImage : () => new Image(), onSettle: () => draw() });
       let gen = null; // latest /gen/status for `seed`
       let unreachable = null; // { retryAt } while the status poll fails
       let notice = null; // transient status message { text, until }
@@ -287,7 +304,7 @@
 
       const TONE_COLORS = { ok: "#7ce38b", warn: "#ffd479", error: "#ff8f8f", muted: "#8a9aaa" };
       function updateTelemetryBox() {
-        if (STATIC_DEMO) return; // the boot wrote the static demo text; keep it
+        if (STATIC_DEMO || browserGen) return; // the boot wrote the demo / browser text; keep it
         const { text, tone } = describeLink(link.model);
         tlInfo.textContent = "";
         const head = document.createElement("div");
@@ -378,7 +395,7 @@
 
       function loadZones() {
         const asked = seed;
-        fetch(`/gen/zones/${asked}?_=1${modeQ()}`).then((r) => r.json()).then((s) => { if (asked === seed) { zones = s; draw(); } })
+        apiFetch(`/gen/zones/${asked}?_=1${modeQ()}`).then((r) => r.json()).then((s) => { if (asked === seed) { zones = s; draw(); } })
           .catch(() => { if (asked === seed) setNotice("zones overlay failed to load"); });
       }
 
@@ -410,8 +427,8 @@
         const c = spawnData ? counts(spawnData.spawns) : {};
         const total = spawnData ? panelCats().reduce((a, k) => a + (c[k.k] ?? 0), 0) : null;
         const icon = (k) =>
-          k.k === "perk" ? `<img src="/gen/asset/${perkIconPath("EXTRA_HP")}" style="width:14px;height:14px;image-rendering:pixelated">`
-          : k.k === "orb" ? `<span style="display:inline-block;width:16px;height:20px;image-rendering:pixelated;background:url(/gen/asset/items_gfx/orbs/orb_00.png) 0 0/112px 20px"></span>`
+          k.k === "perk" ? `<img src="${assetUrl(perkIconPath("EXTRA_HP"))}" style="width:14px;height:14px;image-rendering:pixelated">`
+          : k.k === "orb" ? `<span style="display:inline-block;width:16px;height:20px;image-rendering:pixelated;background:url(${assetUrl("items_gfx/orbs/orb_00.png")}) 0 0/112px 20px"></span>`
           : `<span style="color:${k.color};font-size:14px">${k.glyph}</span>`;
         spawnPanel.innerHTML = `<div class="head"><h3>WAND / ITEMS</h3><span class="total">${total ?? "…"}</span></div>` +
           `<div class="lnks"><button class="lnk" data-all="1">all</button><button class="lnk" data-none="1">none</button></div>` +
@@ -435,7 +452,7 @@
       async function pollSpawnProgress(asked, forSeed, query) {
         while (asked === spawnAsk && forSeed === seed && !spawnData) {
           try {
-            const st = await (await fetch(`/gen/spawns-status/${forSeed}${query}`)).json();
+            const st = await (await apiFetch(`/gen/spawns-status/${forSeed}${query}`)).json();
             if (asked !== spawnAsk || spawnData) return;
             spawnProg = describeSpawnLoad(st);
             setNotice(`loading wands / items: ${spawnProg.text}`);
@@ -452,7 +469,7 @@
         setNotice("loading wands / items…");
         const query = `?unlocks=${unlocksSel.value}&ng=${ngValue()}&pw=${pwValue()}${modeQ()}`;
         if (!STATIC_DEMO) pollSpawnProgress(asked, forSeed, query);
-        fetch(`/gen/spawns/${forSeed}${query}`).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+        apiFetch(`/gen/spawns/${forSeed}${query}`).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
           .then((d) => { if (asked === spawnAsk && forSeed === seed) { spawnData = d; spawnProg = null; setNotice(`${d.gameMode ? `${d.gameMode} · ` : ""}${d.ng ? `NG+${d.ng} · ` : ""}${d.pw ? `${pwName(d.pw)} · ` : ""}${d.count} wands / items loaded`); renderSpawnPanel(); draw(); } })
           .catch((e) => { if (asked === spawnAsk) setNotice(`wands / items overlay failed: ${e.message}`); });
       }
@@ -497,7 +514,7 @@
       const iconImgs = new Map();
       function iconImg(rel) { // in-game spawn icon (perks, orbs); the glyph shows until it loads (or if it is missing)
         let im = iconImgs.get(rel);
-        if (!im) { im = new Image(); im.onload = () => draw(); im.src = "/gen/asset/" + rel; iconImgs.set(rel, im); }
+        if (!im) { im = new Image(); im.onload = () => draw(); im.src = assetUrl(rel); iconImgs.set(rel, im); }
         return im;
       }
       function draw() {
@@ -505,6 +522,7 @@
         ctx.fillStyle = "#000";
         ctx.fillRect(0, 0, cv.width, cv.height);
         if (seed == null) { renderStatus(); return; }
+        browserGen?.setView({ x: cam.x, y: cam.y, z: zF }); // the worker renders what is on screen first
         const scale = 1 / 2 ** zF;
         const w0 = cam.x - cv.width / 2 / scale, h0 = cam.y - cv.height / 2 / scale;
         // one tile level over the viewport: fetch = request missing tiles
@@ -605,7 +623,7 @@
 
       // one status loop per page (genmap-viewer.mjs createStatusPoller)
       const poller = createStatusPoller({
-        fetchStatus: (sd) => fetch(`/gen/status/${sd}?ng=${ngValue()}&pw=${pwValue()}${modeQ()}`).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }),
+        fetchStatus: (sd) => apiFetch(`/gen/status/${sd}?ng=${ngValue()}&pw=${pwValue()}${modeQ()}`).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }),
         onStatus: (sd, s) => {
           if (sd !== seed) return;
           unreachable = null;
@@ -661,7 +679,7 @@
         if (seed == null || regenBtn.disabled) return;
         regenBtn.disabled = true;
         try {
-          const r = await fetch(`/gen/clear/${seed}`, { method: "POST" }).then((x) => x.json());
+          const r = await apiFetch(`/gen/clear/${seed}`, { method: "POST" }).then((x) => x.json());
           epoch = r.epoch ?? epoch + 1;
           tiles.clear();
           gen = null;
@@ -692,8 +710,8 @@
       let fungalOpen = false, fungalEngine = null, fungalTimer = null;
       const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
       const loadFungalEngine = () => (fungalEngine ??= Promise.all([
-        fetch("/fungal/FungalShift.wasm").then((r) => { if (!r.ok) throw new Error(`engine: HTTP ${r.status}`); return r.arrayBuffer(); }).then(instantiateFungal),
-        fetch("/fungal/materials").then((r) => { if (!r.ok) throw new Error(`materials: HTTP ${r.status}`); return r.json(); }),
+        apiFetch("/fungal/FungalShift.wasm").then((r) => { if (!r.ok) throw new Error(`engine: HTTP ${r.status}`); return r.arrayBuffer(); }).then(instantiateFungal),
+        apiFetch("/fungal/materials").then((r) => { if (!r.ok) throw new Error(`materials: HTTP ${r.status}`); return r.json(); }),
       ]).then(([wasm, table]) => ({ wasm, table, ids: table.map((m) => m.id) })).catch((e) => { fungalEngine = null; throw e; }));
       const fungalProgress = () => parseProgress(localStorage.getItem(progressKey(seed)));
       // the panel sits at the top right; with the Wand / Items panel open it moves to that panel's left
@@ -761,7 +779,7 @@
       const alchBtn = document.getElementById("alchemy"), alchPanel = document.getElementById("alchpanel");
       let alchOpen = false, alchEngine = null;
       const loadAlchEngine = () => (alchEngine ??= Promise.all([
-        fetch("/fungal/Alchemy.wasm").then((r) => { if (!r.ok) throw new Error(`engine: HTTP ${r.status}`); return r.arrayBuffer(); }).then(instantiateAlchemy),
+        apiFetch("/fungal/Alchemy.wasm").then((r) => { if (!r.ok) throw new Error(`engine: HTTP ${r.status}`); return r.arrayBuffer(); }).then(instantiateAlchemy),
         loadFungalEngine().then((f) => f.table),
       ]).then(([wasm, table]) => ({ wasm, table, ids: table.map((m) => m.id) })).catch((e) => { alchEngine = null; throw e; }));
       async function renderAlchemy() {
@@ -884,6 +902,21 @@
           setNotice(`static demo — pre-rendered seed ${m.seed}`);
           loadSeed(m.seed);
         }).catch(() => setNotice("static tiles manifest missing — is this the Pages deployment?"));
+      } else if (browserGen) {
+        // the Pages build: no bridge (live tracking is not released), no capture layer, no save folder
+        for (const id of ["live", "center", "capture", "pwauto"]) {
+          document.getElementById(id)?.closest("label.f")?.style.setProperty("display", "none");
+          const el = document.getElementById(id);
+          if (el) el.style.display = "none";
+        }
+        document.getElementById("follow")?.parentElement?.style.setProperty("display", "none");
+        unlocksSel.querySelector('option[value="save"]')?.remove();
+        const bridge = describeLink({ state: "retrying", retryAt: 10000, now: 0 });
+        tlInfo.innerHTML =
+          `<b style="color:#7fd97f">runs in your browser</b> — any seed, generated here<br>game data: ${browserGen.info.files} files · Noita build ${String(browserGen.info.build?.versionHash ?? "?").slice(0, 8)}` +
+          `<div style="margin-top:6px"><span style="background:#a5701a;color:#fff;font-weight:bold;font-size:10px;letter-spacing:.5px;padding:1px 5px;border-radius:3px">UNRELEASED (WIP)</span> live tracking</div>` +
+          `<div style="color:${TONE_COLORS[bridge.tone]}">${esc(bridge.text)}</div>` +
+          `<div style="margin-top:6px;color:#8a9aaa;font-size:11px;max-width:260px">All game assets belong to Nolla Games. This project is not affiliated with Nolla Games.</div>`;
       } else {
         setLive(true); // try the telemetry bridge (genmap shows the live run when Noita is open)
       }

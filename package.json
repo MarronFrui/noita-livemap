@@ -38,9 +38,15 @@
   "homepage": "https://github.com/MarronFrui/noita-livemap#readme",
   "devDependencies": {
     "fengari": "^0.1.5",
+    "playwright-core": "^1.56.0",
     "pngjs": "^7.0.0",
     "sharp": "^0.35.4",
     "vite": "^8.0.16",
     "vitest": "^5.1.0"
+  },
+  "dependencies": {
+    "buffer": "^6.0.3",
+    "fflate": "^0.8.3",
+    "path-browserify": "^1.0.1"
   }
 }

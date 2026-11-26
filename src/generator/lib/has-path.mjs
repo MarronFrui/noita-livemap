@@ -182,20 +182,26 @@ class Search {
   atTarget(n) { return this.targetY === n.y; }
 }
 
-// --- coalmine overlay: game data; read once from the vendored (obsolete)
-// noitool repo file, which is used purely as a data container ---
+// --- coalmine overlay: game data (256-wide RGB rows). Read from the game-data pack's copy (`<install>/noita-tools/coalmine_overlay.bin`,
+// where NOITA_INSTALL_DIR points at the unpacked pack — the browser's mount and the pack validator's) when there is one; otherwise
+// parsed once from the vendored (obsolete) noitool repo file, which is used purely as a data container ---
 let _overlay = null;
 export function coalmineOverlay() {
   if (_overlay) return _overlay;
-  const src = fs.readFileSync(
-    path.join(repoRoot, "vendor/noita-tools/src/services/SeedInfo/noita_random/src/wang/coalmine_hax.cpp"),
-    "utf-8"
-  );
-  const m = src.match(/coalmine_overlay\[\]\s*=\s*\{([^}]*)\}/s);
-  if (!m) throw new Error("coalmine_overlay not found in vendored coalmine_hax.cpp");
-  const bytes = Uint8Array.from(
-    m[1].split(",").map((s) => s.trim()).filter(Boolean).map((s) => parseInt(s, 16) & 0xff)
-  );
+  let bytes = null;
+  const installDir = process.env.NOITA_INSTALL_DIR;
+  if (installDir) {
+    try { bytes = Uint8Array.from(fs.readFileSync(path.join(installDir, "noita-tools/coalmine_overlay.bin"))); } catch { /* not in this install: the vendor clone */ }
+  }
+  if (!bytes) {
+    const src = fs.readFileSync(
+      path.join(repoRoot, "vendor/noita-tools/src/services/SeedInfo/noita_random/src/wang/coalmine_hax.cpp"),
+      "utf-8"
+    );
+    const m = src.match(/coalmine_overlay\[\]\s*=\s*\{([^}]*)\}/s);
+    if (!m) throw new Error("coalmine_overlay not found in vendored coalmine_hax.cpp");
+    bytes = Uint8Array.from(m[1].split(",").map((s) => s.trim()).filter(Boolean).map((s) => parseInt(s, 16) & 0xff));
+  }
   if (bytes.length % (256 * 3) !== 0) throw new Error(`overlay size ${bytes.length} not 256-wide RGB`);
   _overlay = { bytes, rows: bytes.length / (256 * 3) };
   return _overlay;

@@ -6,7 +6,9 @@ import { catOf, perkIconPath, spawnIconPath, itemName, itemHint, humanize } from
 
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 export const prettyId = (id) => humanize(id); // kept for imports (spell-slot titles); spawn titles use itemName now
-const asset = (rel) => `/gen/asset/${rel}`;
+// the page injects its own resolver (the browser build serves icons from blob URLs of the game-data pack)
+let asset = (rel) => `/gen/asset/${rel}`;
+export const setAssetUrl = (fn) => { asset = fn; };
 const seconds = (frames) => (frames / 60).toFixed(2);
 
 // one spell slot: the type frame behind the icon (2x, pixelated); unknown ids get a text slot.

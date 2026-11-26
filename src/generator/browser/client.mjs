@@ -1,0 +1,205 @@
+// The page-side API of the browser generator (bundled to <site>/generator-client.js; public/genmap.html imports it when the page
+// runs without the genmap server). It makes the generator in the worker (worker-entry.mjs) look to the viewer like the server did:
+//   fetch(url)          answers /gen/status|zones|spawns|spawns-status|spellmeta|clear and /fungal/* (the viewer's own HTTP calls)
+//   makeTileImage()     an <img>-like object whose `src = "/gen/tile/…"` is rendered by the worker (a canvas: drawImage takes it)
+//   assetUrl(rel)       blob URLs of the game's icons / sprites, cut out of the pack
+//   setView({x,y,z})    the camera, so the worker renders what is on screen first
+// One world worker at a time (a world is ~1.4 GB: switching seed / NG+ / PW / mode TERMINATES it and starts a fresh one); one report
+// worker for the Wand / Items overlay, which waits for the world to be ready (two worlds at once would double the memory peak).
+import { gunzip } from "./gunzip.mjs";
+import { parsePack } from "../tools/pack-format.mjs";
+
+const TRANSPARENT_PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGBgAAAABQABh6FO1AAAAABJRU5ErkJggg==";
+const ASSET_DIRS = /^(ui_gfx|items_gfx|buildings_gfx|props_gfx)\//; // the same whitelist as the server's /gen/asset
+
+const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-cache" } });
+
+async function fetchPack(url, expectedBytes, onProgress) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`game data: HTTP ${res.status} for ${url}`);
+  const total = Number(res.headers.get("Content-Length")) || expectedBytes;
+  const reader = res.body.getReader(), chunks = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value); got += value.length;
+    onProgress?.(Math.min(1, got / total));
+  }
+  const out = new Uint8Array(got); let o = 0;
+  for (const c of chunks) { out.set(c, o); o += c.length; }
+  return out.buffer;
+}
+
+// opts: { siteUrl (default: the folder of this script), onLoad({ stage: "download" | "unpack" | "ready", frac? }) }
+export async function createBrowserGenerator({ siteUrl = new URL(/* @vite-ignore */ "./", import.meta.url), onLoad = () => {} } = {}) {
+  const root = new URL(siteUrl);
+  const manifest = await (await fetch(new URL("game-data/manifest.json", root))).json();
+  const packGz = await fetchPack(new URL("game-data/noita-data.pack", root), manifest.packBytes, (frac) => onLoad({ stage: "download", frac }));
+  onLoad({ stage: "unpack" });
+  const parsed = parsePack(await gunzip(packGz)); // the page keeps its own parse: icons / sprites are served from it
+  onLoad({ stage: "ready" });
+
+  const workerUrl = new URL("generator-worker.js", root);
+  let epoch = 0;
+
+  // ---------------------------------------------------------------------------------------------- workers
+  function startWorker(role, onMessage) {
+    const worker = new Worker(workerUrl, { type: "module" });
+    worker.onmessage = ({ data }) => onMessage(data);
+    worker.onerror = (e) => onMessage({ t: "error", message: `worker crashed: ${e.message ?? e}` });
+    worker.postMessage({ t: "init", role, packGz: packGz.slice(0) }); // a copy: the page keeps the original for the next worker
+    return worker;
+  }
+
+  const specKey = (s) => `${s.seed}/${s.ng}/${s.pw}/${s.mode ?? ""}`;
+  const specOf = (seed, params) => ({ seed: Number(seed) >>> 0, ng: Number(params.get("ng") ?? 0) || 0, pw: Number(params.get("pw") ?? 0) || 0, mode: params.get("mode") && params.get("mode") !== "normal" ? params.get("mode") : null });
+
+  // ---------------------------------------------------------------------------------------------- the world (tiles, zones, spell meta)
+  class World {
+    constructor(spec) {
+      this.spec = spec; this.key = specKey(spec);
+      this.state = { ready: false, done: 0, total: 0, errors: 0, failed: null, startedAt: Date.now() };
+      this.pending = new Map(); this.nextId = 1; this.closed = false;
+      this.ready = new Promise((res, rej) => { this.resolveReady = res; this.rejectReady = rej; });
+      this.ready.catch(() => {}); // a failure is reported through state.failed and the rejected tile promises
+      this.worker = startWorker("world", (m) => this.onMessage(m));
+      this.worker.postMessage({ t: "world", ...spec });
+    }
+    onMessage(m) {
+      if (this.closed) return;
+      if (m.t === "progress") { this.state.done = m.done; this.state.total = m.total; }
+      else if (m.t === "ready") { Object.assign(this.state, { ready: true, done: m.total, total: m.total, errors: m.errors, ms: m.ms }); this.resolveReady(); }
+      else if (m.t === "tile") this.settle(m.id, (p) => p.resolve(new Uint8ClampedArray(m.rgba)));
+      else if (m.t === "tileError") this.settle(m.id, (p) => p.reject(new Error(m.message)));
+      else if (m.t === "zones" || m.t === "spellmeta") this.settle(m.t, (p) => p.resolve(m));
+      else if (m.t === "error") {
+        if (m.id != null && this.pending.has(m.id)) this.settle(m.id, (p) => p.reject(new Error(m.message)));
+        else { this.state.failed = m.message; this.rejectReady(new Error(m.message)); console.error("[generator]", m.message); }
+      }
+    }
+    settle(id, fn) { const p = this.pending.get(id); if (p) { this.pending.delete(id); fn(p); } }
+    request(key, msg) { return new Promise((resolve, reject) => { this.pending.set(key, { resolve, reject }); this.worker.postMessage(msg); }); }
+    tile(z, x, y) { const id = this.nextId++; return this.request(id, { t: "tile", id, z, x, y }); }
+    zones() { return this.request("zones", { t: "zones" }); }
+    spellMeta() { return this.request("spellmeta", { t: "spellmeta" }).then((m) => m.meta); }
+    close() { this.closed = true; this.worker.terminate(); for (const p of this.pending.values()) p.reject(new Error("world closed")); this.pending.clear(); }
+  }
+
+  let world = null;
+  function worldFor(spec) {
+    if (world && world.key === specKey(spec)) return world;
+    world?.close();
+    world = new World(spec);
+    return world;
+  }
+
+  // ---------------------------------------------------------------------------------------------- the spawn report (its own worker, after the world)
+  const reports = new Map(); // key -> { state, promise, worker }
+  function reportFor(spec, unlocks) {
+    const key = `${specKey(spec)}/${unlocks}`;
+    let r = reports.get(key);
+    if (r) return r;
+    r = { state: { state: "queued", stage: null, label: "waiting for the map", frac: 0, elapsed: 0 }, startedAt: Date.now(), worker: null };
+    r.promise = (async () => {
+      await worldFor(spec).ready.catch(() => {}); // the report starts once the map is built: two worlds at once would double the peak memory
+      if (!reports.has(key)) return null; // cleared meanwhile
+      return await new Promise((resolve, reject) => {
+        r.state = { state: "building", stage: "lanes", label: "placing scenes, shops and holy mountains", frac: 0, elapsed: 0 };
+        r.worker = startWorker("report", (m) => {
+          if (m.t === "inited") r.worker.postMessage({ t: "spawns", ...spec, unlocks });
+          else if (m.t === "spawnProgress") r.state = { state: "building", stage: m.stage, label: m.label, frac: m.frac, elapsed: 0 };
+          else if (m.t === "spawns") { r.state = { state: "ready", stage: null, label: null, frac: 1, elapsed: 0 }; r.worker.terminate(); r.worker = null; resolve(m.report); }
+          else if (m.t === "error") { r.state = { state: "error", label: m.message, frac: 0, elapsed: 0 }; r.worker?.terminate(); reject(new Error(m.message)); }
+        });
+      });
+    })();
+    r.promise.catch(() => {});
+    reports.set(key, r);
+    return r;
+  }
+  const dropReports = () => { for (const r of reports.values()) r.worker?.terminate(); reports.clear(); };
+
+  // ---------------------------------------------------------------------------------------------- the viewer's HTTP surface
+  const siteFetch = (rel, init) => fetch(new URL(rel, root), init);
+  async function apiFetch(input, init = {}) {
+    const url = new URL(typeof input === "string" ? input : input.url, location.href);
+    const path = url.pathname.replace(/^.*?(\/(?:gen|fungal)\/)/, "$1"); // the site may live under a base path (/noita-livemap/)
+    let m;
+    try {
+      if ((m = /^\/gen\/status\/(-?\d+)$/.exec(path))) {
+        const w = worldFor(specOf(m[1], url.searchParams));
+        return json({ ready: w.state.ready, done: w.state.done, total: w.state.total, errors: [], epoch, capture: false, saveFlags: 0, failed: w.state.failed });
+      }
+      if ((m = /^\/gen\/zones\/(-?\d+)$/.exec(path))) {
+        const z = await worldFor(specOf(m[1], url.searchParams)).zones();
+        return json({ w: z.w, h: z.h, tags: z.tags });
+      }
+      if (path === "/gen/spellmeta") return json(await (world ?? worldFor(specOf(78633191, new URLSearchParams()))).spellMeta());
+      if ((m = /^\/gen\/spawns-status\/(-?\d+)$/.exec(path))) {
+        const spec = specOf(m[1], url.searchParams), r = reports.get(`${specKey(spec)}/${url.searchParams.get("unlocks") ?? "all"}`);
+        return json(r ? { ...r.state, elapsed: (Date.now() - r.startedAt) / 1000 } : { state: "none", stage: null, label: null, frac: 0, elapsed: 0 });
+      }
+      if ((m = /^\/gen\/spawns\/(-?\d+)$/.exec(path))) {
+        const unlocks = url.searchParams.get("unlocks") === "none" ? "none" : "all"; // "my save" needs a save folder: not in a browser
+        return json(await reportFor(specOf(m[1], url.searchParams), unlocks).promise);
+      }
+      if (/^\/gen\/clear(\/-?\d+)?$/.test(path)) { world?.close(); world = null; dropReports(); epoch++; return json({ cleared: true, seed: null, epoch, removed: 0, wasGenerating: false }); }
+      if (path.startsWith("/fungal/")) return siteFetch(path.slice(1), init);
+    } catch (e) { return json({ error: String(e?.message ?? e) }, 500); }
+    return fetch(input, init);
+  }
+
+  // ---------------------------------------------------------------------------------------------- tiles
+  // `img.src = "/gen/tile/<seed>/<z>/<x>/<y>.png?ng=&pw=&mode="` renders the tile in the worker and paints it into a canvas
+  function makeTileImage() {
+    const cv = document.createElement("canvas");
+    Object.defineProperty(cv, "src", {
+      configurable: true,
+      get: () => "",
+      set(src) {
+        const url = new URL(src, location.href), m = /\/gen\/tile\/(-?\d+)\/(\d+)\/(\d+)\/(\d+)\.png$/.exec(url.pathname);
+        if (!m) { cv.onerror?.(new Event("error")); return; }
+        const w = worldFor(specOf(m[1], url.searchParams));
+        w.tile(Number(m[2]), Number(m[3]), Number(m[4])).then((rgba) => {
+          if (w.closed) return;
+          cv.width = 512; cv.height = 512;
+          cv.getContext("2d").putImageData(new ImageData(rgba, 512, 512), 0, 0);
+          cv.onload?.(new Event("load"));
+        }, () => { if (!w.closed) cv.onerror?.(new Event("error")); });
+      },
+    });
+    return cv;
+  }
+
+  let viewTimer = null, lastView = null;
+  function setView(v) { // throttled: the worker only needs the latest camera
+    lastView = v;
+    if (viewTimer) return;
+    viewTimer = setTimeout(() => { viewTimer = null; world?.worker.postMessage({ t: "view", x: lastView.x, y: lastView.y, z: Math.round(lastView.z) }); }, 120);
+  }
+
+  // ---------------------------------------------------------------------------------------------- icons / sprites from the pack
+  const urls = new Map();
+  function assetUrl(rel) {
+    if (urls.has(rel)) return urls.get(rel);
+    let path = `data/${rel}`, url = TRANSPARENT_PNG;
+    if (ASSET_DIRS.test(rel) && !rel.includes("..")) {
+      if (path.endsWith(".xml")) { // a sprite definition: the image it names
+        const xml = parsed.files.get(path);
+        const m = xml && /filename="data\/([^"]+\.png)"/.exec(new TextDecoder().decode(xml));
+        path = m && ASSET_DIRS.test(m[1]) ? `data/${m[1]}` : null;
+      }
+      const bytes = path && parsed.files.get(path);
+      if (bytes) url = URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
+    }
+    urls.set(rel, url);
+    return url;
+  }
+
+  return {
+    fetch: apiFetch, makeTileImage, assetUrl, setView,
+    info: { build: manifest.build, files: manifest.files, packBytes: manifest.packBytes },
+    close() { world?.close(); dropReports(); },
+  };
+}

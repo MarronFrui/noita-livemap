@@ -1,9 +1,16 @@
 import { readBufferCached } from "./data-cache.mjs";
 import fs from "node:fs";
 import { PNG } from "pngjs";
+import { decodePng, readPngSize } from "./png-decode.mjs";
 
+// PNG DECODING is png-decode.mjs (pure JS, byte-identical to pngjs's PNG.sync.read — proven by generator-test/png-decode.test.mjs),
+// so it runs in a browser worker too. pngjs stays for ENCODING only (writePng: Node-only).
 export function readPng(filePath) {
-  return PNG.sync.read(readBufferCached(filePath));
+  const png = decodePng(readBufferCached(filePath));
+  // pngjs handed back `data` as a Buffer and Node-side callers use its methods (research/mapcap `data.copy`, …): same bytes, zero-copy
+  // Buffer view (the browser build polyfills Buffer; without one the Uint8Array is returned as is)
+  if (typeof Buffer !== "undefined") png.data = Buffer.from(png.data.buffer, png.data.byteOffset, png.data.byteLength);
+  return png;
 }
 
 export function writePng(filePath, width, height, rgba) {
@@ -21,13 +28,9 @@ export async function readImageRaw(filePath) {
   return { width: info.width, height: info.height, data };
 }
 
-// PNG header peek (no full decode): IHDR width/height at bytes 16..24
+// PNG header peek (no full decode): IHDR width/height at bytes 16..24 (png-decode.mjs `readPngSize`)
 export function pngDimensions(filePath) {
-  const fd = fs.openSync(filePath, "r");
-  const header = Buffer.alloc(24);
-  fs.readSync(fd, header, 0, 24, 0);
-  fs.closeSync(fd);
-  return { width: header.readUInt32BE(16), height: header.readUInt32BE(20) };
+  return readPngSize(fs.readFileSync(filePath));
 }
 
 // Colors are handled as RGBA ints: (r<<24)|(g<<16)|(b<<8)|a
