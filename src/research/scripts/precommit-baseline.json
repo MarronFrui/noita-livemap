@@ -2,9 +2,9 @@
  "comment": "the I36 count law's reference, PER LANE, used by the FULL batteries (a commit that touches the world-generation law, and every push — precommit-gates.mjs / .githooks/pre-push; AGENTS.md 'Tiers'). A commit that touches no law runs only `vitest related` + the guards (no exact counts). generator = the PROD lane (npm run test:gen: needs only the game data; its 1 skip is a permanent it.skip in lake-pipe.test.mjs). research = the RESEARCH lane (npm run test:research): testsSkipped = the count with no pinned exe, testsSkippedByEnv = re (exe, Ghidra repro off) / ghidra (repro on). Re-count a lane only on a machine that runs its tests (npm run gate:<lane> prints the totals); the Ghidra repro cannot run in a sandbox that forbids writes to ~/.config/ghidra and the Ghidra project.",
  "generator": {
   "filesTotal": 64,
-  "testsTotal": 979,
+  "testsTotal": 981,
   "testsSkipped": 1,
-  "source": "2026-11-27: 64 files / 979 tests / 1 skipped = the 978 measured on 2026-11-26 + 1 (architecture.test: research code never imports server / browser / viewer / tools). A working tree with uncommitted tests counts more (981 with the browser-client WIP): bump this in the commit that lands them."
+  "source": "2026-11-27: 64 files / 981 tests / 1 skipped = the 979 of the architecture-test baseline + 2 (browser-client: the spawn report is the world worker's own job, a seed switch kills the pending report with its worker)."
  },
  "research": {
   "filesTotal": 27,
