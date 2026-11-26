@@ -3,7 +3,8 @@
 // against capture strong-gradient px (L1 step >= 100), tolerance 2 px, over a registration scan (DX, DY added to the warp input, display px).
 // PREDICTION: the smooth law's precision beats HARD's at its best registration; FALSIFIED if it does not. Usage: node … <tileStep> <dxlist> <dylist>
 import fs from "node:fs"; import path from "node:path";
-import { repoRoot, captureTilesources, findNoitaDataDir } from "../../mapgen/lib/paths.mjs";
+import { repoRoot, findNoitaDataDir } from "../../mapgen/lib/paths.mjs";
+import { captureTilesources } from "../lib/capture-sources.mjs";
 import { ensureWorld, binSampleAt, rawAreaMap } from "../../mapgen/lib/world-gen.mjs";
 import { loadMaterials } from "../../mapgen/lib/colorize.mjs";
 import { loadBiomeConfig, biomeAt } from "../../mapgen/lib/biomes.mjs";

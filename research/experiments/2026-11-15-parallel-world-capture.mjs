@@ -5,7 +5,8 @@
 // Usage: node …/2026-11-15-parallel-world-capture.mjs [--cols 0..69 step] [--rows 14,20,26,32,40] [--out research/out/pw-capture.json]
 import fs from "node:fs";
 import path from "node:path";
-import { repoRoot, captureTilesources } from "../../mapgen/lib/paths.mjs";
+import { repoRoot } from "../../mapgen/lib/paths.mjs";
+import { captureTilesources } from "../lib/capture-sources.mjs";
 
 const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i !== -1 ? process.argv[i + 1] : d; };
 const step = Number(arg("step", 2));

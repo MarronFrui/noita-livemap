@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { repoRoot } from "../lib/paths.mjs";
+import { findNoitaInstallDir } from "../lib/game-mode.mjs";
 
 const TYPE_FRAME = {
   ACTION_TYPE_PROJECTILE: "projectile", ACTION_TYPE_STATIC_PROJECTILE: "static_projectile", ACTION_TYPE_MODIFIER: "modifier",
@@ -33,13 +34,14 @@ export function parseSpellMeta(luaText) {
 // the game's own UI names from common.csv (key -> EN name). The extracted data dir carries no
 // translations; the CSV lives in the install's data dir (NOITA_INSTALL_DIR / the usual Steam layouts)
 // and the repo's vendored copy (vendor/noitamap) is the last fallback.
-const SPELL_CSV_CANDIDATES = (dataDir) => [
-  process.env.NOITA_INSTALL_DIR && path.join(process.env.NOITA_INSTALL_DIR, "data/translations/common.csv"),
-  "/mnt/e/Programmes/Steam/steamapps/common/Noita/data/translations/common.csv",
-  "/mnt/c/Program Files (x86)/Steam/steamapps/common/Noita/data/translations/common.csv",
-  path.join(dataDir, "translations/common.csv"),
-  path.join(repoRoot, "vendor/noitamap/public/game-translations/common.csv"),
-].filter(Boolean);
+const SPELL_CSV_CANDIDATES = (dataDir) => {
+  const install = findNoitaInstallDir(); // NOITA_INSTALL_DIR / NOITA_DIR, else the usual Steam layouts
+  return [
+    install && path.join(install, "data/translations/common.csv"),
+    path.join(dataDir, "translations/common.csv"),
+    path.join(repoRoot, "vendor/noitamap/public/game-translations/common.csv"),
+  ].filter(Boolean);
+};
 export function loadSpellNames(dataDir) {
   for (const p of SPELL_CSV_CANDIDATES(dataDir)) {
     try {

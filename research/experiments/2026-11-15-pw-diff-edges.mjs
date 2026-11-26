@@ -4,7 +4,8 @@
 // METER-CLASS: E1 (share law over capture px; needs pw-capture-win.json).
 import fs from "node:fs";
 import path from "node:path";
-import { repoRoot, captureTilesources, findNoitaDataDir } from "../../mapgen/lib/paths.mjs";
+import { repoRoot, findNoitaDataDir } from "../../mapgen/lib/paths.mjs";
+import { captureTilesources } from "../lib/capture-sources.mjs";
 import { loadBiomeConfig, biomeAt } from "../../mapgen/lib/biomes.mjs";
 const P = 512 * 512, dataDir = findNoitaDataDir(), cfg = loadBiomeConfig(dataDir);
 const sharp = (await import("sharp")).default;

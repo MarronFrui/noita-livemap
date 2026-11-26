@@ -1,7 +1,8 @@
 // E1: strong-gradient px (L1 step >= 100 to the right / lower neighbour) of the RENDERED generator output vs the capture's, tolerance 2 px; precision / recall / F1.
 // argv[4] = nopw: control, the warp / plane use pwDx = 0 in a pw render. Run with and without MAPGEN_SMOOTH_GATE=1 (separate processes). Usage: node … [tileStep=4] [pw=0]. METER-CLASS: E1/E2 (structure).
 import fs from "node:fs"; import path from "node:path";
-import { repoRoot, captureTilesources, findNoitaDataDir } from "../../mapgen/lib/paths.mjs";
+import { repoRoot, findNoitaDataDir } from "../../mapgen/lib/paths.mjs";
+import { captureTilesources } from "../lib/capture-sources.mjs";
 import { ensureWorld } from "../../mapgen/lib/world-gen.mjs";
 import { loadBiomeConfig, biomeAt } from "../../mapgen/lib/biomes.mjs";
 import { GEN_CACHE_DIR } from "../../mapgen/server/gen-cache.mjs";

@@ -2,7 +2,8 @@
 // colour distance. Variants: MAIN = the main-world render (pw 0) compared to the west capture (the "no parallel-world model" baseline); WEST = the pw −1 render with
 // the parallel-world terms (texture phase, edge law, noise x, spawn shift; MAPGEN_SMOOTH_GATE env). Usage: node … <main|west> [tileStep=2]. METER-CLASS: E1/E2.
 import fs from "node:fs"; import path from "node:path";
-import { repoRoot, captureTilesources, findNoitaDataDir } from "../../mapgen/lib/paths.mjs";
+import { repoRoot, findNoitaDataDir } from "../../mapgen/lib/paths.mjs";
+import { captureTilesources } from "../lib/capture-sources.mjs";
 import { setTexPhaseX } from "../../mapgen/lib/colorize.mjs";
 import { ensureWorld } from "../../mapgen/lib/world-gen.mjs";
 import { loadBiomeConfig, biomeAt } from "../../mapgen/lib/biomes.mjs";

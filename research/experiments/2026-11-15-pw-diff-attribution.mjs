@@ -9,7 +9,8 @@
 // METER-CLASS: E1 (a share/count law over capture pixels; no shape score). Needs pw-capture-win.json (see 2026-11-15-pw-noise-floor.mjs).
 import fs from "node:fs";
 import path from "node:path";
-import { repoRoot, captureTilesources, findNoitaDataDir } from "../../mapgen/lib/paths.mjs";
+import { repoRoot, findNoitaDataDir } from "../../mapgen/lib/paths.mjs";
+import { captureTilesources } from "../lib/capture-sources.mjs";
 import { ensureWorld } from "../../mapgen/lib/world-gen.mjs";
 import { biomeAt } from "../../mapgen/lib/biomes.mjs";
 import { readPng } from "../../mapgen/lib/images.mjs";

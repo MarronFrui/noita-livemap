@@ -2,7 +2,8 @@
 // A peak away from (0,0) = a registration error of the area / bin lane; a flat surface = the layouts are uncorrelated at this scale. METER-CLASS: E2 (registration scan).
 // Usage: node … <tileI> <tileJ> [R=160]
 import fs from "node:fs"; import path from "node:path";
-import { repoRoot, captureTilesources, findNoitaDataDir } from "../../mapgen/lib/paths.mjs";
+import { repoRoot, findNoitaDataDir } from "../../mapgen/lib/paths.mjs";
+import { captureTilesources } from "../lib/capture-sources.mjs";
 import { ensureWorld } from "../../mapgen/lib/world-gen.mjs"; import { GEN_CACHE_DIR } from "../../mapgen/server/gen-cache.mjs"; import { worldColorComposedAt } from "../../mapgen/server/capture-layer.mjs";
 const I = Number(process.argv[2] ?? 33), J = Number(process.argv[3] ?? 66), R = Number(process.argv[4] ?? 160);
 const dataDir = findNoitaDataDir(); const sharp = (await import("sharp")).default;

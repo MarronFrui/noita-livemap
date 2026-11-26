@@ -4,7 +4,8 @@
 // a non-grid cause (texture, dynamic content) is flat. METER-CLASS: E0 (capture identity). Reports peak/mean ratio per axis.
 import fs from "node:fs";
 import path from "node:path";
-import { repoRoot, captureTilesources, findNoitaDataDir } from "../../mapgen/lib/paths.mjs";
+import { repoRoot, findNoitaDataDir } from "../../mapgen/lib/paths.mjs";
+import { captureTilesources } from "../lib/capture-sources.mjs";
 import { loadBiomeConfig, biomeAt } from "../../mapgen/lib/biomes.mjs";
 const sharp = (await import("sharp")).default;
 const segs = captureTilesources["regular-main-branch"].map((e) => ({ base: e.url.replace(/\.dzi$/, ""), fmt: JSON.parse(e.dziContent).Image.Format }));

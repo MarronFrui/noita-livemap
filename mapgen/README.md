@@ -35,7 +35,7 @@ never imports from it.
 
 | File | Purpose |
 | ---- | ------- |
-| `paths.mjs` | Resolves extracted game data dir (`NOITA_DATA_DIR` / WSL scan / Proton), capture tile sources, `CAPTURE_SEED` (78633191) |
+| `paths.mjs` | Resolves the extracted game data dir (`NOITA_DATA_DIR` / WSL scan / Proton), `repoRoot`, `CAPTURE_SEED` (78633191) |
 | `images.mjs` | PNG/JPEG decode+encode (pngjs, sharp): `readPng`, `writePng`, `readImageRaw`, PNG header peek, color conversions (RGBA ints, ARGB hex) |
 | `biomes.mjs` | Parses `_biomes_all.xml` + biome XMLs + `biome_map.png` (70×48); connected-component **areas** per biome color; `biomeAt(tx,ty)` lookup. Game-truth parser (noitool's maps.json = obsolete) |
 | `wang-js.mjs` | **Our own JS port** of the corner-mode stbhw builder: exact `NollaPrng` + `SetRandomSeed` (diddle table), template parser, vertex grid, fill scan, pluggable vertex-coloring (sequential vs position-seeded) — the laboratory for coloring hypotheses |

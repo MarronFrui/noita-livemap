@@ -1,7 +1,8 @@
 // Registration of the cave/tunnel walls around the lava lake: cave air = blue-ish dark px (b >= r), rock = red-brown. Best shift (dx,dy) in ±8 px of the generator mask vs the capture mask per tile,
 // and agreement at (0,0). METER-CLASS: E2 (registration scan). Usage: node …
 import fs from "node:fs"; import path from "node:path";
-import { repoRoot, captureTilesources, findNoitaDataDir } from "../../mapgen/lib/paths.mjs";
+import { repoRoot, findNoitaDataDir } from "../../mapgen/lib/paths.mjs";
+import { captureTilesources } from "../lib/capture-sources.mjs";
 import { ensureWorld } from "../../mapgen/lib/world-gen.mjs"; import { GEN_CACHE_DIR } from "../../mapgen/server/gen-cache.mjs"; import { worldColorComposedAt } from "../../mapgen/server/capture-layer.mjs";
 const sharp = (await import("sharp")).default;
 const seg = captureTilesources["regular-main-branch"].map((e) => ({ base: e.url.replace(/\.dzi$/, ""), fmt: JSON.parse(e.dziContent).Image.Format }))[0];

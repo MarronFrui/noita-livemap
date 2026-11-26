@@ -1,7 +1,8 @@
 // Lava-lake wall/edge registration: per column (rows) / per row (cols) the first lava px (orange: r>200,g 70..130,b<40) in capture vs generator on the lava-lake tiles.
 // Reports the median / histogram of (gen - capture) in px. Usage: node … . METER-CLASS: E1 (edge position law). 
 import fs from "node:fs"; import path from "node:path";
-import { repoRoot, captureTilesources, findNoitaDataDir } from "../../mapgen/lib/paths.mjs";
+import { repoRoot, findNoitaDataDir } from "../../mapgen/lib/paths.mjs";
+import { captureTilesources } from "../lib/capture-sources.mjs";
 import { ensureWorld } from "../../mapgen/lib/world-gen.mjs"; import { GEN_CACHE_DIR } from "../../mapgen/server/gen-cache.mjs"; import { worldColorComposedAt } from "../../mapgen/server/capture-layer.mjs";
 const sharp = (await import("sharp")).default;
 const seg = captureTilesources["regular-main-branch"].map((e) => ({ base: e.url.replace(/\.dzi$/, ""), fmt: JSON.parse(e.dziContent).Image.Format }))[0];

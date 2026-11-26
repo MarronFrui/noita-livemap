@@ -51,13 +51,6 @@ export function findNoitaDataDir() {
   );
 }
 
-export const captureTilesources = JSON.parse(
-  fs.readFileSync(
-    path.join(repoRoot, "vendor/noitamap/src/data/tilesources.json"),
-    "utf-8"
-  )
-);
-
 // Seed of the regular-main-branch capture (the ground truth we diff against).
-// Source: vendor/noitamap/src/data/map_definitions.json + tilesources.json
+// Source: vendor/noitamap/src/data/map_definitions.json + tilesources.json (the tile sources: research/lib/capture-sources.mjs)
 export const CAPTURE_SEED = 78633191;

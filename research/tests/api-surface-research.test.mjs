@@ -6,6 +6,7 @@ import * as coords from "../lib/coords.mjs";
 import * as plz from "../lib/plz.mjs";
 import * as mapFormat from "../lib/map-format.mjs";
 import * as spec from "../lib/map-format-spec.mjs";
+import * as captureSources from "../lib/capture-sources.mjs";
 
 describe("coords.mjs", () => {
   test("exports match the documented surface", () => {
@@ -46,5 +47,12 @@ describe("map-format.mjs", () => {
     expect(Object.keys(spec).sort()).toEqual([
       "FIELD_TYPES", "MAP_FORMAT_ID", "MAP_FORMAT_VERSION", "MAX_ATTEMPT", "REQUIRED_KEYS",
     ].sort());
+  });
+});
+
+describe("capture-sources.mjs", () => {
+  test("exports match the documented surface", () => {
+    expect(Object.keys(captureSources)).toEqual(["captureTilesources"]);
+    expect(typeof captureSources.captureTilesources).toBe("object");
   });
 });

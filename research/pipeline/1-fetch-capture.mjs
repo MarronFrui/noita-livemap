@@ -7,7 +7,8 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { repoRoot, captureTilesources } from "../../mapgen/lib/paths.mjs";
+import { repoRoot } from "../../mapgen/lib/paths.mjs";
+import { captureTilesources } from "../lib/capture-sources.mjs";
 import { writePng } from "../../mapgen/lib/images.mjs";
 
 function arg(name, fallback) {

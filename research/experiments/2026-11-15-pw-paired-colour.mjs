@@ -2,7 +2,8 @@
 // main-world x (mode "nopw"); on the px where the two renders differ, which one is closer (L1 colour) to the west capture? Two processes: `dump <mode>` then `cmp`.
 // KIND=other: the noise-biome tiles. PREDICTION: true-x wins >= 60 % of the differing px; FALSIFIED at <= 52 %. METER-CLASS: E1.
 import fs from "node:fs"; import path from "node:path";
-import { repoRoot, captureTilesources, findNoitaDataDir } from "../../mapgen/lib/paths.mjs";
+import { repoRoot, findNoitaDataDir } from "../../mapgen/lib/paths.mjs";
+import { captureTilesources } from "../lib/capture-sources.mjs";
 import { setTexPhaseX } from "../../mapgen/lib/colorize.mjs";
 import { ensureWorld } from "../../mapgen/lib/world-gen.mjs";
 import { loadBiomeConfig, biomeAt } from "../../mapgen/lib/biomes.mjs";

@@ -8,7 +8,8 @@
 // Usage: node …/2026-11-15-pw-scene-variants.mjs --pw -1
 import fs from "node:fs";
 import path from "node:path";
-import { repoRoot, captureTilesources, findNoitaDataDir } from "../../mapgen/lib/paths.mjs";
+import { repoRoot, findNoitaDataDir } from "../../mapgen/lib/paths.mjs";
+import { captureTilesources } from "../lib/capture-sources.mjs";
 import { ensureWorld } from "../../mapgen/lib/world-gen.mjs";
 import { readPng } from "../../mapgen/lib/images.mjs";
 import { GEN_CACHE_DIR } from "../../mapgen/server/gen-cache.mjs";
