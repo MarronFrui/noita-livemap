@@ -174,7 +174,9 @@
       // page on the game-data pack (generator-client.js, built by vite.config.ts). The built page's <meta name="genmap-backend"> says which.
       const BROWSER = document.querySelector('meta[name="genmap-backend"]')?.content === "browser";
       // a tile is generated chunk by chunk (≈ 60 ms each in a browser worker): z3 = 64 chunks per tile is the coarsest a browser can serve
-      const TILE = 512, MAXZ = 6;
+      const TILE = 512, MAXZ_CAP = 8;
+      // the coarsest zoom = the WHOLE map on screen (the 71x144-chunk map is taller than wide: the height decides), at least 6
+      const maxZoom = () => Math.min(MAXZ_CAP, Math.max(6, Math.log2(Math.max(CHUNKS_H * 512 / cv.height, CHUNKS_W * 512 / cv.width))));
       const cv = document.getElementById("cv");
       const ctx = cv.getContext("2d");
       ctx.imageSmoothingEnabled = false;
@@ -226,7 +228,7 @@
       // one-direction drift).
       let zAnchor = null;
       function setZoomTarget(t) {
-        zFtarget = Math.max(0, Math.min(MAXZ, t));
+        zFtarget = Math.max(0, Math.min(maxZoom(), t));
         if (zFanim == null) zFanim = requestAnimationFrame(zoomStep);
       }
       function zoomStep() {
@@ -504,7 +506,7 @@
         // (the active level); otherwise draw only what is already loaded
         // (the placeholder levels — perf C: no black gaps while zooming)
         const drawLevel = (L, fetch) => {
-          if (L < 0 || L > 7) return 0;
+          if (L < 0 || L > MAXZ_CAP) return 0;
           const gw = Math.ceil(CHUNKS_W / 2 ** L), gh = Math.ceil(CHUNKS_H / 2 ** L);
           const span = TILE * 2 ** L;
           const t0x = Math.floor(w0 / span), t0y = Math.floor(h0 / span);

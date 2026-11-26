@@ -126,7 +126,7 @@ const scenarios = {
     for (let i = 0; i < 14; i++) { await page.mouse.wheel(0, -600); await sleep(120); } // wheel up = zoom out
     await until(page, "the zoom to settle", () => Number(document.getElementById("zlabel")?.textContent) >= 5.5, { timeout: 30_000 });
     const z = await page.evaluate(() => Number(document.getElementById("zlabel").textContent));
-    assert(z <= 6.05, `zoom went past the coarsest level (6): ${z}`);
+    assert(z <= 8.05, `zoom went past the coarsest level (8): ${z}`);
     await until(page, "coarse tiles", IDLE, { timeout: 180_000 });
     await shot(page, "06-zoomed-out");
     await page.click("#regen");
