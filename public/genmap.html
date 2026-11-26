@@ -155,9 +155,9 @@
     <div id="tip" style="position:fixed;z-index:20;pointer-events:none;color:#eef;background:rgba(8,10,16,.94);border:1px solid #456;padding:5px 8px;border-radius:5px;font-size:12px;line-height:1.45;word-break:break-word;overflow:hidden;display:none;width:max-content;max-width:min(420px,calc(100vw - 24px));max-height:calc(100vh - 24px)"></div>
     <canvas id="cv"></canvas>
     <script type="module">
-      // State machines: the bridge link = /live-link.mjs (src/live-link.mjs);
+      // State machines: the bridge link = /live-link.mjs (src/generator/viewer/live-link.mjs);
       // tile entries, the status poll and the status line = /genmap-viewer.mjs
-      // (src/genmap-viewer.mjs). Both are tested in tests/; this page renders.
+      // (src/generator/viewer/genmap-viewer.mjs). Both are tested in tests/; this page renders.
       import { createLiveLink, describe as describeLink } from "./live-link.mjs";
       import { createTileCache, createStatusPoller, composeStatus, notice as makeNotice } from "./genmap-viewer.mjs";
       import { tooltipHtml, TOOLTIP_CSS } from "./genmap-tooltip.mjs";
@@ -176,7 +176,7 @@
 
       const params = new URLSearchParams(location.search);
       // static demo (GitHub Pages): the pyramid for one seed is pre-rendered
-      // by mapgen/server/bake-static.mjs into static-tiles/ — no genmap
+      // by src/generator/server/bake-static.mjs into static-tiles/ — no genmap
       // server, no bridge. Tiles outside the baked set are air (black).
       const STATIC_DEMO = params.get("static") === "1";
       const AIR_PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4AWMAgv8AAQQBAP8H9UQAAAAASUVORK5CYII=";
@@ -687,7 +687,7 @@
 
       // FUNGAL SHIFTS — its own panel, opened by the TOOLS button. The shifts come from Noitool's engine
       // (FungalShift.wasm + its material table, served from the vendor/noita-tools submodule); the row
-      // shaping, the per-seed progress and the cooldown = /genmap-fungal.mjs (tests/genmap-fungal.test.mjs).
+      // shaping, the per-seed progress and the cooldown = /genmap-fungal.mjs (src/research/tests/generator-test/genmap-fungal.test.mjs).
       const fungalBtn = document.getElementById("fungal"), fungalPanel = document.getElementById("fungalpanel");
       let fungalOpen = false, fungalEngine = null, fungalTimer = null;
       const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -757,7 +757,7 @@
       fungalBtn.onclick = () => setFungalOpen(!fungalOpen);
 
       // ALCHEMY RECIPES — its own panel (TOOLS button). The two recipes come from Noitool's engine (Alchemy.wasm +
-      // the fungal panel's material table); shaping = /genmap-alchemy.mjs (tests/genmap-alchemy.test.mjs).
+      // the fungal panel's material table); shaping = /genmap-alchemy.mjs (src/research/tests/generator-test/genmap-alchemy.test.mjs).
       const alchBtn = document.getElementById("alchemy"), alchPanel = document.getElementById("alchpanel");
       let alchOpen = false, alchEngine = null;
       const loadAlchEngine = () => (alchEngine ??= Promise.all([

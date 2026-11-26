@@ -3,7 +3,7 @@
     "rea": {
       "type": "stdio",
       "command": "bash",
-      "args": ["${CLAUDE_PROJECT_DIR:-.}/research/scripts/rea-mcp.sh"]
+      "args": ["${CLAUDE_PROJECT_DIR:-.}/src/research/scripts/rea-mcp.sh"]
     }
   }
 }

@@ -8,20 +8,19 @@ tools/
 CE_GUIDE.md
 CLAUDE.md
 
-# generator caches (tiles, worlds, spawn reports, game-mode overlays) and research output
-research/out/
-research/out/
-mapgen/noita-dat
+# regenerable generator caches (tiles, worlds, spawn reports, game-mode overlays, golden baseline)
+.cache/
 
-# research: capture analysis output
-research/mapcap/out/
+# research: instrument output and capture-analysis output
+src/research/out/
+src/research/mapcap/out/
 
 # research: byte-extraction dumps (path-stable, gitignored; git tracks only MANIFEST.md)
-research/extractions/*
-!research/extractions/MANIFEST.md
+src/research/extractions/*
+!src/research/extractions/MANIFEST.md
 
-# research: the pinned RE target copy (research/scripts/rea-target.mjs)
-research/re/target/
+# research: the pinned RE target copy (src/research/scripts/rea-target.mjs)
+src/research/re/target/
 
 # vendor/noita-tools: a plain upstream clone (not a submodule, not maintained here)
 vendor/noita-tools/

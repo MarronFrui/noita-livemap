@@ -22,7 +22,7 @@ the game's world generation — not from pre-captured tiles. Enter a seed and ge
 
 The generator runs today as a local Node server on **your own extracted copy of the game data**. The GitHub Pages site serves a
 pre-rendered demo of a single seed (`78633191`); running the generator in the browser for any seed is the release-1 work.
-Fidelity is measured, not assumed: the research record (`research/VERIFIED.md`, `research/ISSUES.md`) lists what is verified
+Fidelity is measured, not assumed: the research record (`src/research/VERIFIED.md`, `src/research/ISSUES.md`) lists what is verified
 against the game binary and captures and what is still approximate.
 
 ## Run it locally
@@ -38,7 +38,7 @@ git clone https://github.com/TwoAbove/noita-tools vendor/noita-tools && git -C v
 npm run gen:server      # then open http://localhost:8082/genmap.html
 ```
 
-The first view of a seed takes tens of seconds to build; tiles and spawn reports are cached under `mapgen/out/`. A running server
+The first view of a seed takes tens of seconds to build; tiles and spawn reports are cached under `.cache/generator/`. A running server
 can use several GB of RAM.
 
 ### Live tracking (unreleased)
@@ -52,17 +52,18 @@ Needs Noita with unsafe mods allowed (the mod writes to the save folder):
 ## Repository layout
 
 ```
-mapgen/             the generator: lib/ (world generation), server/ (tile + spawn server, workers, caches)
-public/genmap.html  the viewer;  src/ — its modules (spawn overlay, tooltips, fungal / alchemy panels, live-link)
+src/generator/lib/     the generator: world generation
+src/generator/server/  the tile + spawn server, worker pools, caches
+src/generator/viewer/  the viewer's browser modules (spawn overlay, tooltips, fungal / alchemy panels, live-link)
+src/research/          how the generator was derived: reverse-engineering of the game binary, captures, experiments, the
+                       registries (start at src/research/VERIFIED.md) — and all the tests (src/research/tests/)
+public/genmap.html     the viewer page;  public/static-tiles/ the baked demo
 bridge/  mods/noita-live-map/   live tracking
-tests/              the generator's regression suite (npm run test:gen)
-research/           how the generator was derived: reverse-engineering of the game binary, captures, experiments,
-                    the registries — start at research/VERIFIED.md (see research/README.md)
-vendor/             upstream code: noitamap (submodule), noita-tools (plain clone, gitignored)
+vendor/                upstream code: noitamap (submodule, research only), noita-tools (plain clone, gitignored)
 ```
 
-`npm test` runs everything; `npm run test:gen` runs the generator suite alone (data-dependent suites skip without the game
-data). Contributor and agent guidance: `AGENTS.md`; the research method: `research/AGENTS.md`.
+`npm test` runs everything; `npm run test:gen` runs the generator's regression suite alone (data-dependent suites skip without
+the game data). Contributor and agent guidance: `AGENTS.md`; the research method: `src/research/AGENTS.md`.
 
 ## Credits
 

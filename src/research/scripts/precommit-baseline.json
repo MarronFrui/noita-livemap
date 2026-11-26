@@ -1,0 +1,7 @@
+{
+  "comment": "the I36 count law's reference (dig #156, src/research/scripts/precommit-gates-lib.mjs): the full battery must report EXACTLY these vitest summary totals at every gated commit — any deficit = the silent-truncation class, refused with one retry allowed. Updated per dig when the committed test set changes (the dig's own battery run is the source).",
+  "filesTotal": 84,
+  "testsTotal": 1049,
+  "testsSkipped": 3,
+  "source": "re-count 2026-11-26 (src/generator + src/research layout): +1 file / +3 tests (generator-test/architecture.test.mjs: the generator never imports research, viewer modules import only each other) = 84 files / 1049 tests. Prior: re-count 2026-11-26 (generator/research split): the same 1045 tests, now in 83 files; +1 (src/research/tests/research-test/api-surface-research.test.mjs pins src/research/lib/capture-sources.mjs) = 1046 (src/research/tests/generator-test/api-surface.test.mjs split into itself + src/research/tests/research-test/api-surface-research.test.mjs). Prior: re-count 2026-11-24 (parallel-world splice commit on top of the Nightmare merge's 82 files / 1042 tests): +3 tests (src/research/tests/generator-test/parallel-world.test.mjs) = 1045; run in a sandbox WITHOUT the pinned exe / Ghidra, so the 3 exe-gated tests skip (lake-pipe, re-cites asm bytes, re-ghidra-repro); a machine with the exe runs them (the merge's own count there: 1 skipped) — re-count on that machine."
+}

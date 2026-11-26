@@ -1,0 +1,272 @@
+// genmap-spawns — the spawn overlay's pure logic (public/genmap.html draws with it; tested in
+// src/research/tests/generator-test/genmap-spawns.test.mjs). Served by the genmap server at /genmap-spawns.mjs. Framework-free ESM.
+// Data = /gen/spawns/:seed (src/generator/lib/spawn-report.mjs): { spawns: [{ k, x, y, id, ... }] }, x / y in
+// game world px; the viewer's canvas frame = world + (17920, 31744).
+
+export const SPAWN_CATS = [
+  { k: "orb", label: "Orbs", color: "#ffd84a", glyph: "●", on: true },
+  { k: "boss", label: "Bosses", color: "#ff4d4d", glyph: "☠", on: true },
+  { k: "teleporter", label: "Teleporters", color: "#4de1ff", glyph: "◈", on: true, always: true },
+  { k: "wand", label: "Wands", color: "#ff9d3d", glyph: "/", on: true },
+  { k: "chest", label: "Chests", color: "#c8a46a", glyph: "▣", on: true },
+  { k: "perk", label: "Perks", color: "#7dff7d", glyph: "★", on: true },
+  { k: "spell", label: "Shop spells", color: "#c07dff", glyph: "✦", on: false },
+  { k: "potion", label: "Potions & pouches", color: "#6fa8ff", glyph: "⬤", on: false },
+  { k: "egg", label: "Eggs", color: "#e3d18f", glyph: "◒", on: true },
+  { k: "stone", label: "Stones & runestones", color: "#9ff2c8", glyph: "◆", on: true },
+  { k: "essence", label: "Essences", color: "#4df0d0", glyph: "✺", on: true },
+  { k: "item", label: "Special items", color: "#ffb35c", glyph: "✧", on: true },
+  { k: "book", label: "Books & tablets", color: "#d8c8a0", glyph: "▤", on: false },
+  { k: "prop", label: "Props", color: "#b8a68f", glyph: "◱", on: false },
+  { k: "heart", label: "Hearts", color: "#ff7da8", glyph: "♥", on: false },
+];
+// in-game perk icon of a perk spawn id (PERK ids are upper-case in perk_list.lua; files are lower-case)
+// The nine perks whose ui_icon file is not their lower-cased id (perk_list.lua ui_icon; checked against the whole list in tests)
+export const PERK_ICON_FILES = {
+  food_clock: "mystery_eggplant", wand_radar: "radar_wand", item_radar: "radar_item", moon_radar: "radar_moon", bleed_slime: "slime_blood",
+  bleed_oil: "oil_blood", bleed_gas: "gas_blood", no_more_knockback: "no_player_knockback", genome_random_allies: "random_allies",
+};
+export const perkIconPath = (id) => {
+  const k = String(id).replace(/^perk:/, "").toLowerCase();
+  return `ui_gfx/perk_icons/${PERK_ICON_FILES[k] ?? k}.png`;
+};
+// in-game icon path (under data/) of a spawn that has one (perks, orbs, teleporters, eggs), else null -> the category glyph
+export const spawnIconPath = (s) =>
+  s.k === "perk" ? perkIconPath(s.id)
+  : s.k === "orb" ? `items_gfx/orbs/${s.id}.png`
+  : s.k === "teleporter" ? "buildings_gfx/teleport_center.png"
+  : s.k === "egg" ? `items_gfx/${EGG_ICONS[s.id] ?? "egg.png"}`
+  : s.k === "stone" ? `items_gfx/${STONE_ICONS[s.id]}`
+  : s.k === "essence" ? `items_gfx/${ESSENCE_ICONS[s.id] ?? `essences/${s.id}.png`}`
+  : s.k === "item" ? (ITEM_ICONS[s.id] ? `items_gfx/${ITEM_ICONS[s.id]}` : null)
+  : s.k === "book" ? `items_gfx/${BOOK_ICONS[s.id] ?? "book_small.png"}`
+  : s.k === "prop" ? `props_gfx/${PROP_ICONS[s.id]}`
+  : null;
+export const catOf = (k) => SPAWN_CATS.find((c) => c.k === k);
+// categories the panel lists (teleporters are always drawn, with a destination anchor)
+export const panelCats = () => SPAWN_CATS.filter((c) => !c.always);
+export const defaultEnabled = () => new Set(SPAWN_CATS.filter((c) => c.on).map((c) => c.k));
+
+// English display names, from the game's own data/translations/common.csv + materials.xml (verified in
+// src/research/tests/generator-test/genmap-spawns.test.mjs); the boss nicknames: https://noita.wiki.gg/wiki/Category:Bosses
+export const MATERIAL_NAMES = {
+  lava: "lava", water: "water", blood: "blood", alcohol: "whiskey", oil: "oil", slime: "slime", acid: "acid",
+  radioactive_liquid: "toxic sludge", gunpowder_unstable: "gunpowder", liquid_fire: "fire", blood_cold: "freezing liquid",
+  magic_liquid_unstable_teleportation: "unstable teleportatium", magic_liquid_polymorph: "polymorphine",
+  magic_liquid_random_polymorph: "chaotic polymorphine", magic_liquid_berserk: "berserkium", magic_liquid_charm: "pheromone",
+  magic_liquid_invisibility: "invisiblium", material_confusion: "flummoxium", magic_liquid_movement_faster: "acceleratium",
+  magic_liquid_faster_levitation: "levitatium", magic_liquid_worm_attractor: "worm pheromone", magic_liquid_protection_all: "ambrosia",
+  magic_liquid_mana_regeneration: "concentrated mana", magic_liquid_hp_regeneration: "healthium", purifying_powder: "purifying powder",
+  magic_liquid_weakness: "diminution", sima: "sima", beer: "beer", juhannussima: "juhannussima", mammi: "mämmi",
+  sand: "sand", soil: "soil", snow: "snow", salt: "salt", coal: "coal", gunpowder: "gunpowder", fungisoil: "fungal soil",
+  copper: "copper", silver: "silver", gold: "gold", brass: "brass", bone: "bone dust", fungi: "weird fungus",
+};
+// boss id -> [real name, nickname] (from the game's own translations; nicknames from the wiki)
+export const BOSS_NAMES = {
+  boss_pit: ["Sauvojen tuntija", "Connoisseur of Wands"],
+  boss_dragon: ["Suomuhauki", "Dragon"],
+  boss_pyramid: ["Kolmisilmän koipi", "Three-Eye's Legs"],
+  boss_limbs: ["Kolmisilmän koipi", "Three-Eye's Legs"],
+  fish_giga: ["Syväolento", "Creature of the Deep"],
+  boss_fish: ["Syväolento", "Creature of the Deep"],
+  boss_sky: ["Kivi", "Stone"],
+  boss_sky_phase2_marker: ["Kivi", "Stone"],
+  boss_ghost: ["Unohdettu", "Forgotten"],
+  boss_wizard: ["Mestarien mestari", "Master of Masters"],
+  boss_alchemist: ["Ylialkemisti", "High Alchemist"],
+  boss_robot: ["Kolmisilmän silmä", "Three-Eye's Eye"],
+  boss_centipede: ["Kolmisilmä", "Three-Eye"],
+  boss_meat: ["Kolmisilmän sydän", "Three-Eye's Heart"],
+  maggot_tiny: ["Limatoukka", "Slime Maggot"],
+  gate_monster_a: ["Veska", "Goalkeeper"],
+  gate_monster_b: ["Molari", "Goalkeeper"],
+  gate_monster_c: ["Mokke", "Goalkeeper"],
+  gate_monster_d: ["Seula", "Sieve"],
+  islandspirit: ["Tapion vasalli", "Tapio's Vassal"],
+  friend: ["Toveri", "Friend"],
+};
+
+// "chaotic polymorphine" -> "Chaotic Polymorphine" (keeps ä etc.)
+export const titleCase = (s) => String(s).toLowerCase().replace(/(^| )\w/g, (c) => c.toUpperCase());
+// "WORM_RAIN" -> "Worm Rain"; "teleport_bunker_back" -> "Bunker Back"
+export const humanize = (id) => titleCase(String(id).replace(/^(spell:|perk:|boss_|orb_|teleport_)/, "").replace(/_/g, " "));
+
+const matName = (m) => titleCase(MATERIAL_NAMES[m] ?? humanize(m));
+const HEART_NAMES = { heart: "Extra Max HP", heart_better: "Large Extra Max HP", heart_evil: "Cursed Extra Max HP", heart_fullhp: "Full Health Regeneration", heart_fullhp_temple: "Full Health Regeneration" };
+const CHEST_NAMES = { chest_random: "Treasure Chest", chest_random_super: "Great Treasure Chest", chest_steel: "Treasure Chest", chest_dark: "Dark Chest", chest_light: "Coral Chest", chest_mimic: "Matkija (Mimic)", chest_leggy: "Jalkamatkatavara (Leggy Mimic)" };
+const WAND_NAMES = { wand_good_1: "Wand of Swiftness", wand_good_2: "Wand of Destruction", wand_good_3: "Wand of Multitudes", wand_vihta: "Vihta" };
+// the game's own egg item names (data/translations/common.csv: item_egg_fire, ...; verified in
+// src/research/tests/generator-test/genmap-spawns.test.mjs); the unnamed egg entities fall back to humanize
+export const EGG_NAMES = { egg_fire: "Toasty egg", egg_hollow: "Hollow egg", egg_purple: "Chilly egg", egg_slime: "Slimy egg", egg_worm: "Wiggling egg" };
+// each egg entity's own image_file (data/entities/items/pickup/egg_*.xml)
+export const EGG_ICONS = { egg_fire: "egg_red.png", egg_hollow: "egg_slime.png", egg_monster: "egg.png", egg_purple: "egg_purple.png", egg_red: "egg_red.png", egg_slime: "egg_slime.png", egg_spiders: "egg_purple.png", egg_worm: "egg_worm.png" };
+// the pickup stones' game-own names (common.csv; the game shows them as the Finnish names even in EN) and
+// each entity's own image_file (data/entities/items/pickup/*.xml)
+// + the wandstone and the runestones (entities/items/pickup/runestones/; their names are the game's item_runestone_* strings)
+export const STONE_NAMES = {
+  thunderstone: "Ukkoskivi", brimstone: "Kiuaskivi", waterstone: "Vuoksikivi", stonestone: "Tannerkivi", musicstone: "Kuulokivi", beamstone: "Sädekivi", poopstone: "Kakkakikkare", wandstone: "Sauvan Ydin",
+  runestone_laser: "Runestone of light", runestone_fireball: "Runestone of fire", runestone_lava: "Runestone of magma", runestone_disc: "Runestone of edges",
+  runestone_null: "Runestone of emptiness", runestone_slow: "Runestone of weight", runestone_metal: "Runestone of Metal",
+};
+export const STONE_ICONS = {
+  thunderstone: "smallgem_03.png", brimstone: "brimstone.png", waterstone: "waterstone.png", stonestone: "stonestone.png", musicstone: "musicstone.png", beamstone: "beamstone.png", poopstone: "kakke.png", wandstone: "goldnugget_01.png",
+  runestone_laser: "runestones/runestone_laser.png", runestone_fireball: "runestones/runestone_fireball.png", runestone_lava: "runestones/runestone_lava.png", runestone_disc: "runestones/runestone_disc.png",
+  runestone_null: "runestones/runestone_null.png", runestone_slow: "runestones/runestone_slow.png", runestone_metal: "runestones/runestone_metal.png",
+};
+// The essences (data/entities/items/pickup/essence_*.xml). The entity ids keep the developers' old names: the game's own
+// strings call essence_laser "Essence of Earth" and essence_alcohol "Essence of Spirits" (common.csv item_essence_*).
+export const ESSENCE_NAMES = { essence_fire: "Essence of Fire", essence_water: "Essence of Water", essence_air: "Essence of Air", essence_laser: "Essence of Earth", essence_alcohol: "Essence of Spirits" };
+export const ESSENCE_ICONS = Object.fromEntries(Object.keys(ESSENCE_NAMES).map((id) => [id, `essences/${id}.png`]));
+// The one-off curios the wang / scene / init lanes place (the entity's own item_name string + image_file; the two
+// instruments' image_file is an animation xml over kantele.png / flute.png).
+export const ITEM_NAMES = {
+  kantele: "Kantele", flute: "Huilu", leukaluu_kantele: "Kantele hauen leukaluusta", evil_eye: "Paha Silmä",
+  greed_curse: "Eternal Wealth", gourd: "Refreshing gourd", utility_box: "Utility box",
+};
+export const ITEM_ICONS = {
+  kantele: "kantele.png", flute: "flute.png", leukaluu_kantele: "wands/custom/leukaluu_kantele.png", evil_eye: "evil_eye.png",
+  greed_curse: "greed_curse.png", gourd: "gourd.png", utility_box: "utility_box.png",
+};
+// The books / tablets (data/entities/items/books/): the eleven orb-room tablets + the lore books. Each is named by its
+// own booktitle* / item_book_* string; the tablets inherit base_book's emerald_tablet.png, the others carry book_small.png.
+export const BOOK_NAMES = {
+  book_00: "Emerald Tablet - volume I", book_01: "Emerald Tablet of Thoth", book_02: "Emerald Tablet - volume II", book_03: "Emerald Tablet - volume III",
+  book_04: "Emerald Tablet - volume IV", book_05: "Emerald Tablet - volume V", book_06: "Emerald Tablet - volume VI", book_07: "Emerald Tablet - volume VII",
+  book_08: "Emerald Tablet - volume VIII", book_09: "Emerald Tablet - volume IX", book_10: "Emerald Tablet - volume X",
+  book_corpse: "Tabula Smaragdina", book_tree: "Secretorum Hermetis", book_barren: "Adept’s Note", book_bunker: "Alchemist's Note", book_mestari: "A Cunning Contraption",
+  book_diamond: "Book of the Jewel", book_essences: "Tome of Essences", book_hint: "Book of Guidance", book_moon: "Book of Celestial Bodies",
+  book_music_a: "Alchemist's Notebook", book_music_b: "Research Notes", book_music_c: "Book of the Key", book_robot: "Musings of an Adventurer",
+  book_all_spells: "Map of Gnosis", book_s_a: "Notes on Grand Alchemy", book_s_b: "Notes on Grand Alchemy", book_s_c: "Notes on Grand Alchemy", book_s_d: "Notes on Grand Alchemy", book_s_e: "Notes on Grand Alchemy",
+};
+export const BOOK_ICONS = Object.fromEntries(Object.keys(BOOK_NAMES).map((id) => [id, /^book_(\d\d|corpse|tree)$/.test(id) ? "emerald_tablet.png" : id === "book_all_spells" ? "laboratory_tablet.png" : /^book_s_/.test(id) ? "book_s_small.png" : "book_small.png"]));
+// the notable props (src/generator/lib/spawn-report.mjs PROPS_RE). Props carry NO game UI names (they are physics
+// dressing — swept common.csv: no item_* keys), so these are clear display names; the icons are each
+// entity's own image_file (data/entities/props/*.xml), under props_gfx/ (the viewer's asset whitelist
+// covers it).
+export const PROP_NAMES = {
+  physics_barrel_oil: "Oil barrel", physics_barrel_radioactive: "Radioactive barrel", physics_barrel_water: "Water barrel", physics_barrel_burning: "Burning barrel",
+  physics_box_explosive: "Explosive box", physics_box_harmless: "Box", physics_crate: "Crate",
+  physics_propane_tank: "Propane tank", physics_pressure_tank: "Pressure tank",
+  suspended_tank_radioactive: "Suspended radioactive tank", suspended_tank_acid: "Suspended acid tank",
+  suspended_seamine: "Suspended seamine", physics_seamine: "Seamine", forcefield_generator: "Forcefield generator",
+};
+export const PROP_ICONS = {
+  physics_barrel_oil: "barrel_unstable.png", physics_barrel_radioactive: "barrel_radioactive.png", physics_barrel_water: "barrel_water.png", physics_barrel_burning: "barrel_burning.png",
+  physics_box_explosive: "tnt.png", physics_box_harmless: "box.png", physics_crate: "crate.png",
+  physics_propane_tank: "propane_tank.png", physics_pressure_tank: "pressure_tank.png",
+  suspended_tank_radioactive: "suspended_tank_radioactive.png", suspended_tank_acid: "suspended_tank_acid.png",
+  suspended_seamine: "seamine.png", physics_seamine: "seamine.png", forcefield_generator: "forcefield_generator.png",
+};
+
+// the display name of a spawn OR a loot entry (uses only id / materials / k; no category prefix)
+export function itemName(e) {
+  const id = String(e?.id ?? "");
+  if (id === "potion") return e.materials?.length ? `Potion of ${matName(e.materials[0])}` : "Potion";
+  if (id === "powder_stash") return e.materials?.length ? `Pouch of ${matName(e.materials[0])}` : "Powder Pouch";
+  if (HEART_NAMES[id]) return HEART_NAMES[id];
+  if (CHEST_NAMES[id]) return CHEST_NAMES[id];
+  if (EGG_NAMES[id]) return EGG_NAMES[id];
+  if (STONE_NAMES[id]) return STONE_NAMES[id];
+  if (ESSENCE_NAMES[id]) return ESSENCE_NAMES[id];
+  if (ITEM_NAMES[id]) return ITEM_NAMES[id];
+  if (BOOK_NAMES[id]) return BOOK_NAMES[id];
+  if (PROP_NAMES[id]) return PROP_NAMES[id];
+  if (BOSS_NAMES[id]) return `${BOSS_NAMES[id][0]} (${BOSS_NAMES[id][1]})`;
+  if (/^boss_/.test(id)) return humanize(id);
+  if (WAND_NAMES[id]) return WAND_NAMES[id];
+  if (/^experimental_wand/.test(id)) return "Experimental Wand";
+  if (/wand/.test(id) && id !== "wandstone") return "Wand";
+  const orb = /^orb_(\d+)$/.exec(id);
+  if (orb) return `Orb of True Knowledge #${Number(orb[1])}`;
+  if (id === "teleport_ending") return "Portal to The Laboratory";
+  if (id === "mystery_teleport") return "Portal to the Tower";
+  if (id === "mystery_teleport_back") return "Portal back to the Mountain";
+  if (/teleport/.test(id)) return `Portal (${humanize(id)})`;
+  if (id === "wandstone") return "Sauvan Ydin";
+  if (/^goldnugget/.test(id)) return "Gold Nugget";
+  if (e?.k === "perk" || e?.k === "spell") return humanize(id);
+  return humanize(id);
+}
+
+// a short dim qualifier for a SPAWN, or null; never repeats the name
+export function itemHint(s) {
+  let h = null;
+  if (s.k === "wand") {
+    const lvl = /^wand_level_(\d+)(_better)?$/.exec(s.id);
+    const uns = /^wand_unshuffle_(\d+)$/.exec(s.id);
+    if (lvl) h = `tier ${Number(lvl[1])}${lvl[2] ? " · better" : ""}`;
+    else if (uns) h = `tier ${Number(uns[1])} · no shuffle`;
+    if (s.shop) h = `${h ? `${h} · ` : ""}for sale`;
+    return h;
+  }
+  if (s.id === "heart_fullhp_temple") h = "Holy Mountain";
+  else if (s.id === "boss_sky_phase2_marker") h = "phase 2 marker";
+  else if (s.k === "perk") h = "perk";
+  else if (s.k === "spell") h = "shop spell";
+  else if ((s.k === "potion" || s.id === "powder_stash") && s.materials?.length > 1)
+    h = `also ${s.materials.slice(1).map(matName).join(", ")}`;
+  return h;
+}
+
+const wandLine = (w) =>
+  `${w.shuffle ? "shuffle" : "no shuffle"} · cast ${w.perCast} · delay ${(w.delay / 60).toFixed(2)}s · recharge ${(w.recharge / 60).toFixed(2)}s · mana ${w.mana} (+${w.charge}/s) · ${w.capacity} slots`;
+const spellsLine = (w) => (w.alwaysCast?.length ? `always: ${w.alwaysCast.join(", ")} · ` : "") + (w.spells?.length ? w.spells.join(" ") : "(no spells)");
+const wandShort = (c) => `${itemName(c)} [${c.wand.spells.slice(0, 4).join(" ")}${c.wand.spells.length > 4 ? " …" : ""}]`;
+const what = (c) => (c.wand ? wandShort(c) : itemName(c));
+
+// tooltip lines of one spawn (an array of strings; the first is the title)
+export function tooltip(s) {
+  const name = itemName(s), hint = itemHint(s);
+  const t = [`${name}${hint ? ` · ${hint}` : ""} (${s.x}, ${s.y})`];
+  if (s.wand) t.push(wandLine(s.wand), spellsLine(s.wand));
+  if (s.materials && !/^(Potion|Pouch) of /.test(name)) t.push(`contains ${s.materials.join(", ")}`); // a potion/pouch spawn's name already says it
+  if (s.contents) {
+    const gold = s.contents.filter((c) => /^goldnugget/.test(c.id)).length;
+    const rest = s.contents.filter((c) => !/^goldnugget|^chest_effect/.test(c.id));
+    t.push(rest.length || gold ? `holds ${[gold ? `${gold} gold nuggets` : null, ...rest.map(what)].filter(Boolean).join(", ")}` : "holds (nothing recorded)");
+    for (const c of s.contents) if (c.wand) t.push(`  ${spellsLine(c.wand)}`);
+  } else if (s.id === "chest_leggy") t.push("turns into a Leggy mimic; killing it drops the Leggy Feet perk"); // chest_leggy_death.lua: perk_spawn(LEGGY_FEET)
+  else if (s.k === "chest") t.push("contents: this chest has no on-open script");
+  if (s.to) t.push(`leads to (${s.to[0]}, ${s.to[1]})`);
+  if (s.drops) {
+    t.push(s.drops.length ? `drops ${s.drops.map(what).join(", ")}` : "drops nothing scripted");
+    for (const d of s.drops) if (d.wand) t.push(`  ${wandLine(d.wand)}`, `  ${spellsLine(d.wand)}`);
+  }
+  return t;
+}
+
+// Props are dense (~4.5k / world): drawn / hit-tested only zoomed IN. zF is the viewer's continuous zoom,
+// where a HIGHER zF = zoomed OUT (scale = 1 / 2^zF); props show for zF < PROP_MAX_ZF.
+export const PROP_MAX_ZF = 2;
+export const enabledAtZoom = (enabled, zF) => (zF < PROP_MAX_ZF || !enabled.has("prop") ? enabled : new Set([...enabled].filter((k) => k !== "prop")));
+
+export const visible = (spawns, enabled) => spawns.filter((s) => enabled.has(s.k));
+
+// nearest visible spawn within `radius` world px of (wx, wy), or null
+export function hit(spawns, enabled, wx, wy, radius) {
+  let best = null, bd = radius * radius;
+  for (const s of spawns) {
+    if (!enabled.has(s.k)) continue;
+    const d = (s.x - wx) ** 2 + (s.y - wy) ** 2;
+    if (d <= bd) { bd = d; best = s; }
+  }
+  return best;
+}
+
+// per-category counts of a spawn list
+export function counts(spawns) {
+  const c = {};
+  for (const s of spawns) c[s.k] = (c[s.k] ?? 0) + 1;
+  return c;
+}
+
+// The loading line / bar of the Wand / Items panel, from /gen/spawns-status/:seed
+// ({ state: ready | building | queued | none, label, frac 0..1, elapsed s }) -> { text, pct } (pct 0..100).
+export function describeSpawnLoad(st) {
+  const secs = (n) => `${Math.floor(n)} s`;
+  if (!st || st.state === "none") return { text: "starting…", pct: 0 };
+  if (st.state === "ready") return { text: "loading wands / items…", pct: 100 };
+  if (st.state === "queued") return { text: "waiting for the generator…", pct: 0 };
+  const pct = Math.max(0, Math.min(99, Math.round((st.frac ?? 0) * 100)));
+  return { text: `${st.label ?? "building"} · ${pct} %${st.elapsed >= 1 ? ` · ${secs(st.elapsed)}` : ""}`, pct };
+}

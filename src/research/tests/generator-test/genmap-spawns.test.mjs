@@ -1,0 +1,371 @@
+// The spawn overlay's pure logic (src/generator/viewer/genmap-spawns.mjs). METER-CLASS: E1 (laws).
+import fs from "node:fs";
+import path from "node:path";
+import { describe, test, expect } from "vitest";
+import { panelCats, SPAWN_CATS, catOf, defaultEnabled, enabledAtZoom, tooltip, visible, hit, counts, itemName, itemHint, MATERIAL_NAMES, BOSS_NAMES, EGG_NAMES, EGG_ICONS, STONE_NAMES, STONE_ICONS, ESSENCE_NAMES, ESSENCE_ICONS, ITEM_NAMES, ITEM_ICONS, BOOK_NAMES, BOOK_ICONS, PERK_ICON_FILES, perkIconPath, PROP_NAMES, PROP_ICONS, titleCase, humanize, spawnIconPath, describeSpawnLoad } from "../../../generator/viewer/genmap-spawns.mjs";
+import { findNoitaInstallDir } from "../../../generator/lib/game-mode.mjs";
+import { dataDir } from "../helpers/data.mjs";
+
+const S = [
+  { k: "orb", x: 100, y: 100, id: "orb_03" },
+  { k: "wand", x: 110, y: 100, id: "wand_level_02", wand: { shuffle: false, perCast: 2, delay: 30, recharge: 90, mana: 200, charge: 40, capacity: 6, spells: ["BOMB", "LIGHT_BULLET"], alwaysCast: ["BURST_2"] } },
+  { k: "chest", x: 500, y: 500, id: "chest_random", contents: [{ id: "goldnugget" }, { id: "goldnugget" }, { id: "potion", materials: ["water"] }, { id: "chest_effect" }] },
+  { k: "boss", x: 900, y: 900, id: "boss_pit", drops: [{ id: "spell:WORM_RAIN" }, { id: "wand_unshuffle_05", wand: { shuffle: false, perCast: 1, delay: 6, recharge: 30, mana: 90, charge: 30, capacity: 4, spells: ["A", "B", "C", "D", "E"], alwaysCast: [] } }] },
+  { k: "spell", x: 5, y: 5, id: "BOMB" },
+];
+
+describe("categories", () => {
+  test("every category has a colour + glyph; orbs / bosses / teleporters / wands default ON, hearts / shops OFF", () => {
+    for (const c of SPAWN_CATS) { expect(c.color).toMatch(/^#/); expect(c.glyph.length).toBeGreaterThan(0); }
+    const on = defaultEnabled();
+    for (const k of ["orb", "boss", "teleporter", "wand", "chest", "perk", "egg", "stone", "essence", "item"]) expect(on.has(k)).toBe(true);
+    expect(on.has("book")).toBe(false); // the tablets sit on the orbs: opt-in
+    for (const k of ["heart", "spell", "potion", "prop"]) expect(on.has(k)).toBe(false);
+    expect(catOf("zzz")).toBeUndefined();
+  });
+});
+
+describe("visible / counts / hit", () => {
+  test("visible keeps only enabled kinds (0 enabled -> none; the empty list -> none)", () => {
+    expect(visible(S, new Set())).toEqual([]);
+    expect(visible([], defaultEnabled())).toEqual([]);
+    expect(visible(S, new Set(["orb", "spell"])).map((s) => s.id)).toEqual(["orb_03", "BOMB"]);
+    expect(counts(S)).toEqual({ orb: 1, wand: 1, chest: 1, boss: 1, spell: 1 });
+  });
+  test("hit = the NEAREST visible spawn within the radius; none beyond it; disabled kinds are not hit", () => {
+    const on = new Set(["orb", "wand", "chest"]);
+    expect(hit(S, on, 108, 100, 20).id).toBe("wand_level_02"); // 2 px from the wand, 8 from the orb
+    expect(hit(S, on, 100, 100, 5).id).toBe("orb_03");
+    expect(hit(S, on, 300, 300, 50)).toBeNull();
+    expect(hit(S, new Set(["orb"]), 110, 100, 5)).toBeNull(); // the wand sits there but is disabled
+  });
+  test("props only show zoomed IN: zF 0/1 keep them, zF >= 2 (zoomed out; scale = 1/2^zF) drops them; other kinds untouched", () => {
+    const on = new Set(["orb", "prop"]);
+    expect([...enabledAtZoom(on, 0)]).toEqual(["orb", "prop"]);
+    expect([...enabledAtZoom(on, 1.9)]).toEqual(["orb", "prop"]);
+    expect([...enabledAtZoom(on, 2)]).toEqual(["orb"]);
+    expect([...enabledAtZoom(on, 7)]).toEqual(["orb"]);
+    const off = new Set(["orb"]);
+    expect(enabledAtZoom(off, 7)).toBe(off); // no prop category -> no copy
+  });
+});
+
+describe("tooltip", () => {
+  test("a wand shows its stats and spells; an always-cast is named", () => {
+    const t = tooltip(S[1]);
+    expect(t[0]).toBe("Wand · tier 2 (110, 100)");
+    expect(t[1]).toContain("no shuffle");
+    expect(t[1]).toContain("delay 0.50s");
+    expect(t[1]).toContain("recharge 1.50s");
+    expect(t[2]).toBe("always: BURST_2 · BOMB LIGHT_BULLET");
+  });
+  test("a chest folds its gold nuggets, drops the effect entity and names the rest", () => {
+    const t = tooltip(S[2]).join("\n");
+    expect(t).toContain("holds 2 gold nuggets, Potion of Water");
+    expect(t).not.toContain("chest effect");
+  });
+  test("a boss lists its drops (a wand drop expands to its stats)", () => {
+    const t = tooltip(S[3]).join("\n");
+    expect(t).toContain("drops Worm Rain, Wand [A B C D …]");
+    expect(t).toContain("4 slots");
+  });
+  test("a chest without a script says so (not 'holds nothing')", () => {
+    expect(tooltip({ k: "chest", x: 0, y: 0, id: "chest_x", contents: null }).join("\n")).toContain("no on-open script");
+  });
+  test("NO REPETITION: no category label prefix and no doubled name word in any title (text + HTML)", async () => {
+    const { tooltipHtml } = await import("../../../generator/viewer/genmap-tooltip.mjs");
+    const spawns = [
+      { k: "potion", x: 1, y: 1, id: "potion", materials: ["slime"] },
+      { k: "potion", x: 1, y: 1, id: "powder_stash", materials: ["silver"] },
+      { k: "heart", x: 1, y: 1, id: "heart" },
+      { k: "chest", x: 1, y: 1, id: "chest_random" },
+      { k: "boss", x: 1, y: 1, id: "boss_pit" },
+      { k: "wand", x: 1, y: 1, id: "wand_level_02" },
+      { k: "orb", x: 1, y: 1, id: "orb_03" },
+    ];
+    for (const s of spawns) {
+      const tt = tooltip(s)[0], hh = tooltipHtml(s, {});
+      const title = /<div class="ttl"[^>]*>(.*?)<\/div>/.exec(hh)[1];
+      for (const t of [tt, title]) {
+        for (const c of SPAWN_CATS) expect(t.toLowerCase()).not.toMatch(new RegExp(`^\\s*${c.label.replace(/[&/]/g, "\\$&")}\\s*:`));
+      }
+      expect(title).toBe(esc2(itemName(s)));
+      const word = itemName(s).split(" ")[0];
+      expect([...title.matchAll(new RegExp(`\\b${word}\\b`, "gi"))].length).toBe(1);
+    }
+    // the slime potion's title starts with its name and names Potion exactly once
+    const pot = /<div class="ttl"[^>]*>(.*?)<\/div>/.exec(tooltipHtml(spawns[0], {}))[1];
+    expect(pot).toMatch(/^Potion of Slime/);
+    expect((pot.match(/Potion/g) ?? []).length).toBe(1);
+  });
+});
+
+describe("teleporters + shops", () => {
+  test("a temple wand is marked for sale (in the hint, not a FOR SALE suffix)", () => {
+    expect(tooltip({ k: "wand", x: 0, y: 0, id: "wand_level_02", shop: true, wand: { shuffle: false, perCast: 1, delay: 6, recharge: 6, mana: 1, charge: 1, capacity: 1, spells: [], alwaysCast: [] } })[0]).toContain("for sale");
+  });
+  test("teleporters are always drawn, not listed in the panel; there is no shops category", () => {
+    expect(panelCats().some((c) => c.k === "teleporter")).toBe(false);
+    expect(defaultEnabled().has("teleporter")).toBe(true);
+    expect(SPAWN_CATS.some((c) => c.k === "shop")).toBe(false);
+  });
+  test("a teleporter tooltip names its destination", () => {
+    expect(tooltip({ k: "teleporter", x: 1, y: 2, id: "teleport", to: [-677, 280] }).join("\n")).toContain("leads to (-677, 280)");
+  });
+});
+
+describe("itemName", () => {
+  test("potions and pouches name their material", () => {
+    expect(itemName({ id: "potion", materials: ["slime"] })).toBe("Potion of Slime");
+    expect(itemName({ id: "potion", materials: ["magic_liquid_random_polymorph"] })).toBe("Potion of Chaotic Polymorphine");
+    expect(itemName({ id: "potion" })).toBe("Potion");
+    expect(itemName({ id: "potion", materials: ["foo_bar"] })).toBe("Potion of Foo Bar");
+    expect(itemName({ id: "powder_stash", materials: ["silver"] })).toBe("Pouch of Silver");
+  });
+  test("hearts and chests use the game's own names", () => {
+    expect(itemName({ id: "heart" })).toBe("Extra Max HP");
+    expect(itemName({ id: "heart_fullhp_temple" })).toBe("Full Health Regeneration");
+    expect(itemHint({ k: "heart", id: "heart_fullhp_temple" })).toBe("Holy Mountain");
+    expect(itemName({ id: "chest_random" })).toBe("Treasure Chest");
+    expect(itemName({ id: "chest_light" })).toBe("Coral Chest");
+    expect(itemName({ id: "chest_mimic" })).toBe("Matkija (Mimic)");
+  });
+  test("bosses carry their wiki nicknames; unknown boss ids humanize", () => {
+    expect(itemName({ id: "boss_pit" })).toBe("Sauvojen tuntija (Connoisseur of Wands)");
+    expect(itemName({ id: "boss_pyramid" })).toBe("Kolmisilmän koipi (Three-Eye's Legs)");
+    expect(itemName({ id: "boss_zzz_top" })).toBe("Zzz Top");
+  });
+  test("wands, orbs, portals, perk / spell spawns and loot specials", () => {
+    expect(itemName({ id: "wand_good_2" })).toBe("Wand of Destruction");
+    expect(itemName({ id: "orb_03" })).toBe("Orb of True Knowledge #3");
+    expect(itemName({ id: "teleport_ending" })).toBe("Portal to The Laboratory");
+    expect(itemName({ id: "teleport_teleroom_3" })).toBe("Portal (Teleroom 3)");
+    expect(itemName({ k: "spell", id: "BOMB" })).toBe("Bomb");
+    expect(itemHint({ k: "spell", id: "BOMB" })).toBe("shop spell");
+    expect(itemName({ id: "perk" })).toBe("Perk");
+    expect(itemName({ id: "spell:WORM_RAIN" })).toBe("Worm Rain");
+    expect(itemName({ id: "wandstone" })).toBe("Sauvan Ydin");
+    expect(itemName({ id: "goldnugget_200" })).toBe("Gold Nugget");
+  });
+  test("eggs use the game's own names; an unnamed egg id humanizes", () => {
+    expect(itemName({ id: "egg_fire" })).toBe("Toasty egg");
+    expect(itemName({ id: "egg_worm" })).toBe("Wiggling egg");
+    expect(itemName({ id: "egg_purple" })).toBe("Chilly egg");
+    expect(itemName({ id: "egg_slime" })).toBe("Slimy egg");
+    expect(itemName({ id: "egg_hollow" })).toBe("Hollow egg");
+    expect(itemName({ id: "egg_monster" })).toBe("Egg Monster"); // the game shows it as plain "Egg"
+    expect(itemName({ id: "egg_zzz" })).toBe("Egg Zzz");
+  });
+  test("the stones use the game's own names (Ukkoskivi & friends); unknown ids humanize", () => {
+    expect(itemName({ id: "thunderstone" })).toBe("Ukkoskivi");
+    expect(itemName({ id: "brimstone" })).toBe("Kiuaskivi");
+    expect(itemName({ id: "waterstone" })).toBe("Vuoksikivi");
+    expect(itemName({ id: "stonestone" })).toBe("Tannerkivi");
+    expect(itemName({ id: "musicstone" })).toBe("Kuulokivi");
+    expect(itemName({ id: "beamstone" })).toBe("Sädekivi");
+    expect(itemName({ id: "poopstone" })).toBe("Kakkakikkare");
+    expect(itemName({ id: "zzzstone" })).toBe("Zzzstone");
+  });
+  test("a stone spawn carries its entity's own sprite", () => {
+    expect(spawnIconPath({ k: "stone", id: "thunderstone" })).toBe("items_gfx/smallgem_03.png"); // the game's own image_file
+    expect(spawnIconPath({ k: "stone", id: "poopstone" })).toBe("items_gfx/kakke.png");
+    expect(spawnIconPath({ k: "stone", id: "brimstone" })).toBe("items_gfx/brimstone.png");
+  });
+  test("the props use clear display names (the game gives props no UI names) and their own sprites", () => {
+    expect(itemName({ id: "physics_barrel_oil" })).toBe("Oil barrel");
+    expect(itemName({ id: "physics_box_explosive" })).toBe("Explosive box");
+    expect(itemName({ id: "forcefield_generator" })).toBe("Forcefield generator");
+    expect(itemName({ id: "physics_zzz" })).toBe("Physics Zzz"); // an unlisted prop id humanizes
+    expect(spawnIconPath({ k: "prop", id: "physics_barrel_oil" })).toBe("props_gfx/barrel_unstable.png"); // the game's own image_file
+    expect(spawnIconPath({ k: "prop", id: "physics_box_explosive" })).toBe("props_gfx/tnt.png");
+    expect(spawnIconPath({ k: "prop", id: "physics_seamine" })).toBe("props_gfx/seamine.png");
+  });
+  test("the runestones + the wandstone are stones with the game's own names and sprites", () => {
+    expect(itemName({ id: "runestone_fireball" })).toBe("Runestone of fire");
+    expect(itemName({ id: "runestone_laser" })).toBe("Runestone of light");
+    expect(itemName({ id: "runestone_metal" })).toBe("Runestone of Metal");
+    expect(spawnIconPath({ k: "stone", id: "runestone_fireball" })).toBe("items_gfx/runestones/runestone_fireball.png");
+    expect(spawnIconPath({ k: "stone", id: "wandstone" })).toBe("items_gfx/goldnugget_01.png");
+  });
+  test("the essences use the game's names (essence_laser = Earth, essence_alcohol = Spirits) and their own sprites", () => {
+    expect(itemName({ id: "essence_fire" })).toBe("Essence of Fire");
+    expect(itemName({ id: "essence_water" })).toBe("Essence of Water");
+    expect(itemName({ id: "essence_air" })).toBe("Essence of Air");
+    expect(itemName({ id: "essence_laser" })).toBe("Essence of Earth");
+    expect(itemName({ id: "essence_alcohol" })).toBe("Essence of Spirits");
+    expect(spawnIconPath({ k: "essence", id: "essence_laser" })).toBe("items_gfx/essences/essence_laser.png");
+    expect(catOf("essence").label).toBe("Essences");
+  });
+  test("curios + books: the game's names; sprites where a plain png exists, the category glyph otherwise", () => {
+    expect(itemName({ id: "evil_eye" })).toBe("Paha Silm\u00e4");
+    expect(itemName({ id: "greed_curse" })).toBe("Eternal Wealth");
+    expect(itemName({ id: "flute" })).toBe("Huilu");
+    expect(spawnIconPath({ k: "item", id: "gourd" })).toBe("items_gfx/gourd.png");
+    expect(spawnIconPath({ k: "item", id: "zzz" })).toBeNull();
+    expect(itemName({ id: "book_00" })).toBe("Emerald Tablet - volume I");
+    expect(itemName({ id: "book_essences" })).toBe("Tome of Essences");
+    expect(spawnIconPath({ k: "book", id: "book_03" })).toBe("items_gfx/emerald_tablet.png");
+    expect(spawnIconPath({ k: "book", id: "book_hint" })).toBe("items_gfx/book_small.png");
+  });
+  test("a perk's icon is its ui_icon file: the nine perks whose file is not the lower-cased id are mapped (Moon Radar -> radar_moon)", () => {
+    expect(perkIconPath("MOON_RADAR")).toBe("ui_gfx/perk_icons/radar_moon.png");
+    expect(perkIconPath("perk:FOOD_CLOCK")).toBe("ui_gfx/perk_icons/mystery_eggplant.png");
+    expect(perkIconPath("EXTRA_HP")).toBe("ui_gfx/perk_icons/extra_hp.png");
+  });
+  test("a Leggy chest's tooltip says what it really is (its death drops the Leggy Feet perk), not 'no on-open script'", () => {
+    const t = tooltip({ k: "chest", x: 1, y: 2, id: "chest_leggy", contents: null });
+    expect(t.join("\n")).toMatch(/Leggy Feet/);
+    expect(t.join("\n")).not.toMatch(/no on-open script/);
+    expect(tooltip({ k: "chest", x: 1, y: 2, id: "chest_random", contents: null }).join("\n")).toMatch(/no on-open script/);
+  });
+  test("an egg spawn carries its entity's own sprite; other kinds keep theirs", () => {
+    expect(spawnIconPath({ k: "egg", id: "egg_fire" })).toBe("items_gfx/egg_red.png"); // egg_fire reuses egg_red's sprite
+    expect(spawnIconPath({ k: "egg", id: "egg_hollow" })).toBe("items_gfx/egg_slime.png");
+    expect(spawnIconPath({ k: "egg", id: "egg_monster" })).toBe("items_gfx/egg.png");
+    expect(spawnIconPath({ k: "egg", id: "egg_unknown" })).toBe("items_gfx/egg.png");
+    expect(spawnIconPath({ k: "perk", id: "EXTRA_HP" })).toBe("ui_gfx/perk_icons/extra_hp.png");
+    expect(spawnIconPath({ k: "potion", id: "potion" })).toBeNull();
+  });
+  test("titleCase + humanize keep diacritics", () => {
+    expect(titleCase("chaotic polymorphine")).toBe("Chaotic Polymorphine");
+    expect(titleCase("mämmi")).toBe("Mämmi");
+    expect(humanize("SAVING_GRACE")).toBe("Saving Grace");
+    expect(humanize("teleport_bunker_back")).toBe("Bunker Back");
+  });
+});
+
+describe("itemHint", () => {
+  test("wand tiers, better / no shuffle / for sale", () => {
+    expect(itemHint({ k: "wand", id: "wand_level_05_better" })).toBe("tier 5 · better");
+    expect(itemHint({ k: "wand", id: "wand_unshuffle_03" })).toBe("tier 3 · no shuffle");
+    expect(itemHint({ k: "wand", id: "wand_level_02", shop: true })).toBe("tier 2 · for sale");
+    expect(itemHint({ k: "wand", id: "wand_vihta", shop: true })).toBe("for sale");
+  });
+  test("a plain heart has no hint; a multi-material potion names the rest", () => {
+    expect(itemHint({ k: "heart", id: "heart" })).toBeNull();
+    expect(itemHint({ k: "heart", id: "heart_evil" })).toBeNull();
+    expect(itemHint({ k: "potion", id: "potion", materials: ["slime", "water"] })).toBe("also Water");
+    expect(itemHint({ k: "boss", id: "boss_sky_phase2_marker" })).toBe("phase 2 marker");
+    expect(itemHint({ k: "perk", id: "SAVING_GRACE" })).toBe("perk");
+  });
+});
+
+// DATA-BACKED: the names above are the game's own (data/translations/common.csv + materials.xml)
+const CSV = [dataDir && path.join(dataDir, "translations/common.csv"), findNoitaInstallDir() && path.join(findNoitaInstallDir(), "data/translations/common.csv")].filter(Boolean).find((p) => fs.existsSync(p));
+
+describe.skipIf(!CSV || !dataDir)("game-data names", () => {
+  const en = {};
+  for (const line of fs.readFileSync(CSV, "utf8").split("\n")) {
+    const m = /^([^,]+),("?)(.*?)\2,/.exec(line);
+    if (m && m[1] !== "current_language") en[m[1]] = m[3];
+  }
+  const uiNames = {};
+  const xml = fs.readFileSync(path.join(dataDir, "materials.xml"), "utf8");
+  for (const m of xml.matchAll(/<(CellData|CellDataChild|Cell)\b[^>]*>/g)) {
+    const nm = /name="([^"]+)"/.exec(m[0]), un = /ui_name="([^"]+)"/.exec(m[0]);
+    if (nm && un) uiNames[nm[1]] ??= un[1].replace(/^\$/, "");
+  }
+  test("MATERIAL_NAMES matches the game's translations", () => {
+    for (const [m, name] of Object.entries(MATERIAL_NAMES)) {
+      expect(uiNames[m], `material ${m} has a ui_name in materials.xml`).toBeTruthy();
+      expect(name.toLowerCase()).toBe(en[uiNames[m]].toLowerCase());
+    }
+  });
+  test("chest + heart names match the game's translations", () => {
+    expect(en.item_chest_treasure.toLowerCase()).toBe("treasure chest");
+    expect(en.item_chest_light.toLowerCase()).toBe("coral chest");
+    expect(en.item_chest_dark.toLowerCase()).toBe("dark chest");
+    expect(en.item_heart.toLowerCase()).toBe("extra max hp");
+    expect(en.item_heart_fullhp.toLowerCase()).toBe("full health regeneration");
+  });
+  test("boss real names match the game's translations", () => {
+    for (const [id, [real]] of Object.entries(BOSS_NAMES)) {
+      const key = `animal_${id}`;
+      if (en[key] != null) expect(real.toLowerCase()).toBe(en[key].toLowerCase());
+    }
+  });
+  test("egg names match the game's translations; the icons are each entity's own image_file", () => {
+    for (const [id, name] of Object.entries(EGG_NAMES)) {
+      expect(en[`item_egg_${id.replace(/^egg_/, "")}`]?.toLowerCase(), `item_egg_${id.replace(/^egg_/, "")} in common.csv`).toBe(name.toLowerCase());
+      const xml = fs.readFileSync(path.join(dataDir, `entities/items/pickup/${id}.xml`), "utf8");
+      expect(/image_file="data\/items_gfx\/([^"]+)"/.exec(xml)[1]).toBe(EGG_ICONS[id]);
+    }
+  });
+  test("stone names match the game's translations; the icons are each entity's own image_file", () => {
+    for (const [id, name] of Object.entries(STONE_NAMES)) {
+      const key = { poopstone: "item_kakka", beamstone: "item_mega_beam_stone" }[id] ?? `item_${id}`;
+      expect(en[key]?.toLowerCase(), `${key} in common.csv`).toBe(name.toLowerCase());
+      const rel = /^runestone_/.test(id) ? `runestones/${id}` : id;
+      const xml = fs.readFileSync(path.join(dataDir, `entities/items/pickup/${rel}.xml`), "utf8");
+      expect(/image_file="data\/items_gfx\/([^"]+)"/.exec(xml)[1]).toBe(STONE_ICONS[id]);
+    }
+  });
+  // the entity's own name key ($item_name / $ui name) and sprite, resolved against the translations; an animation xml
+  // (kantele.xml, flute.xml) resolves to the png its Sprite names
+  const ownName = (xml) => (/item_name="\$([^"]+)"/.exec(xml) ?? /\bname="\$([^"]+)"/.exec(xml))?.[1];
+  const ownSprite = (xml, fallback = null) => {
+    const img = /image_file="data\/items_gfx\/([^"]+)"/.exec(xml)?.[1];
+    if (!img) return fallback;
+    if (!img.endsWith(".xml")) return img;
+    return /filename="data\/items_gfx\/([^"]+)"/.exec(fs.readFileSync(path.join(dataDir, `items_gfx/${img}`), "utf8"))[1];
+  };
+  const read = (rel) => fs.readFileSync(path.join(dataDir, `entities/${rel}.xml`), "utf8");
+  test("essence names + sprites are each entity's own (the ids are the old internal names)", () => {
+    for (const [id, name] of Object.entries(ESSENCE_NAMES)) {
+      const xml = read(`items/pickup/${id}`);
+      expect(en[ownName(xml)]?.toLowerCase(), ownName(xml)).toBe(name.toLowerCase());
+      expect(ownSprite(xml)).toBe(ESSENCE_ICONS[id]);
+    }
+  });
+  test("curio names + sprites are each entity's own", () => {
+    for (const [id, name] of Object.entries(ITEM_NAMES)) {
+      const xml = read(/^(kantele|flute|leukaluu_kantele)$/.test(id) ? `items/${id}` : `items/pickup/${id}`);
+      expect(en[ownName(xml)]?.toLowerCase(), ownName(xml)).toBe(name.toLowerCase());
+      expect(ownSprite(xml)).toBe(ITEM_ICONS[id]);
+    }
+  });
+  test("book names + sprites are each entity's own (a tablet without its own sprite inherits base_book's)", () => {
+    const base = ownSprite(read("items/books/base_book"));
+    for (const [id, name] of Object.entries(BOOK_NAMES)) {
+      const xml = read(`items/books/${id}`);
+      expect(en[ownName(xml)]?.trim().toLowerCase(), ownName(xml)).toBe(name.toLowerCase());
+      expect(ownSprite(xml, base)).toBe(BOOK_ICONS[id]);
+    }
+  });
+  test("PERK_ICON_FILES lists exactly the perks whose ui_icon is not the lower-cased id", () => {
+    const lua = fs.readFileSync(path.join(dataDir, "scripts/perks/perk_list.lua"), "utf8");
+    const ids = [...lua.matchAll(/^\t\tid\s*=\s*"([A-Z0-9_]+)"/gm)];
+    const got = {};
+    ids.forEach((m, i) => {
+      const icon = /ui_icon\s*=\s*"data\/ui_gfx\/perk_icons\/([^"]+)\.png"/.exec(lua.slice(m.index, ids[i + 1]?.index ?? lua.length))?.[1];
+      if (icon && icon !== m[1].toLowerCase()) got[m[1].toLowerCase()] = icon;
+    });
+    expect(PERK_ICON_FILES).toEqual(got);
+  });
+  test("prop icons are each entity's own image_file (props_gfx is on the viewer's asset whitelist)", () => {
+    const D = dataDir;
+    for (const [id, icon] of Object.entries(PROP_ICONS)) {
+      const xml = fs.readFileSync(path.join(D, `entities/props/${id}.xml`), "utf8");
+      expect(/image_file="data\/props_gfx\/([^"]+)"/.exec(xml)[1], `${id}.xml image_file`).toBe(icon);
+      expect(fs.existsSync(path.join(D, "props_gfx", icon)), `${icon} exists`).toBe(true);
+    }
+  });
+});
+
+// local esc for the no-repetition law (imports the real one where possible)
+import { esc as esc2 } from "../../../generator/viewer/genmap-tooltip.mjs";
+
+describe("describeSpawnLoad (the panel's progress line)", () => {
+  test("none / queued / building / ready", () => {
+    expect(describeSpawnLoad(null)).toEqual({ text: "starting…", pct: 0 });
+    expect(describeSpawnLoad({ state: "none" })).toEqual({ text: "starting…", pct: 0 });
+    expect(describeSpawnLoad({ state: "queued" })).toEqual({ text: "waiting for the generator…", pct: 0 });
+    expect(describeSpawnLoad({ state: "ready", frac: 1 })).toEqual({ text: "loading wands / items…", pct: 100 });
+    expect(describeSpawnLoad({ state: "building", label: "running the biome scripts", frac: 0.4178, elapsed: 8.6 })).toEqual({ text: "running the biome scripts · 42 % · 8 s", pct: 42 });
+  });
+  test("building never reads 100 % (the report is not delivered yet) nor a negative / missing fraction; no elapsed under 1 s", () => {
+    expect(describeSpawnLoad({ state: "building", label: "x", frac: 1, elapsed: 0.2 })).toEqual({ text: "x · 99 %", pct: 99 });
+    expect(describeSpawnLoad({ state: "building", frac: -3, elapsed: 0 })).toEqual({ text: "building · 0 %", pct: 0 });
+    expect(describeSpawnLoad({ state: "building" }).pct).toBe(0);
+  });
+});

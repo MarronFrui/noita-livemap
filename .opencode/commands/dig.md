@@ -6,7 +6,7 @@ You are entering dig mode for: $ARGUMENTS
 
 Live repo state (this shell block, not handovers):
 
-!`git log --oneline -3 && git status --short && (git config core.hooksPath || echo "(hooksPath unset — run: git config core.hooksPath .githooks)") && echo "--- open issues:" && grep -n "^- \[ \] \*\*I[0-9]" research/ISSUES.md | sed 's/(opened.*//' && echo "--- registry positions (head entry → next dig $(( $(grep -oE "\\([0-9]+\\) — dig #[0-9]+" research/ABOUT_MATH.md | tail -1 | grep -oE "[0-9]+$") + 1 )):" && grep -oE "\\([0-9]+\\) — dig #[0-9]+" research/ABOUT_MATH.md | tail -1`
+!`git log --oneline -3 && git status --short && (git config core.hooksPath || echo "(hooksPath unset — run: git config core.hooksPath .githooks)") && echo "--- open issues:" && grep -n "^- \[ \] \*\*I[0-9]" src/research/ISSUES.md | sed 's/(opened.*//' && echo "--- registry positions (head entry → next dig $(( $(grep -oE "\\([0-9]+\\) — dig #[0-9]+" src/research/ABOUT_MATH.md | tail -1 | grep -oE "[0-9]+$") + 1 )):" && grep -oE "\\([0-9]+\\) — dig #[0-9]+" src/research/ABOUT_MATH.md | tail -1`
 
 Protocol — every step is mandatory; if you cannot complete one, stop the
 dig and report why instead of improvising (rules = AGENTS.md charter):
@@ -21,8 +21,8 @@ dig and report why instead of improvising (rules = AGENTS.md charter):
 2. **Predict-then-read**: write your expected law in 1–2 sentences
    BEFORE opening the disasm; label agree/refute after.
 3. **Full-window extraction**: dated-extract every enclosing
-   function prologue→ret into `research/extractions/` — by default
-   `research/scripts/re-ghidra.sh asm research/extractions/ghidra-full <va,...>`
+   function prologue→ret into `src/research/extractions/` — by default
+   `src/research/scripts/re-ghidra.sh asm src/research/extractions/ghidra-full <va,...>`
    (whole min..max span, gap-filled; I73) or REA `analyze_function`, NOT
    a hand-picked objdump window — and add a manifest row (the cite gate
    `npm run re:cites` refuses partial windows) (file, VA range, tool, exe md5 = C13). Re-derive EVERY number

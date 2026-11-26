@@ -1,0 +1,96 @@
+// The spawn tooltips as game-style HTML (src/generator/viewer/genmap-tooltip.mjs). METER-CLASS: E1 (laws).
+import { describe, test, expect } from "vitest";
+import { wandHtml, tooltipHtml, spellSlot, esc } from "../../../generator/viewer/genmap-tooltip.mjs";
+import { parseSpellMeta, loadSpellMeta, readAsset } from "../../../generator/server/ui-assets.mjs";
+import { dataDir, hasNoitaData } from "../helpers/data.mjs";
+
+const meta = { BOMB: { icon: "ui_gfx/gun_actions/bomb.png", frame: "projectile", name: "Bomb" }, BURST_2: { icon: "ui_gfx/gun_actions/burst_2.png", frame: "draw_many", name: "Burst" } };
+const wand = { shuffle: false, perCast: 2, delay: 30, recharge: 90, mana: 200, charge: 40, capacity: 4, spread: 0, sprite: "items_gfx/machinegun.xml", spells: ["BOMB"], alwaysCast: ["BURST_2"] };
+
+describe("wandHtml", () => {
+  test("stat rows in game units (frames -> seconds), sprite, always-cast marked, free slots drawn", () => {
+    const h = wandHtml(wand, meta);
+    expect(h).toContain("0.50 s");
+    expect(h).toContain("1.50 s");
+    expect(h).toContain("/gen/asset/items_gfx/machinegun.xml");
+    expect(h).toContain('class="sp ac"');
+    expect((h.match(/sp empty/g) ?? []).length).toBe(3); // capacity 4, 1 filled
+    expect(h).not.toContain("Spread"); // 0 spread hidden
+  });
+  test("0 spells, capacity 0 and no sprite do not break it", () => {
+    expect(() => wandHtml({ ...wand, spells: [], alwaysCast: [], capacity: 0, sprite: null }, meta)).not.toThrow();
+  });
+  test("the always-cast slot carries the game's own badge (b:ppgr: a plain slot read as 'not displayed')", () => {
+    const h = wandHtml(wand, meta);
+    expect(h).toContain('class="acbadge"');
+    expect(h).toContain("ui_gfx/perk_icons/always_cast.png");
+    expect(h.match(/acbadge/g).length).toBe(1); // exactly the always-cast slot wears it
+  });
+});
+
+describe("tooltipHtml", () => {
+  test("chest: gold collapses, wand loot gets a full panel; text is escaped", () => {
+    const h = tooltipHtml({ k: "chest", x: 1, y: 2, id: "chest_<b>", contents: [{ id: "goldnugget" }, { id: "goldnugget" }, { id: "wand_x", wand }] }, meta);
+    expect(h).toContain("2 gold nuggets");
+    expect(h).toContain('class="wand"');
+    expect(h).not.toContain("chest_<b>");
+    expect(esc("<&>")).toBe("&lt;&amp;&gt;");
+  });
+  test("unknown spell id -> a text slot", () => expect(spellSlot("ZZZ", meta)).toContain("unk"));
+  test("a spell's tooltip names use the game's own name, not the humanized id (b:y425)", () => {
+    // a spell spawn's title
+    expect(tooltipHtml({ k: "spell", x: 1, y: 2, id: "BOMB" }, meta)).toContain(">Bomb</div>");
+    expect(tooltipHtml({ k: "spell", x: 1, y: 2, id: "CLUSTERMOD" }, { CLUSTERMOD: { name: "Clusterbolt" } })).toContain(">Clusterbolt</div>");
+    // no meta name -> the humanized id fallback still works
+    expect(tooltipHtml({ k: "spell", x: 1, y: 2, id: "CLUSTERMOD" }, {})).toContain(">Clustermod</div>");
+    // a spell slot's hover title
+    expect(spellSlot("BOMB", meta)).toContain('title="Bomb"');
+    // a loot spell card names the game's name
+    expect(tooltipHtml({ k: "chest", x: 1, y: 2, id: "chest_x", contents: [{ id: "spell:BOMB" }] }, meta)).toContain(" Bomb</div>");
+  });
+  test("title = the item name + hint, no category prefix; a boss wand drop names the Wand above its panel", () => {
+    const h = tooltipHtml({ k: "boss", x: 1, y: 2, id: "boss_pit", drops: [{ id: "wand_good_2", wand }] }, meta);
+    expect(h).toContain('class="ttl" style="color:#ff4d4d">Sauvojen tuntija (Connoisseur of Wands)</div>');
+    expect(h).toContain('<div class="iname">Wand of Destruction</div>');
+    expect(h).toContain('class="wand"');
+  });
+  test("a chest names its loot under Contents (hearts, potions); a wand card gets the iname line", () => {
+    const h = tooltipHtml({ k: "chest", x: 1, y: 2, id: "chest_random", contents: [{ id: "heart" }, { id: "potion", materials: ["water"] }, { id: "wand_x", wand }] }, meta);
+    expect(h).toContain('<div class="sec">Contents</div>');
+    expect(h).toContain("Extra Max HP");
+    expect(h).toContain("Potion of Water");
+    expect(h).toContain('<div class="iname">Wand</div>');
+  });
+  test("a tiered wand drop carries its tier hint on the name line (loot has no k)", () => {
+    const h = tooltipHtml({ k: "boss", x: 1, y: 2, id: "boss_pit", drops: [{ id: "wand_unshuffle_05", wand }, { id: "wand_level_06_better", wand }] }, meta);
+    expect(h).toContain('<div class="iname">Wand <span class="dim">· tier 5 · no shuffle</span></div>');
+    expect(h).toContain('<div class="iname">Wand <span class="dim">· tier 6 · better</span></div>');
+  });
+  test("a slime potion spawn: the name says the material; no 'contains ...' line", () => {
+    const h = tooltipHtml({ k: "potion", x: 1, y: 2, id: "potion", materials: ["slime"] }, meta);
+    expect(h).toContain("Potion of Slime");
+    expect(h).not.toContain("contains slime");
+  });
+  test("a shop wand's for-sale flag rides the hint, not a separate <i>", () => {
+    const h = tooltipHtml({ k: "wand", x: 1, y: 2, id: "wand_level_02", shop: true }, meta);
+    expect(h).toContain("for sale");
+    expect(h).not.toContain("<i>");
+  });
+});
+
+describe("ui-assets", () => {
+  test("parseSpellMeta reads icon + type frame; readAsset refuses traversal / non-ui paths", () => {
+    const m = parseSpellMeta('\t{\n\t\tid = "BOMB",\n\t\tname = "$action_bomb",\n\t\tsprite = "data/ui_gfx/gun_actions/bomb.png",\n\t\ttype = ACTION_TYPE_PROJECTILE,\n\t},\n');
+    expect(m.BOMB).toEqual({ icon: "ui_gfx/gun_actions/bomb.png", frame: "projectile", key: "action_bomb", name: null });
+    expect(readAsset("/tmp", "../etc/passwd")).toBeNull();
+    expect(readAsset("/tmp", "scripts/gun/gun_actions.lua")).toBeNull();
+  });
+  test.skipIf(!hasNoitaData)("loadSpellMeta resolves the game's own spell names from common.csv (b:y425)", () => {
+    const meta = loadSpellMeta(dataDir);
+    expect(meta.CLUSTERMOD.name).toBe("Clusterbolt"); // the humanized id said "Clustermod"
+    expect(meta.BOUNCE_SPARK.name).toBe("Bubbly bounce");
+    expect(meta.CHAOS_POLYMORPH_FIELD.name).toBe("Circle of unstable metamorphosis");
+    expect(meta.SPELLS_TO_POWER.name).toBe("Spells to Power");
+    expect(meta.BOMB.name).toBe("Bomb");
+  });
+});

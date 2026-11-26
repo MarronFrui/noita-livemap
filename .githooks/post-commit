@@ -2,4 +2,4 @@
 # Every executed commit gets journaled — /verify + /status detect bypasses
 # (--no-verify or hooksPath unset) as commits whose publish had no matching
 # gate-journal entries. Third mode of the shared gate script.
-exec node "$(git rev-parse --show-toplevel)/research/scripts/precommit-gates.mjs" post-commit
+exec node "$(git rev-parse --show-toplevel)/src/research/scripts/precommit-gates.mjs" post-commit

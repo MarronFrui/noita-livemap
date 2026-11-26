@@ -8,18 +8,18 @@
     "**/dist/**": true,
     "tools/**": true,
     "vendor/**": true,
-    "research/out/**": true,
-    "research/extractions/**": true,
-    "research/re/target/**": true,
-    "research/mapcap/out/**": true
+    "src/research/out/**": true,
+    "src/research/extractions/**": true,
+    "src/research/re/target/**": true,
+    "src/research/mapcap/out/**": true
   },
   "search.exclude": {
     "tools/**": true,
     "vendor/**": true,
-    "research/out/**": true,
-    "research/extractions/**": true,
-    "research/re/target/**": true,
-    "research/mapcap/out/**": true,
+    "src/research/out/**": true,
+    "src/research/extractions/**": true,
+    "src/research/re/target/**": true,
+    "src/research/mapcap/out/**": true,
     "dist/**": true
   },
   "search.followSymlinks": false,

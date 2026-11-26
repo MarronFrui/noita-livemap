@@ -2,8 +2,8 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
-    // the generator suite (tests/) + the research suite (research/tests/: exe byte pins, RE tooling, capture analysis)
-    include: ["tests/**/*.test.mjs", "research/tests/**/*.test.mjs"],
+    // generator-test/ (the generator's regression suite) + research-test/ (exe byte pins, RE tooling, capture contracts)
+    include: ["src/research/tests/**/*.test.mjs"],
     environment: "node",
     // wang fills are ~10 ms/area, goldens + oracle tests do a few full fills;
     // keep ample headroom for slower WSL-mount access to game data.
