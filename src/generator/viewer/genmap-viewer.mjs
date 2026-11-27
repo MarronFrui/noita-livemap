@@ -26,6 +26,10 @@
 //    generation progress and every one-shot message on the next frame).
 //    Priority: notice (transient, expires) > server unreachable >
 //    generation failed > generating > failed tiles > loading tiles > idle.
+//
+// 4. Generation progress bar  (genProgress) — the same view, as a fraction: the
+//    page draws a bar under the status line while a world is being generated,
+//    whatever message the line shows (a notice does not hide the progress).
 
 export const TILE_RETRY_MS = [2000, 4000, 8000, 16000];
 export const TILE_RETRY_MAX_MS = 30000;
@@ -150,12 +154,23 @@ export function composeStatus(v) {
   else if (v.gen?.failed) text = `generation failed — ${String(v.gen.failed).split("\n")[0].slice(0, 160)}`; // the in-page generator's worker died (out of memory, a bug): say so, do not sit on a progress line
   else if (v.gen && !v.gen.ready) {
     const errs = v.gen.errors?.length ? ` — ${v.gen.errors.length} errors` : "";
-    text = `generating seed ${v.seed}: ${v.gen.done}/${v.gen.total} areas${errs}…${pending ? ` (${pending} tiles queued)` : ""}`;
+    // the world has not counted its areas yet (total 0): say so instead of a bare "0/0 areas"
+    const count = v.gen.total > 0 ? `${v.gen.done}/${v.gen.total} areas` : "preparing the world";
+    text = `generating seed ${v.seed}: ${count}${errs}…${pending ? ` (${pending} tiles queued)` : ""}`;
   } else if (failed) text = `${failed} tile${failed > 1 ? "s" : ""} failed — retrying (seed ${v.seed}, z${v.z})${pending ? ` · loading ${pending}` : ""}`;
   else if (pending) text = `loading ${pending} tiles… (seed ${v.seed}, z${v.z})`;
   else text = `seed ${v.seed}, z${v.z} — canvas px; world px = canvas − (${v.originX ?? 17920}, 31744)`;
   if (v.marker && v.marker.seed === v.seed) text += ` · ${v.marker.biome ?? ""} (${Math.round(v.marker.wx)}, ${Math.round(v.marker.wy)})`;
   return text;
+}
+
+// The generation progress bar: null when no world is being generated for this seed, else { frac, done, total } — frac in 0..1,
+// or null while the world has not counted its areas yet (total 0: the page shows an indeterminate bar). Only a live generation
+// shows one: ready, failed, an unreachable server and an unknown status (gen null) show none.
+export function genProgress(v) {
+  if (v.seed == null || !v.gen || v.gen.ready || v.gen.failed || v.unreachable) return null;
+  const done = Math.max(0, Number(v.gen.done) || 0), total = Math.max(0, Number(v.gen.total) || 0);
+  return { frac: total > 0 ? Math.min(1, done / total) : null, done, total };
 }
 
 export const notice = (text, now = Date.now(), ms = NOTICE_MS) => ({ text, until: now + ms });

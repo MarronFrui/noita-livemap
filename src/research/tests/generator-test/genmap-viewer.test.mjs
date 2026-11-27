@@ -8,6 +8,7 @@ import {
   createTileCache,
   createStatusPoller,
   composeStatus,
+  genProgress,
   notice,
   TILE_RETRY_MS,
   POLL_GENERATING_MS,
@@ -168,6 +169,53 @@ describe("composeStatus priority", () => {
     const marker = { seed: 7, biome: "coalmine", wx: 1.4, wy: -2.6 };
     expect(composeStatus({ ...base, marker })).toMatch(/· coalmine \(1, -3\)$/);
     expect(composeStatus({ ...base, marker: { ...marker, seed: 8 } })).not.toMatch(/coalmine/);
+  });
+});
+
+describe("the generation progress bar (genProgress)", () => {
+  const base = { seed: 7, z: 1, gen: { ready: false, done: 4, total: 10, errors: [] }, unreachable: null, tiles: { pending: 9, failed: 0 }, notice: null, marker: null, now: 1000 };
+  test("a generating world is a fraction of its counted areas", () => {
+    expect(genProgress(base)).toEqual({ frac: 0.4, done: 4, total: 10 });
+    expect(genProgress({ ...base, gen: { ...base.gen, done: 0 } }).frac).toBe(0);
+    expect(genProgress({ ...base, gen: { ...base.gen, done: 12 } }).frac).toBe(1); // never past the end
+  });
+  test("before the world has counted its areas (0/0) the bar is indeterminate, and the line no longer says '0/0 areas'", () => {
+    const zero = { ...base, gen: { ready: false, done: 0, total: 0, errors: [] } };
+    expect(genProgress(zero)).toEqual({ frac: null, done: 0, total: 0 });
+    expect(composeStatus(zero)).toBe("generating seed 7: preparing the world… (9 tiles queued)");
+    expect(genProgress({ ...base, gen: { ready: false } }).frac).toBeNull(); // a status without counts
+  });
+  test("no bar when nothing is generating: ready, failed, server unreachable, status unknown, no seed", () => {
+    expect(genProgress({ ...base, gen: { ready: true, done: 10, total: 10 } })).toBeNull();
+    expect(genProgress({ ...base, gen: { ...base.gen, failed: "out of memory" } })).toBeNull();
+    expect(genProgress({ ...base, unreachable: { retryAt: 3000 } })).toBeNull();
+    expect(genProgress({ ...base, gen: null })).toBeNull();
+    expect(genProgress({ ...base, seed: null })).toBeNull();
+  });
+  test("a notice hides the text of the progress, not the progress", () => {
+    const n = { ...base, notice: notice("cache cleared", 1000) };
+    expect(composeStatus(n)).toBe("cache cleared");
+    expect(genProgress(n).frac).toBe(0.4);
+  });
+  test("public/genmap.html draws it: #genbar under #status, fed by genProgress on every renderStatus", () => {
+    const html = readFileSync(new URL("../../../../public/genmap.html", import.meta.url), "utf8");
+    expect(html).toMatch(/<div id="status">[^<]*<\/div><div id="genbar"/);
+    expect(html).toMatch(/const p = genProgress\(view\)/);
+  });
+});
+
+describe("live tracking is labelled EXPERIMENTAL / UNRELEASED / WIP and folded by default (public/genmap.html)", () => {
+  const html = readFileSync(new URL("../../../../public/genmap.html", import.meta.url), "utf8");
+  test("the box has a header carrying the label; its body (status text, Center on player, follow) starts hidden", () => {
+    expect(html).toMatch(/<div id="tl-head"[^>]*>.*LIVE TRACKING.*EXPERIMENTAL · UNRELEASED · WIP.*<\/div>/);
+    expect(html).toMatch(/<div id="tl-body" style="display:none">\s*<div id="tl-info">[\s\S]*?id="center"[\s\S]*?id="follow"/);
+  });
+  test("clicking the header toggles it; the browser build has no live box, so it unfolds the note it shows instead", () => {
+    expect(html).toMatch(/tlHead\.onclick = \(\) => setTlOpen\(tlBody\.style\.display === "none"\)/);
+    expect(html).toMatch(/tlHead\.style\.display = "none"; setTlOpen\(true\);/);
+  });
+  test("the menu's live button says so too", () => {
+    expect(html).toMatch(/<button id="live" title="Live tracking \(EXPERIMENTAL \/ UNRELEASED \/ WIP\)/);
   });
 });
 

@@ -95,13 +95,26 @@
       #alchpanel .foot a { color: #9bd; }
       #alchpanel .err { color: #f88; }
       #alchpanel .warn { color: #f0a030; font-size: 11px; cursor: help; margin: 0 0 6px; }
-      #status { position: fixed; bottom: 8px; left: 8px; z-index: 10; color: #9bd; font-size: 12px; background: rgba(10,14,20,.7); padding: 4px 8px; border-radius: 4px; }
+      #statusbox { position: fixed; bottom: 8px; left: 8px; z-index: 10; background: rgba(10,14,20,.7); border-radius: 4px; overflow: hidden; max-width: calc(100vw - 16px); }
+      #status { color: #9bd; font-size: 12px; padding: 4px 8px; }
+      /* the generation progress bar: under the status line while a world is generated; indeterminate (a sliding block) until the world has counted its areas */
+      #genbar { display: none; height: 5px; background: rgba(255,255,255,.12); }
+      #genbar i { display: block; height: 100%; width: 0; background: #ffd479; transition: width .4s linear; }
+      #genbar.indet i { width: 35%; transition: none; animation: genslide 1.1s ease-in-out infinite alternate; }
+      @keyframes genslide { from { margin-left: 0; } to { margin-left: 65%; } }
       #telemetry {
         position: fixed; bottom: 40px; left: 8px; z-index: 10; color: #cde; background: rgba(10,14,20,.85);
         padding: 6px 10px; border-radius: 6px; font-size: 12px; line-height: 1.6;
       }
       #telemetry button { background: #1c2b3a; color: #cde; border: 1px solid #345; border-radius: 4px; padding: 3px 8px; cursor: pointer; font-size: 12px; }
       #telemetry label { cursor: pointer; }
+      /* live tracking is not released: its box is labelled as such and folded onto its header until the user opens it */
+      #telemetry #tl-head { cursor: pointer; user-select: none; display: flex; align-items: center; gap: 8px; }
+      #telemetry #tl-head:hover { color: #ffe9a8; }
+      #telemetry #tl-dot { font-size: 10px; color: #8a9aaa; }
+      #telemetry #tl-fold { margin-left: auto; opacity: .65; }
+      #telemetry .badge { background: #a5701a; color: #fff; font-weight: bold; font-size: 10px; letter-spacing: .5px; padding: 1px 5px; border-radius: 3px; }
+      #telemetry #tl-body { margin-top: 4px; }
       canvas { display: block; cursor: grab; }
       canvas.dragging { cursor: grabbing; }
     </style>
@@ -131,16 +144,19 @@
         <button id="alchemy" title="Alchemy recipes: the seed's Healthium (Lively Concoction) and Midas (Alchemic Precursor) recipes — three materials each, in any order. Calculated with Noitool's own engine (github.com/TwoAbove/noita-tools). Press again to close.">Alchemy recipes</button>
       </div>
       <hr />
-      <div class="btns"><button id="live">live: off</button><button id="regen" title="delete this seed's generated cache and regenerate from scratch">regen</button></div>
+      <div class="btns"><button id="live" title="Live tracking (EXPERIMENTAL / UNRELEASED / WIP): show the player of a running Noita on the map, through the telemetry bridge (npm run dev:bridge)">live: off</button><button id="regen" title="delete this seed's generated cache and regenerate from scratch">regen</button></div>
       <div class="note" id="hint">drag = pan · wheel = zoom (z <span id="zlabel"></span>)</div>
       </div>
     </div>
-    <div id="status">enter a seed and hit load</div>
+    <div id="statusbox"><div id="status">enter a seed and hit load</div><div id="genbar" role="progressbar" aria-label="world generation"><i></i></div></div>
     <div id="telemetry">
-      <div id="tl-info">live: waiting for telemetry…</div>
-      <div style="display:flex;gap:8px;align-items:center;margin-top:4px">
-        <button id="center" title="pan the map to the live player position">Center on player</button>
-        <label title="re-center on every telemetry update (drag disables it)"><input type="checkbox" id="follow"> follow</label>
+      <div id="tl-head" title="live tracking follows a running Noita through the telemetry bridge — not released yet. Click to fold / unfold."><span id="tl-dot">●</span><span>LIVE TRACKING</span><span class="badge">EXPERIMENTAL · UNRELEASED · WIP</span><span id="tl-fold">+</span></div>
+      <div id="tl-body" style="display:none">
+        <div id="tl-info">live: waiting for telemetry…</div>
+        <div style="display:flex;gap:8px;align-items:center;margin-top:4px">
+          <button id="center" title="pan the map to the live player position">Center on player</button>
+          <label title="re-center on every telemetry update (drag disables it)"><input type="checkbox" id="follow"> follow</label>
+        </div>
       </div>
     </div>
     <div id="legend" style="position:fixed;top:8px;left:274px;z-index:10;color:#cde;background:rgba(10,14,20,.85);padding:6px 10px;border-radius:6px;font-size:12px;display:none;line-height:1.6">
@@ -161,7 +177,7 @@
       // tile entries, the status poll and the status line = /genmap-viewer.mjs
       // (src/generator/viewer/genmap-viewer.mjs). Both are tested in tests/; this page renders.
       import { createLiveLink, describe as describeLink } from "./live-link.mjs";
-      import { createTileCache, createStatusPoller, composeStatus, notice as makeNotice } from "./genmap-viewer.mjs";
+      import { createTileCache, createStatusPoller, composeStatus, genProgress, notice as makeNotice } from "./genmap-viewer.mjs";
       import { tooltipHtml, TOOLTIP_CSS, setAssetUrl } from "./genmap-tooltip.mjs";
       import { instantiateFungal, pickShifts, shiftRows, progressKey, parseProgress, toggleShift, cooldownLeft, fmtCooldown, MAX_SHIFTS } from "./genmap-fungal.mjs";
       import { instantiateAlchemy, pickAlchemy, recipeCards } from "./genmap-alchemy.mjs";
@@ -256,8 +272,16 @@
       let notice = null; // transient status message { text, until }
       let tileCounts = { pending: 0, failed: 0 };
       function setNotice(text) { notice = makeNotice(text); renderStatus(); setTimeout(renderStatus, 4050); }
+      const genBar = document.getElementById("genbar"), genFill = genBar.firstElementChild;
       function renderStatus() {
-        status.textContent = composeStatus({ seed, z, gen, unreachable, tiles: tileCounts, notice, marker, originX: W2C.x, now: Date.now() });
+        const view = { seed, z, gen, unreachable, tiles: tileCounts, notice, marker, originX: W2C.x, now: Date.now() };
+        status.textContent = composeStatus(view);
+        const p = genProgress(view); // the bar under the line: the world's areas done / counted
+        genBar.style.display = p ? "block" : "none";
+        genBar.classList.toggle("indet", !!p && p.frac == null);
+        genFill.style.width = p && p.frac != null ? `${(p.frac * 100).toFixed(1)}%` : "";
+        if (p) genBar.setAttribute("aria-valuenow", p.frac == null ? "" : String(Math.round(p.frac * 100)));
+        else genBar.removeAttribute("aria-valuenow");
       }
       let zones = null, showZones = false; // per-chunk tags
       let hoverSpawn = null, spawnData = null, spawnOn = false, spawnPanelOpen = false, spawnEnabled = defaultEnabled(), spawnAsk = 0;
@@ -272,6 +296,10 @@
       const tlInfo = document.getElementById("tl-info");
       const centerBtn = document.getElementById("center");
       const followChk = document.getElementById("follow");
+      // the live-tracking box folds onto its header (click it); folded by default — it is not released
+      const tlHead = document.getElementById("tl-head"), tlBody = document.getElementById("tl-body"), tlFold = document.getElementById("tl-fold"), tlDot = document.getElementById("tl-dot");
+      const setTlOpen = (open) => { tlBody.style.display = open ? "" : "none"; tlFold.textContent = open ? "−" : "+"; };
+      tlHead.onclick = () => setTlOpen(tlBody.style.display === "none");
 
       function setFollow(on) {
         followMarker = on;
@@ -289,6 +317,8 @@
       function updateTelemetryBox() {
         if (browserGen) return; // the boot wrote the browser text; keep it
         const { text, tone } = describeLink(link.model);
+        tlDot.style.color = TONE_COLORS[tone] ?? TONE_COLORS.muted; // the folded header still shows the link's state at a glance
+        tlHead.title = `${text} — live tracking is EXPERIMENTAL / UNRELEASED / WIP. Click to fold / unfold.`;
         tlInfo.textContent = "";
         const head = document.createElement("div");
         head.textContent = text;
@@ -863,6 +893,7 @@
           if (el) el.style.display = "none";
         }
         document.getElementById("follow")?.parentElement?.style.setProperty("display", "none");
+        tlHead.style.display = "none"; setTlOpen(true); // no live-tracking box here: the box is the page's "runs in your browser" note, always open
         unlocksSel.querySelector('option[value="save"]')?.remove();
         tlInfo.innerHTML =
           `<b style="color:#7fd97f">runs in your browser</b> — any seed, generated here<br>game data: ${browserGen.info.files} files · Noita build ${String(browserGen.info.build?.versionHash ?? "?").slice(0, 8)}` +
