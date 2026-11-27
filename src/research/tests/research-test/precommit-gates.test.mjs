@@ -171,7 +171,7 @@ describe("the tiers — a commit proves only what it can have broken", () => {
     for (const f of ["src/generator/lib/colorize.mjs", "src/research/tests/helpers/world.mjs", "src/research/tests/fixtures/g.json"]) expect(isLaw(f), f).toBe(true);
     for (const f of ["public/genmap.html", "src/generator/server/tile-render.mjs", "src/generator/browser/worker-entry.mjs", "src/generator/viewer/live-link.mjs", "src/research/scripts/precommit-gates.mjs", "src/research/tests/research-test/coords.test.mjs", "src/generator/lib/README.md"]) expect(isLaw(f), f).toBe(false);
   });
-  it("the Ghidra reproducibility test is asked for only when the Ghidra export changed", () => {
+  it("a changed Ghidra export is recognised (the hooks only note it; the reproducibility test is run by hand)", () => {
     for (const f of ["src/research/scripts/ghidra/ExportFunctions.java", "src/research/scripts/re-ghidra.sh", "src/research/extractions/ghidra-full/ghidra-full-100b7c0.asm"]) expect(isGhidra(f), f).toBe(true);
     for (const f of ["src/research/scripts/precommit-gates.mjs", "src/research/scripts/rea-mcp.sh", "src/research/extractions/MANIFEST.md", "src/generator/lib/world-gen.mjs"]) expect(isGhidra(f), f).toBe(false);
   });

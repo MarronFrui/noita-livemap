@@ -46,7 +46,7 @@ npm run dev:bridge   # telemetry bridge, WebSocket on :8080 (BRIDGE_PORT, TELEME
 npm test             # everything (both lanes)
 npm run gate:prod    # the PROD lane's full battery now: test:gen against its pinned baseline (needs only the game data; ~6 min) — also what `git push` runs
 npm run gate:research  # the RESEARCH lane's full battery now: test:research against its pinned baseline
-npm run gate:ghidra  # the research battery + the Ghidra reproducibility test (headless Ghidra; ~10 s)
+npm run gate:ghidra  # the research battery + the Ghidra reproducibility test (headless Ghidra; ~10 s) — by hand from a normal terminal, no hook runs it
 npm run test:gen     # src/research/tests/generator-test/ — the generator's regression suite (needs only the game data)
 npm run test:research  # src/research/tests/research-test/ — exe byte pins, RE tooling, capture contracts
 
@@ -72,7 +72,7 @@ The slow check runs before you **publish**, not on every save.
 | ---- | ---- | --------- | ---- |
 | **1 — every commit** | code staged, no law | `vitest related` on the staged files (the tests that import them, transitively) + the always-on guards (`GUARDS`: layer rule, Pages bundle, the gate's own logic; + the pack guards when `public/game-data/` moves). Must be clean: exit 0, a summary, ≥ 1 test, no failure, skips within the baselines' budget. No exact counts | seconds |
 | **2 — the law, and every push** | a commit touching `src/generator/lib/` or the shared `tests/helpers/` / `tests/fixtures/`; and **every `git push`** (`.githooks/pre-push`) for the lanes the pushed commits touched | the FULL lane batteries with the I36 exact counts (`precommit-baseline.json`, one section per lane): **prod** = `npm run test:gen` (game data only), **research** = `npm run test:research` | ~6 min (the generator suite builds whole worlds) |
-| **3 — the Ghidra export** | `src/research/scripts/ghidra/`, `re-ghidra.sh` or `extractions/ghidra-full/` changed (commit or push) | `re-ghidra-repro.test.mjs` re-runs headless Ghidra and compares byte-for-byte (opt-in: `REA_GHIDRA_REPRO=1`; `npm run gate:ghidra`) | ~10 s, needs Ghidra (not runnable in a sandbox that cannot write `~/.config/ghidra`) |
+| **3 — the Ghidra export (by hand, not a hook)** | `src/research/scripts/ghidra/`, `re-ghidra.sh` or `extractions/ghidra-full/` changed: the hooks only print a NOTE | `re-ghidra-repro.test.mjs` re-runs headless Ghidra and compares byte-for-byte (opt-in: `REA_GHIDRA_REPRO=1`; `npm run gate:ghidra`) | ~10 s, from a normal terminal: Ghidra writes `~/.config/ghidra` and locks its project, so a sandboxed agent session cannot run it |
 | none | `.md` only | — | — |
 
 Why it is safe to skip the research suite for a viewer / build change: `generator-test/architecture.test.mjs` pins that research tests, helpers,

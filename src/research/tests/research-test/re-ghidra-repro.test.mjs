@@ -1,7 +1,9 @@
 // X234/X235 reproducibility: regenerate the whole-function exports through src/research/scripts/re-ghidra.sh
 // and compare to the md5 recorded in MANIFEST (md5 of the files concatenated in name order).
-// Gated on the pinned exe + the Ghidra project + the dump dir, AND opt-in (REA_GHIDRA_REPRO=1): it re-runs headless Ghidra, so the commit
-// gate asks for it only when the Ghidra export changed (precommit-gates-lib.mjs isGhidra) and before a push that changed it. Skips otherwise.
+// Gated on the pinned exe + the Ghidra project + the dump dir, AND opt-in (REA_GHIDRA_REPRO=1): it re-runs headless Ghidra, which writes
+// ~/.config/ghidra and locks the project (both outside the workspace). NO hook runs it — a sandboxed agent cannot, and it failed every push from
+// one (2026-11-27); the gate only notes when the Ghidra export changed (precommit-gates-lib.mjs isGhidra). Run it by hand, from a normal terminal:
+// `npm run gate:ghidra` (the research battery + this test) or `REA_GHIDRA_REPRO=1 npx vitest run <this file>`. Skips otherwise.
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
