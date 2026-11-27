@@ -9,6 +9,7 @@
 // world is ready; closing the world rejects its pending reports, so nothing can outlive a seed switch.
 import { gunzip } from "./gunzip.mjs";
 import { parsePack } from "../tools/pack-format.mjs";
+import { saveId } from "../viewer/genmap-save.mjs";
 
 const TRANSPARENT_PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGBgAAAABQABh6FO1AAAAABJRU5ErkJggg==";
 const ASSET_DIRS = /^(ui_gfx|items_gfx|buildings_gfx|props_gfx)\//; // the same whitelist as the server's /gen/asset
@@ -96,12 +97,13 @@ export async function createBrowserGenerator({ siteUrl = new URL(/* @vite-ignore
     }
     settle(id, fn) { const p = this.pending.get(id); if (p) { this.pending.delete(id); fn(p); } }
     settleReport(unlocks, fn) { const j = this.reportJobs.get(unlocks); if (j) { this.reportJobs.delete(unlocks); fn(j); } }
-    // the spawn report of this world (the worker derives it from the world it holds); rejects if the world is closed / fails first
-    report(unlocks, onProgress) {
+    // the spawn report of this world (the worker derives it from the world it holds); rejects if the world is closed / fails first.
+    // `unlocks` = the report's identity ("all" | "none" | "save:<id of the flag set>"); `flags` = the save's flag names, for the last
+    report(unlocks, onProgress, flags = null) {
       return this.ready.then(() => new Promise((resolve, reject) => {
         if (this.closed) return reject(new Error("world closed"));
         this.reportJobs.set(unlocks, { onProgress, resolve, reject });
-        this.worker.postMessage({ t: "spawns", unlocks });
+        this.worker.postMessage({ t: "spawns", unlocks, ...(flags ? { flags } : {}) });
       }));
     }
     request(key, msg) { return new Promise((resolve, reject) => { this.pending.set(key, { resolve, reject }); this.worker.postMessage(msg); }); }
@@ -146,7 +148,23 @@ export async function createBrowserGenerator({ siteUrl = new URL(/* @vite-ignore
 
   // ---------------------------------------------------------------------------------------------- the spawn report (the world worker's, once the map is built)
   const reports = new Map(); // key -> { state, promise, startedAt }; a finished report stays (plain JSON), an unfinished one dies with its world
-  function reportFor(spec, unlocks) {
+
+  // "my save" in a browser: the visitor picks a save folder, the page hands the flag names here (setSaveFlags) and `?unlocks=save` builds the report
+  // under them. The report's identity carries the flag set's id, so another save (or the same one after a change) is another report.
+  let saveFlags = null, saveKey = null;
+  const setSaveFlags = (list) => {
+    saveFlags = list?.length ? [...new Set(list)].sort() : null;
+    saveKey = saveFlags ? `save:${saveId(saveFlags)}` : null;
+  };
+  // the unlock set a request asks for: { id, flags } | null (= "my save" with no save loaded)
+  function unlocksOf(params) {
+    const asked = params.get("unlocks");
+    if (asked === "none") return { id: "none", flags: null };
+    if (asked === "save") return saveFlags ? { id: saveKey, flags: saveFlags } : null;
+    return { id: "all", flags: null };
+  }
+
+  function reportFor(spec, unlocks, flags = null) {
     const key = `${specKey(spec)}/${unlocks}`;
     let r = reports.get(key);
     if (r) return r;
@@ -154,7 +172,7 @@ export async function createBrowserGenerator({ siteUrl = new URL(/* @vite-ignore
     const w = worldFor(spec);
     r.promise = w.report(unlocks, (m) => {
       r.state = { state: "building", stage: m.stage, label: m.label, frac: m.frac, elapsed: 0 };
-    }).then(
+    }, flags).then(
       (report) => { r.state = { state: "ready", stage: null, label: null, frac: 1, elapsed: 0 }; return report; },
       (e) => {
         // the world was closed (seed switch, clear) before the report existed: forget it, the next request starts over
@@ -177,7 +195,7 @@ export async function createBrowserGenerator({ siteUrl = new URL(/* @vite-ignore
     try {
       if ((m = /^\/gen\/status\/(-?\d+)$/.exec(path))) {
         const w = worldFor(specOf(m[1], url.searchParams));
-        return json({ ready: w.state.ready, done: w.state.done, total: w.state.total, errors: [], epoch, capture: false, saveFlags: 0, failed: w.state.failed });
+        return json({ ready: w.state.ready, done: w.state.done, total: w.state.total, errors: [], epoch, capture: false, saveFlags: saveFlags?.length ?? 0, failed: w.state.failed });
       }
       if ((m = /^\/gen\/zones\/(-?\d+)$/.exec(path))) {
         const z = await worldFor(specOf(m[1], url.searchParams)).zones();
@@ -185,12 +203,13 @@ export async function createBrowserGenerator({ siteUrl = new URL(/* @vite-ignore
       }
       if (path === "/gen/spellmeta") return json(await spellMeta());
       if ((m = /^\/gen\/spawns-status\/(-?\d+)$/.exec(path))) {
-        const spec = specOf(m[1], url.searchParams), r = reports.get(`${specKey(spec)}/${url.searchParams.get("unlocks") ?? "all"}`);
+        const spec = specOf(m[1], url.searchParams), asked = unlocksOf(url.searchParams), r = asked && reports.get(`${specKey(spec)}/${asked.id}`);
         return json(r ? { ...r.state, elapsed: (Date.now() - r.startedAt) / 1000 } : { state: "none", stage: null, label: null, frac: 0, elapsed: 0 });
       }
       if ((m = /^\/gen\/spawns\/(-?\d+)$/.exec(path))) {
-        const unlocks = url.searchParams.get("unlocks") === "none" ? "none" : "all"; // "my save" needs a save folder: not in a browser
-        return json(await reportFor(specOf(m[1], url.searchParams), unlocks).promise);
+        const unlocks = unlocksOf(url.searchParams);
+        if (!unlocks) return json({ error: "no save loaded: pick your save folder first" }, 409); // "my save" before any save was picked
+        return json(await reportFor(specOf(m[1], url.searchParams), unlocks.id, unlocks.flags).promise);
       }
       if (/^\/gen\/clear(\/-?\d+)?$/.test(path)) { world?.close(); world = null; dropReports(); epoch++; return json({ cleared: true, seed: null, epoch, removed: 0, wasGenerating: false }); }
       if (path.startsWith("/fungal/")) return siteFetch(path.slice(1), init);
@@ -246,7 +265,7 @@ export async function createBrowserGenerator({ siteUrl = new URL(/* @vite-ignore
   }
 
   return {
-    fetch: apiFetch, makeTileImage, assetUrl, setView,
+    fetch: apiFetch, makeTileImage, assetUrl, setView, setSaveFlags,
     info: { build: manifest.build, files: manifest.files, packBytes: manifest.packBytes },
     close() { world?.close(); dropReports(); },
   };

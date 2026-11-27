@@ -87,6 +87,39 @@ const scenarios = {
     return page;
   },
 
+  async "my save: a picked save folder sets the unlocks of the report (file names only), is remembered, and can be forgotten"() {
+    // a synthetic save00: five unlock flags in persistent/flags + files that must be ignored (a folder of the world, the player)
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "e2e-save-"));
+    const flags = ["action_bomb", "action_acid_trail", "card_unlocked_duplicate", "progress_ending0", "action_homing"];
+    fs.mkdirSync(path.join(dir, "save00/persistent/flags"), { recursive: true });
+    fs.mkdirSync(path.join(dir, "save00/world"), { recursive: true });
+    for (const f of flags) fs.writeFileSync(path.join(dir, "save00/persistent/flags", f), "");
+    fs.writeFileSync(path.join(dir, "save00/player.xml"), "<Entity/>");
+    fs.writeFileSync(path.join(dir, "save00/world/world_state.xml"), "<WorldState/>");
+    try {
+      const page = await openPage("?seed=8675309");
+      await until(page, "the map", IDLE);
+      await page.evaluate(() => { // record the spawn reports the page receives
+        window.__reports = [];
+        const json = Response.prototype.json;
+        Response.prototype.json = async function () { const d = await json.call(this); if (d && Array.isArray(d.spawns)) window.__reports.push({ unlocks: d.unlocks, flags: d.flags, count: d.count }); return d; };
+      });
+      const row = await page.evaluate(() => ({ shown: getComputedStyle(document.getElementById("saverow")).display !== "none", opt: document.querySelector('#unlocks option[value="save"]')?.textContent, sel: document.getElementById("unlocks").value }));
+      assert(row.shown && row.opt === "my save…" && row.sel === "all", `the save row / option is missing: ${JSON.stringify(row)}`);
+      await page.setInputFiles("#savepick", path.join(dir, "save00")); // the folder dialog's answer
+      await until(page, "the save to be loaded", () => document.getElementById("unlocks").value === "save", { timeout: 15_000 });
+      const after = await page.evaluate(() => ({ opt: document.querySelector('#unlocks option[value="save"]').textContent, note: document.getElementById("savenote").textContent, stored: localStorage.getItem("noita-livemap:save-flags") }));
+      assert(after.opt === "my save" && /5 unlock flags from save00/.test(after.note) && JSON.parse(after.stored).flags.length === 5, `the save did not load: ${JSON.stringify(after).slice(0, 300)}`);
+      await page.click("#spawns");
+      await until(page, "the report under my save", () => window.__reports.some((r) => r.unlocks === "save" && r.flags === 5), { timeout: 180_000 });
+      await shot(page, "02b-my-save");
+      await page.click("#forgetsave");
+      const gone = await page.evaluate(() => ({ sel: document.getElementById("unlocks").value, stored: localStorage.getItem("noita-livemap:save-flags"), opt: document.querySelector('#unlocks option[value="save"]').textContent }));
+      assert(gone.sel === "all" && gone.stored === null && gone.opt === "my save…", `the save was not forgotten: ${JSON.stringify(gone)}`);
+      return page;
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  },
+
   async "Fungal shifts and Alchemy recipes panels (Noitool's wasm engines from <site>/fungal/)"() {
     const page = await openPage("?seed=8675309");
     await until(page, "the map", IDLE);

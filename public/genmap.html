@@ -25,6 +25,10 @@
       #ui button.on { background: #2c5a2c; }
       #ui hr { border: 0; border-top: 1px solid #2a3a4a; width: 100%; margin: 2px 0; }
       #ui .note { font-size: 11px; opacity: .65; line-height: 1.35; }
+      #ui #saverow { display: none; flex-direction: column; gap: 5px; margin-top: -2px; }
+      #ui #saverow .btns button { font-size: 12px; padding: 3px 8px; }
+      #ui #saverow .lnk { border: 0; background: none; padding: 0; font: inherit; font-size: 11px; color: #9bd; cursor: pointer; text-align: left; }
+      #ui #saverow .lnk:hover { text-decoration: underline; }
       #tip .wand, #tip .item, #tip .ttl, #tip .iname { font-size: 12px; }
       #tip { min-width: 180px; }
       #spawnpanel {
@@ -129,6 +133,12 @@
       <label class="f" title="Live mode: when the player walks out of the map to the right / left, switch to the east / west parallel world (and back)"><input id="pwauto" type="checkbox" checked style="width:auto" /> follow the player's world</label>
       <label class="f">game mode <select id="mode" title="Game mode. Nightmare = the game's own Nightmare mod laid over the data (its biome map, scenes, scripts); it has no NG+ / parallel-world variant here."><option value="normal">Normal</option><option value="nightmare">Nightmare</option></select></label>
       <label class="f">unlocks <select id="unlocks" title="which spells count as unlocked: all (default) · save = this machine's persistent flags · none = a fresh save"><option value="all">all unlocks</option><option value="save">my save</option><option value="none">fresh save</option></select></label>
+      <div id="saverow">
+        <div class="btns"><button id="loadsave" title="Pick your Noita save folder (save00): the spells you have unlocked decide which spells the shops, chests and holy mountains offer. Only the file names are read, in your browser — nothing is uploaded.">Load my save…</button><button id="forgetsave" style="display:none" title="forget the loaded save (it is kept in this browser until you do)">forget</button></div>
+        <div class="note" id="savenote"></div>
+        <button class="lnk" id="savepath" title="copy the usual place of the save folder, to paste into the folder dialog's address bar">copy the save folder's usual path</button>
+        <input id="savepick" type="file" webkitdirectory multiple style="display:none" />
+      </div>
       <div class="btns"><button id="load" class="primary">Generate world</button></div>
       <hr />
       <h3>LAYERS</h3>
@@ -181,6 +191,7 @@
       import { tooltipHtml, TOOLTIP_CSS, setAssetUrl } from "./genmap-tooltip.mjs";
       import { instantiateFungal, pickShifts, shiftRows, progressKey, parseProgress, toggleShift, cooldownLeft, fmtCooldown, MAX_SHIFTS } from "./genmap-fungal.mjs";
       import { instantiateAlchemy, pickAlchemy, recipeCards } from "./genmap-alchemy.mjs";
+import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, describeSave, NO_FLAGS_TEXT, SAVE_PATH_WINDOWS } from "./genmap-save.mjs";
       import { SPAWN_CATS, iconSize, perkIconPath, spawnIconPath, spawnIconFrame, panelCats, defaultEnabled, enabledAtZoom, visible, hit, counts, tooltip, describeSpawnLoad } from "./genmap-spawns.mjs";
 
       // canvas px = virtual-map px * 512; chunk (0,0) = biome px (0,-48) = world (-17920,-31744)
@@ -492,7 +503,56 @@
         if (spawnOn && !spawnData) loadSpawns();
         draw();
       };
-      unlocksSel.onchange = () => { unlocksTouched = true; if (spawnOn) loadSpawns(); };
+      // MY SAVE in the browser: no save folder to read, so the visitor picks one (<input webkitdirectory>); only the file names of its
+      // persistent/flags are read (genmap-save.mjs) and handed to the in-page generator (browserGen.setSaveFlags). Kept in localStorage.
+      const saveRow = document.getElementById("saverow"), savePick = document.getElementById("savepick"), loadSaveBtn = document.getElementById("loadsave");
+      const forgetSaveBtn = document.getElementById("forgetsave"), saveNote = document.getElementById("savenote"), savePathBtn = document.getElementById("savepath");
+      const saveOpt = unlocksSel.querySelector('option[value="save"]');
+      let save = null, lastUnlocks = unlocksSel.value; // save = { flags, folder } once one is loaded
+      // the unlock set changed: the overlay's report is for another one (a closed overlay drops it, so turning it on asks again)
+      const unlocksChanged = () => { if (spawnOn) loadSpawns(); else spawnData = null; };
+      function showSave(picked) {
+        saveOpt.textContent = save ? "my save" : "my save…"; // the selector is narrow: the count is in the note below ("…" = picking it opens the folder dialog)
+        saveNote.textContent = describeSave(save, { picked });
+        loadSaveBtn.textContent = save ? "Change save…" : "Load my save…";
+        forgetSaveBtn.style.display = save ? "" : "none";
+      }
+      function useSave(next, { picked = false } = {}) {
+        save = next;
+        browserGen.setSaveFlags(save?.flags ?? null);
+        try { if (save) localStorage.setItem(SAVE_STORAGE_KEY, serializeSave(save)); else localStorage.removeItem(SAVE_STORAGE_KEY); } catch { /* storage off: the save lasts for this visit */ }
+        showSave(picked);
+      }
+      function initSaveRow() { // the Pages build only: a remembered save is back before the first request, so the status poll defaults the selector to it
+        let stored = null;
+        try { stored = parseStoredSave(localStorage.getItem(SAVE_STORAGE_KEY)); } catch { /* storage off */ }
+        saveRow.style.display = "flex";
+        unlocksSel.title = "which spells count as unlocked: all (default) · my save = the unlocks of the Noita save folder you pick (read here, nothing is uploaded) · none = a fresh save";
+        useSave(stored);
+        loadSaveBtn.onclick = () => savePick.click();
+        savePathBtn.onclick = () => navigator.clipboard?.writeText(SAVE_PATH_WINDOWS).then(() => setNotice("save folder path copied — paste it into the folder dialog's address bar"), () => setNotice(SAVE_PATH_WINDOWS));
+        forgetSaveBtn.onclick = () => {
+          useSave(null);
+          if (unlocksSel.value === "save") { unlocksSel.value = lastUnlocks = "all"; unlocksChanged(); }
+          setNotice("save forgotten");
+        };
+        savePick.onchange = () => {
+          const picked = flagsFromPaths([...savePick.files].map((f) => f.webkitRelativePath || f.name));
+          savePick.value = ""; // the same folder can be picked again
+          if (!picked.flags.length) { setNotice(NO_FLAGS_TEXT); return; }
+          useSave({ flags: picked.flags, folder: picked.folder }, { picked: true });
+          unlocksTouched = true;
+          unlocksSel.value = lastUnlocks = "save";
+          unlocksChanged();
+          setNotice(`my save loaded: ${picked.flags.length} unlock flags${picked.others ? ` (${picked.others} other save${picked.others > 1 ? "s" : ""} in that folder left out)` : ""}`);
+        };
+      }
+      unlocksSel.onchange = () => {
+        if (browserGen && unlocksSel.value === "save" && !save) { unlocksSel.value = lastUnlocks; savePick.click(); return; } // no save yet: ask for the folder (the pick selects "my save")
+        lastUnlocks = unlocksSel.value;
+        unlocksTouched = true;
+        unlocksChanged();
+      };
       let unlocksTouched = false, unlocksDefaulted = false;
       function worldChanged() {
         if (seed == null) return;
@@ -895,7 +955,7 @@
         }
         document.getElementById("follow")?.parentElement?.style.setProperty("display", "none");
         tlHead.style.display = "none"; setTlOpen(true); // no live-tracking box here: the box is the page's "runs in your browser" note, always open
-        unlocksSel.querySelector('option[value="save"]')?.remove();
+        initSaveRow();
         tlInfo.innerHTML =
           `<b style="color:#7fd97f">runs in your browser</b> — any seed, generated here<br>game data: ${browserGen.info.files} files · Noita build ${String(browserGen.info.build?.versionHash ?? "?").slice(0, 8)}` +
           `<div style="margin-top:6px"><span style="background:#a5701a;color:#fff;font-weight:bold;font-size:10px;letter-spacing:.5px;padding:1px 5px;border-radius:3px">UNRELEASED (WIP)</span> live tracking</div>` +

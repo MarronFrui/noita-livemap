@@ -222,6 +222,48 @@ describe("zones, spell meta, the spawn report, clear", () => {
     await (await g.fetch("/gen/spawns/8675309?unlocks=all&ng=0&pw=0")).json(); // cached: no second request
     expect(msgs(w, "spawns")).toHaveLength(1);
   });
+  test("my save (b:kkrr): ?unlocks=save builds the report under the picked flags; the flags ride the worker message; the status counts them; another flag set is another report", async () => {
+    const g = await make();
+    expect((await status(g)).saveFlags).toBe(0);
+    const none = await g.fetch("/gen/spawns/8675309?unlocks=save&ng=0&pw=0"); // no save picked yet
+    expect(none.status).toBe(409);
+    expect((await none.json()).error).toMatch(/pick your save folder/);
+    expect(workers).toHaveLength(1); // the status call opened the world; the refused request started no report
+    expect(msgs(lastWorker(), "spawns")).toHaveLength(0);
+    g.setSaveFlags(["action_bomb", "action_acid_trail", "action_bomb"]);
+    expect((await status(g)).saveFlags).toBe(2); // de-duplicated
+    const report = g.fetch("/gen/spawns/8675309?unlocks=save&ng=0&pw=0");
+    await vi.advanceTimersByTimeAsync(0);
+    const w = lastWorker();
+    w.say({ t: "ready", total: 1, errors: 0 });
+    await vi.advanceTimersByTimeAsync(0);
+    const asked = msgs(w, "spawns");
+    expect(asked).toEqual([{ t: "spawns", unlocks: expect.stringMatching(/^save:[0-9a-f]{8}$/), flags: ["action_acid_trail", "action_bomb"] }]);
+    const id = asked[0].unlocks;
+    w.say({ t: "spawnProgress", unlocks: id, stage: "wang", frac: 0.5, label: "running the biome scripts" });
+    expect((await (await g.fetch("/gen/spawns-status/8675309?unlocks=save&ng=0&pw=0")).json())).toMatchObject({ state: "building", frac: 0.5 }); // the status of THIS save's report
+    expect((await (await g.fetch("/gen/spawns-status/8675309?unlocks=all&ng=0&pw=0")).json())).toMatchObject({ state: "none" }); // not the plain one's
+    w.say({ t: "spawns", unlocks: id, report: { unlocks: "save", count: 3, spawns: [] } });
+    expect(await (await report).json()).toMatchObject({ unlocks: "save", count: 3 });
+    await g.fetch("/gen/spawns/8675309?unlocks=save&ng=0&pw=0"); // same save: cached, no second request
+    expect(msgs(w, "spawns")).toHaveLength(1);
+    g.setSaveFlags(["action_bomb"]); // another save: another report, its own flags
+    const again = g.fetch("/gen/spawns/8675309?unlocks=save&ng=0&pw=0");
+    await vi.advanceTimersByTimeAsync(0);
+    const second = msgs(w, "spawns").at(-1);
+    expect(msgs(w, "spawns")).toHaveLength(2);
+    expect(second.flags).toEqual(["action_bomb"]);
+    expect(second.unlocks).not.toBe(id);
+    w.say({ t: "spawns", unlocks: second.unlocks, report: { unlocks: "save", count: 1, spawns: [] } });
+    expect((await (await again).json()).count).toBe(1);
+    // the plain reports are untouched: "all" carries no flags, and forgetting the save brings back the 409
+    g.fetch("/gen/spawns/8675309?unlocks=all&ng=0&pw=0");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(msgs(w, "spawns").at(-1)).toEqual({ t: "spawns", unlocks: "all" });
+    g.setSaveFlags(null);
+    expect((await status(g)).saveFlags).toBe(0);
+    expect((await g.fetch("/gen/spawns/8675309?unlocks=save&ng=0&pw=0")).status).toBe(409);
+  });
   test("two reports of one world (all / none) are answered by their own `unlocks`; a failed report leaves the world alive", async () => {
     const g = await make();
     const all = g.fetch("/gen/spawns/8675309?unlocks=all&ng=0&pw=0"), none = g.fetch("/gen/spawns/8675309?unlocks=none&ng=0&pw=0");
@@ -261,11 +303,11 @@ describe("zones, spell meta, the spawn report, clear", () => {
     expect((await waiting).status).toBe(500);
     expect(workers.filter((x) => !x.terminated)).toHaveLength(1);
   });
-  test("unlocks 'save' is not available in a browser: it falls back to all; 'none' is kept", async () => {
+  test("an unknown `unlocks` value falls back to all; 'none' is kept (\"save\" without a picked save is refused: the my save test above)", async () => {
     const g = await make();
     await status(g);
     lastWorker().say({ t: "ready", total: 1, errors: 0 });
-    const p = g.fetch("/gen/spawns/8675309?unlocks=save&ng=0&pw=0");
+    const p = g.fetch("/gen/spawns/8675309?unlocks=whatever&ng=0&pw=0");
     await vi.advanceTimersByTimeAsync(0);
     const w = lastWorker();
     expect(msgs(w, "spawns")[0].unlocks).toBe("all");

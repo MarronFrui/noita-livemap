@@ -6,6 +6,9 @@ the game's world generation — not from pre-captured tiles. Enter a seed and ge
 - **The map** — terrain, pixel scenes, holy mountains, The Work (Heaven / Hell), at any zoom.
 - **Spawn overlay** — wands (full stats and spells), chests and their contents, potions, perks and shop spells, orbs, bosses and
   their drops, essences, runestones…
+- **Your unlocks** — spell shops, chests and holy mountains depend on the spells you have unlocked. In the browser, pick your Noita `save00`
+  folder under *unlocks* → *my save*: only the file names of its unlock flags are read, in your browser (nothing is uploaded), and the
+  save is remembered for the next visit. The Node server reads `save00` itself.
 - **Tools** — Fungal shift predictions and Alchemy recipes (Lively Concoction / Alchemic Precursor), via
   [Noitool](https://github.com/TwoAbove/noita-tools)'s engines.
 - **Variants** — New Game+ count, Parallel Worlds (experimental), the Nightmare game mode (unmeasured against a capture).

@@ -10,7 +10,8 @@
 //   { t: "view", x, y, z }                                          the camera (canvas px) + zoom level, for the tile order
 //   { t: "cancel", ids }                                           drop queued tiles
 //   { t: "zones" } / { t: "spellmeta" }                            <- { t: "zones", w, h, tags } / { t: "spellmeta", meta }
-//   { t: "spawns", unlocks }                                       the report of the open world         <- { t: "spawnProgress", unlocks, stage, frac, label } … { t: "spawns", unlocks, report }
+//   { t: "spawns", unlocks, flags? }                               the report of the open world         <- { t: "spawnProgress", unlocks, stage, frac, label } … { t: "spawns", unlocks, report }
+//        `unlocks` = the report's identity: "all" | "none" | "save:<id>" (then `flags` = the save's flag names, the persistent flags of the visitor's save folder)
 // Any failure: { t: "error", id?, unlocks?, message } (`unlocks` = a failed report: the world itself is fine).
 import "./polyfills.mjs"; // MUST stay first: Buffer / process / setImmediate for everything below
 import { setFsImpl } from "./shims/fs.mjs";
@@ -110,10 +111,11 @@ function zones() {
 // (spawn-report.mjs). Equal to a spawn-only world built with the report's flags: spawn-report-flags.test.mjs.
 // Three synchronous steps of a few seconds each (wang re-pass, scene-image re-pass, the report itself), a tick between them so the
 // tile queue and the page's messages are served at each boundary.
-async function spawns({ unlocks = "all" }) {
+async function spawns({ unlocks = "all", flags: saved = null }) {
   await world?.ready;
   if (!world || !worldSpec) throw new Error("no world is open");
-  const flags = unlocks === "none" ? new Set() : allUnlockFlags(DATA);
+  const kind = String(unlocks).split(":")[0]; // all | none | save
+  const flags = kind === "none" ? new Set() : kind === "save" ? new Set(saved ?? []) : allUnlockFlags(DATA);
   const progress = (stage, frac) => post({ t: "spawnProgress", unlocks, stage, frac, label: STAGES.find((s) => s.name === stage)?.label ?? null });
   progress("lanes", 0);
   const tick = () => new Promise((r) => setImmediate(r));
@@ -128,7 +130,7 @@ async function spawns({ unlocks = "all" }) {
     world.onSpawnProgress = null;
     report = buildSpawnReport(world, { flags, onProgress: (k) => progress("report", stageFrac("report", k)) }); // both re-passes are cached by now
   } finally { world.onSpawnProgress = null; }
-  post({ t: "spawns", unlocks, report: { ...report, unlocks, ng: worldSpec.ng, pw: worldSpec.pw, gameMode: worldSpec.mode } });
+  post({ t: "spawns", unlocks, report: { ...report, unlocks: kind, ng: worldSpec.ng, pw: worldSpec.pw, gameMode: worldSpec.mode } }); // the report names its KIND (the server's `unlocks: job.mode`)
 }
 
 let initDone = null, spawnQueue = Promise.resolve();
