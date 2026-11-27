@@ -30,6 +30,8 @@ const RULES = [
   ["potion", /\/pickup\/(potion|powder_stash|jar)/],
   ["perk", /^perk:|\/perk|perk_/],
   ["shop", /shop|necromancer_shop/],
+  // the Spell refresher (data/entities/items/pickup/spell_refresh.xml): next to the Full Health Regeneration heart of every holy mountain (temple_altar.lua spawn_hp)
+  ["refresher", /\/pickup\/spell_refresh\.xml$/],
   ["spell", /^spell:|\/spell|spell_refresh|action_card/],
   ["book", /\/books\//],
   ["egg", /\/egg_/],

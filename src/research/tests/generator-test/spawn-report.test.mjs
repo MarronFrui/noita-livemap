@@ -46,7 +46,18 @@ describe.skipIf(!hasNoitaData)("spawn report (data)", () => {
     expect(shops.every((s) => s.id === "shop_hitbox")).toBe(true);
     expect(shops.filter((s) => s.source === "temple").length).toBe(6); // one per holy mountain (x = -331)
     expect(shops.filter((s) => s.source === "scene").length).toBe(1);
-    expect(rep.spawns.length).toBe(3922); // 3914 before the forge + shops were reported (+1 forge, +7 shops); every other category is unchanged
+    expect(rep.spawns.length).toBe(3929); // 3914 before the forge + shops were reported (+1 forge, +7 shops), 3922 before the spell refreshers (+7, b:6wkz); every other category is unchanged
+  }, 120000);
+
+  test("the Spell refreshers (b:6wkz) are reported: one per holy mountain + the boss arena's, each 32 px right of a Full Health Regeneration heart (spawn_hp: heart at x-16, refresher at x+16)", async () => {
+    await load();
+    const refreshers = by("refresher"), temple = by("heart").filter((h) => h.id === "heart_fullhp_temple");
+    expect(refreshers.every((r) => r.id === "spell_refresh")).toBe(true);
+    expect(refreshers.length).toBe(7); // the capture seed: 6 holy-mountain temples (source temple) + 1 scene
+    expect(refreshers.filter((r) => r.source === "temple").length).toBe(6);
+    expect(temple.length).toBe(7);
+    for (const r of refreshers) expect(temple.some((h) => h.x + 32 === r.x && h.y === r.y), `no heart 32 px left of the refresher at (${r.x}, ${r.y})`).toBe(true);
+    expect(by("spell").every((s) => s.id !== "spell_refresh")).toBe(true); // shop spells stay spells
   }, 120000);
 
   test("chest contents and potion materials ride along; 'all unlocks' = every flag of the spell table", async () => {

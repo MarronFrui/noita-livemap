@@ -18,7 +18,7 @@ describe("categories", () => {
   test("every category has a colour + glyph; orbs / bosses / teleporters / wands / shops / the forge default ON, hearts / spells / flasks OFF", () => {
     for (const c of SPAWN_CATS) { expect(c.color).toMatch(/^#/); expect(c.glyph.length).toBeGreaterThan(0); }
     const on = defaultEnabled();
-    for (const k of ["orb", "boss", "teleporter", "wand", "chest", "perk", "egg", "stone", "essence", "item", "shop", "forge"]) expect(on.has(k)).toBe(true);
+    for (const k of ["orb", "boss", "teleporter", "wand", "chest", "perk", "egg", "stone", "essence", "item", "shop", "forge", "refresher"]) expect(on.has(k)).toBe(true); // the spell refreshers show by default (b:6wkz)
     expect(on.has("book")).toBe(false); // the tablets sit on the orbs: opt-in
     for (const k of ["heart", "spell", "potion", "prop"]) expect(on.has(k)).toBe(false);
     expect(catOf("zzz")).toBeUndefined();
@@ -277,6 +277,18 @@ describe.skipIf(!CSV || !dataDir)("game-data names", () => {
     expect(en.item_chest_dark.toLowerCase()).toBe("dark chest");
     expect(en.item_heart.toLowerCase()).toBe("extra max hp");
     expect(en.item_heart_fullhp.toLowerCase()).toBe("full health regeneration");
+  });
+  test("the spell refresher: its name + description are the game's own, its icon the entity's own sprite's first 20x20 frame, and the panel lists it", () => {
+    expect(itemName({ k: "refresher", id: "spell_refresh" }).toLowerCase()).toBe(en.item_spell_refresh.toLowerCase()); // "Spell refresher"
+    expect(itemHint({ k: "refresher", id: "spell_refresh" }).toLowerCase()).toBe(en.itemdesc_spell_refresh.toLowerCase()); // "All spells refreshed"
+    const entity = fs.readFileSync(path.join(dataDir, "entities/items/pickup/spell_refresh.xml"), "utf8");
+    expect(entity).toMatch(/item_name="\$item_spell_refresh"/);
+    const sheet = /image_file="data\/(items_gfx\/[^"]+)"/.exec(entity)[1]; // spell_refresh.xml
+    const sprite = fs.readFileSync(path.join(dataDir, sheet), "utf8");
+    expect(/filename="data\/(items_gfx\/[^"]+)"/.exec(sprite)[1]).toBe(spawnIconPath({ k: "refresher", id: "spell_refresh" }));
+    const anim = /<RectAnimation[^>]*>/.exec(sprite)[0], num = (k) => Number(new RegExp(`\\b${k}="(\\d+)"`).exec(anim)[1]);
+    expect([num("pos_x"), num("pos_y"), num("frame_width"), num("frame_height")]).toEqual(spawnIconFrame({ k: "refresher", id: "spell_refresh" }));
+    expect(panelCats().some((c) => c.k === "refresher" && c.label === "Spell refreshers")).toBe(true);
   });
   test("boss real names match the game's translations", () => {
     for (const [id, [real]] of Object.entries(BOSS_NAMES)) {

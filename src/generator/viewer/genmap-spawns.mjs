@@ -21,6 +21,7 @@ export const SPAWN_CATS = [
   { k: "book", label: "Books & tablets", color: "#d8c8a0", glyph: "▤", on: false },
   { k: "prop", label: "Props", color: "#b8a68f", glyph: "◱", on: false },
   { k: "heart", label: "Hearts", color: "#ff7da8", glyph: "♥", on: false },
+  { k: "refresher", label: "Spell refreshers", color: "#5fe08a", glyph: "↻", on: true },
 ];
 // in-game perk icon of a perk spawn id (PERK ids are upper-case in perk_list.lua; files are lower-case)
 // The nine perks whose ui_icon file is not their lower-cased id (perk_list.lua ui_icon; checked against the whole list in tests)
@@ -51,11 +52,12 @@ export const spawnIconPath = (s) =>
   : s.k === "potion" ? (/powder_stash|pouch/.test(s.id) ? "items_gfx/powder_stash.png" : "items_gfx/potion.png")
   : s.k === "forge" ? "items_gfx/broken_wand.png"
   : s.k === "heart" ? `items_gfx/${HEART_ICONS[s.id] ?? "heart_extrahp.png"}`
+  : s.k === "refresher" ? "items_gfx/spell_refresh.png" // the entity's own image_file (spell_refresh.xml -> its Sprite's png)
   : null;
 // The part of an icon's image to draw, [sx, sy, sw, sh], or null for the whole image. A pickup's sprite is an ANIMATION SHEET, and its first
 // frame is the top-left cell: the hearts' sheets are 80x20 / 80x40 of 20x20 cells (the RectAnimation of items_gfx/heart*.xml: frame_width /
 // frame_height 20, pos 0,0) — drawn whole they were a row of tiny hearts — and the orb's is 7 frames of 40x50.
-export const spawnIconFrame = (s) => (s.k === "heart" ? [0, 0, 20, 20] : s.k === "orb" ? [0, 0, 40, 50] : null);
+export const spawnIconFrame = (s) => (s.k === "heart" || s.k === "refresher" ? [0, 0, 20, 20] : s.k === "orb" ? [0, 0, 40, 50] : null); // the refresher's sheet is 80x20 of 20x20 cells too
 // icon edge in screen px for a canvas zoom `scale` (px per world px): never tiny, grows when zoomed in
 export const iconSize = (scale) => Math.round(Math.min(44, Math.max(20, 16 + scale * 6)));
 export const catOf = (k) => SPAWN_CATS.find((c) => c.k === k);
@@ -180,6 +182,7 @@ export function itemName(e) {
   if (id === "potion") return e.materials?.length ? `Potion of ${matName(e.materials[0])}` : "Potion";
   if (id === "powder_stash") return e.materials?.length ? `Pouch of ${matName(e.materials[0])}` : "Powder Pouch";
   if (HEART_NAMES[id]) return HEART_NAMES[id];
+  if (id === "spell_refresh") return "Spell refresher"; // the game's own item_spell_refresh
   if (CHEST_NAMES[id]) return CHEST_NAMES[id];
   if (EGG_NAMES[id]) return EGG_NAMES[id];
   if (STONE_NAMES[id]) return STONE_NAMES[id];
@@ -220,6 +223,7 @@ export function itemHint(s) {
   if (s.id === "heart_fullhp_temple") h = "Holy Mountain";
   else if (s.id === "boss_sky_phase2_marker") h = "phase 2 marker";
   else if (s.k === "forge") h = "throw a broken wand in for a better wand";
+  else if (s.k === "refresher") h = "all spells refreshed"; // the game's own itemdesc_spell_refresh
   else if (s.k === "perk") h = "perk";
   else if (s.k === "spell") h = "shop spell";
   else if ((s.k === "potion" || s.id === "powder_stash") && s.materials?.length > 1)

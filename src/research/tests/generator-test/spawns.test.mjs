@@ -14,6 +14,7 @@ describe("categorize (path -> category, first rule wins)", () => {
     ["data/entities/buildings/teleport_ending.xml", "teleporter"],
     ["data/entities/animals/boss_centipede/boss_centipede.xml", "boss"],
     ["data/entities/items/pickup/heart.xml", "heart"],
+    ["data/entities/items/pickup/spell_refresh.xml", "refresher"], // the Spell refresher (b:6wkz): was lumped into "spell" and then dropped by the report
     ["data/entities/items/pickup/chest_random.xml", "chest"],
     ["data/entities/items/wand_level_05.xml", "wand"],
     ["data/entities/items/pickup/potion.xml", "potion"],

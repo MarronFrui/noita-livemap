@@ -1,6 +1,6 @@
 // The viewer's SPAWN REPORT of one world: the notable spawns (orbs, teleporters, bosses + what they drop,
 // chests + what they hold, wands + their stats, perks, shop spells, potions / pouches + their materials,
-// hearts, essences, books, curios, shops, the Forge), flat JSON ready for the overlay (src/generator/viewer/genmap-spawns.mjs). Everything is the game's own Lua
+// hearts, spell refreshers, essences, books, curios, shops, the Forge), flat JSON ready for the overlay (src/generator/viewer/genmap-spawns.mjs). Everything is the game's own Lua
 // (lib/spawns.mjs lanes + lib/entity-runtime.mjs); `flags` = the unlocked-spell set (A29: the player's own
 // persistent flags decide it; the default of a report is "all unlocks", like Telescope's).
 import { collectSpawns } from "./spawns.mjs";
@@ -12,7 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { loadActions } from "./actions-table.mjs";
 
-export const REPORT_CATEGORIES = ["orb", "teleporter", "boss", "chest", "wand", "perk", "spell", "potion", "egg", "stone", "essence", "item", "book", "prop", "heart", "shop", "forge"];
+export const REPORT_CATEGORIES = ["orb", "teleporter", "boss", "chest", "wand", "perk", "spell", "potion", "egg", "stone", "essence", "item", "book", "prop", "heart", "refresher", "shop", "forge"];
 
 // the notable props only (b:pqs9): barrels, boxes / crates, tanks, seamines, forcefield generators.
 // The decorative physics dressing (bones, vases, lamps, furniture, statues, …) stays out of the report.
@@ -107,6 +107,7 @@ export function buildSpawnReport(world, { flags = allUnlockFlags(world.dataDir),
       case "book": if (/\/items\/books\//.test(e.path)) push("book", e); break;
       case "prop": if (PROPS_RE.test(e.path)) push("prop", e); break;
       case "heart": push("heart", e); break;
+      case "refresher": push("refresher", e); break; // the Spell refresher pickups (the holy mountains', the boss arena's)
       case "forge": push("forge", e); break; // the Forge: throw a broken wand in -> a better wand
       case "shop": if (/shop_hitbox/.test(e.path)) push("shop", e); break; // one marker per shop room (its hitbox: the wand / spell shops of the temples + scenes)
       default:
