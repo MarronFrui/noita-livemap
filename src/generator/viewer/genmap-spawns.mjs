@@ -32,6 +32,10 @@ export const perkIconPath = (id) => {
   const k = String(id).replace(/^perk:/, "").toLowerCase();
   return `ui_gfx/perk_icons/${PERK_ICON_FILES[k] ?? k}.png`;
 };
+// The pickup hearts' sprite sheets, by the entity's own image_file (data/entities/items/pickup/heart*.xml -> data/items_gfx/heart*.xml):
+// heart / heart_better = Extra Max HP (heart_extrahp, the heart with the +), heart_evil = the Cursed one (purple), heart_fullhp (+ its
+// Holy Mountain variant) = the plain heart (heart.png).
+export const HEART_ICONS = { heart: "heart_extrahp.png", heart_better: "heart_extrahp.png", heart_evil: "heart_extrahp_evil.png", heart_fullhp: "heart.png", heart_fullhp_temple: "heart.png" };
 // in-game icon path (under data/) of a spawn that has one (perks, orbs, teleporters, eggs), else null -> the category glyph
 export const spawnIconPath = (s) =>
   s.k === "perk" ? perkIconPath(s.id)
@@ -46,8 +50,12 @@ export const spawnIconPath = (s) =>
   : s.k === "wand" ? (s.wand?.sprite ?? null) // the wand's own sprite (the report carries it)
   : s.k === "potion" ? (/powder_stash|pouch/.test(s.id) ? "items_gfx/powder_stash.png" : "items_gfx/potion.png")
   : s.k === "forge" ? "items_gfx/broken_wand.png"
-  : s.k === "heart" ? "items_gfx/heart.png"
+  : s.k === "heart" ? `items_gfx/${HEART_ICONS[s.id] ?? "heart_extrahp.png"}`
   : null;
+// The part of an icon's image to draw, [sx, sy, sw, sh], or null for the whole image. A pickup's sprite is an ANIMATION SHEET, and its first
+// frame is the top-left cell: the hearts' sheets are 80x20 / 80x40 of 20x20 cells (the RectAnimation of items_gfx/heart*.xml: frame_width /
+// frame_height 20, pos 0,0) — drawn whole they were a row of tiny hearts — and the orb's is 7 frames of 40x50.
+export const spawnIconFrame = (s) => (s.k === "heart" ? [0, 0, 20, 20] : s.k === "orb" ? [0, 0, 40, 50] : null);
 // icon edge in screen px for a canvas zoom `scale` (px per world px): never tiny, grows when zoomed in
 export const iconSize = (scale) => Math.round(Math.min(44, Math.max(20, 16 + scale * 6)));
 export const catOf = (k) => SPAWN_CATS.find((c) => c.k === k);

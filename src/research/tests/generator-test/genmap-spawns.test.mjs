@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, test, expect } from "vitest";
-import { iconSize, panelCats, SPAWN_CATS, catOf, defaultEnabled, enabledAtZoom, tooltip, visible, hit, counts, itemName, itemHint, MATERIAL_NAMES, BOSS_NAMES, EGG_NAMES, EGG_ICONS, STONE_NAMES, STONE_ICONS, ESSENCE_NAMES, ESSENCE_ICONS, ITEM_NAMES, ITEM_ICONS, BOOK_NAMES, BOOK_ICONS, PERK_ICON_FILES, perkIconPath, PROP_NAMES, PROP_ICONS, titleCase, humanize, spawnIconPath, describeSpawnLoad } from "../../../generator/viewer/genmap-spawns.mjs";
+import { iconSize, panelCats, SPAWN_CATS, catOf, defaultEnabled, enabledAtZoom, tooltip, visible, hit, counts, itemName, itemHint, MATERIAL_NAMES, BOSS_NAMES, EGG_NAMES, EGG_ICONS, STONE_NAMES, STONE_ICONS, ESSENCE_NAMES, ESSENCE_ICONS, ITEM_NAMES, ITEM_ICONS, BOOK_NAMES, BOOK_ICONS, PERK_ICON_FILES, perkIconPath, PROP_NAMES, PROP_ICONS, titleCase, humanize, spawnIconPath, spawnIconFrame, HEART_ICONS, describeSpawnLoad } from "../../../generator/viewer/genmap-spawns.mjs";
 import { findNoitaInstallDir } from "../../../generator/lib/game-mode.mjs";
 import { dataDir } from "../helpers/data.mjs";
 
@@ -310,6 +310,16 @@ describe.skipIf(!CSV || !dataDir)("game-data names", () => {
     return /filename="data\/items_gfx\/([^"]+)"/.exec(fs.readFileSync(path.join(dataDir, `items_gfx/${img}`), "utf8"))[1];
   };
   const read = (rel) => fs.readFileSync(path.join(dataDir, `entities/${rel}.xml`), "utf8");
+  test("heart sprites are each pickup entity's own image_file, and draw as the sheet's first 20x20 frame (the RectAnimation of the sprite xml)", () => {
+    for (const [id, file] of Object.entries(HEART_ICONS)) {
+      const xml = read(`items/pickup/${id === "heart_fullhp_temple" ? "heart_fullhp" : id}`); // the temple heart is a <Base> of heart_fullhp
+      expect(ownSprite(xml), id).toBe(file);
+      expect(spawnIconPath({ k: "heart", id })).toBe(`items_gfx/${file}`);
+      const sprite = fs.readFileSync(path.join(dataDir, `items_gfx/${file.replace(/\.png$/, ".xml")}`), "utf8");
+      const anim = /<RectAnimation[^>]*>/.exec(sprite)[0], num = (k) => Number(new RegExp(`\\b${k}="(\\d+)"`).exec(anim)[1]);
+      expect([num("pos_x"), num("pos_y"), num("frame_width"), num("frame_height")], id).toEqual(spawnIconFrame({ k: "heart", id }));
+    }
+  });
   test("essence names + sprites are each entity's own (the ids are the old internal names)", () => {
     for (const [id, name] of Object.entries(ESSENCE_NAMES)) {
       const xml = read(`items/pickup/${id}`);
@@ -384,7 +394,13 @@ describe("the forge, the shops and the sprites of wands / flasks / hearts (porte
   test("flasks, pouches, hearts and the forge have in-game sprites", () => {
     expect(spawnIconPath({ k: "potion", id: "potion" })).toBe("items_gfx/potion.png");
     expect(spawnIconPath({ k: "potion", id: "powder_stash" })).toBe("items_gfx/powder_stash.png");
-    expect(spawnIconPath({ k: "heart", id: "heart" })).toBe("items_gfx/heart.png");
+    expect(spawnIconPath({ k: "heart", id: "heart" })).toBe("items_gfx/heart_extrahp.png"); // Extra Max HP: the heart with the +
+    expect(spawnIconPath({ k: "heart", id: "heart_evil" })).toBe("items_gfx/heart_extrahp_evil.png");
+    expect(spawnIconPath({ k: "heart", id: "heart_fullhp_temple" })).toBe("items_gfx/heart.png"); // Full Health Regeneration: the plain heart
+    expect(spawnIconPath({ k: "heart", id: "heart_unknown" })).toBe("items_gfx/heart_extrahp.png");
+    expect(spawnIconFrame({ k: "heart", id: "heart" })).toEqual([0, 0, 20, 20]); // not the whole 80x20 animation sheet
+    expect(spawnIconFrame({ k: "orb", id: "orb_00" })).toEqual([0, 0, 40, 50]);
+    expect(spawnIconFrame({ k: "perk", id: "EXTRA_HP" })).toBeNull();
     expect(spawnIconPath({ k: "forge", id: "forge_item_check" })).toBe("items_gfx/broken_wand.png");
     expect(spawnIconPath({ k: "shop", id: "shop_hitbox" })).toBeNull(); // a shop keeps its "$" glyph
   });
