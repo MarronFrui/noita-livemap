@@ -119,12 +119,29 @@ export async function createBrowserGenerator({ siteUrl = new URL(/* @vite-ignore
     }
   }
 
-  let world = null;
+  let world = null, worldWaiters = [];
   function worldFor(spec) {
     if (world && world.key === specKey(spec)) return world;
     world?.close();
     world = new World(spec);
+    for (const resolve of worldWaiters.splice(0)) resolve(world);
     return world;
+  }
+  const anyWorld = () => (world ? Promise.resolve(world) : new Promise((resolve) => worldWaiters.push(resolve)));
+
+  // The spells' names / icons / frame types. Seed-independent, but only a worker can build them (it holds the pack mounted as a file
+  // system), so ask whichever world exists — and when that world is replaced before it answered, ask the next one. The page asks at boot,
+  // a moment before it opens the world of ITS seed, and a seed switch can come any time: the request that died with its world used to
+  // leave the viewer with no spell meta for good (every shop spell a placeholder glyph, every wand slot a grey box) on any seed but the
+  // default. Answered once, then kept.
+  let spellMetaPromise = null;
+  function spellMeta() {
+    return (spellMetaPromise ??= (async () => {
+      for (;;) {
+        const w = await anyWorld();
+        try { return await w.spellMeta(); } catch (e) { if (!w.closed) throw e; } // closed under the request: the next world answers
+      }
+    })().catch((e) => { spellMetaPromise = null; throw e; }));
   }
 
   // ---------------------------------------------------------------------------------------------- the spawn report (the world worker's, once the map is built)
@@ -166,7 +183,7 @@ export async function createBrowserGenerator({ siteUrl = new URL(/* @vite-ignore
         const z = await worldFor(specOf(m[1], url.searchParams)).zones();
         return json({ w: z.w, h: z.h, tags: z.tags });
       }
-      if (path === "/gen/spellmeta") return json(await (world ?? worldFor(specOf(78633191, new URLSearchParams()))).spellMeta());
+      if (path === "/gen/spellmeta") return json(await spellMeta());
       if ((m = /^\/gen\/spawns-status\/(-?\d+)$/.exec(path))) {
         const spec = specOf(m[1], url.searchParams), r = reports.get(`${specKey(spec)}/${url.searchParams.get("unlocks") ?? "all"}`);
         return json(r ? { ...r.state, elapsed: (Date.now() - r.startedAt) / 1000 } : { state: "none", stage: null, label: null, frac: 0, elapsed: 0 });

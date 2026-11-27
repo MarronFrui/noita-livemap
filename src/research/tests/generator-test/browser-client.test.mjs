@@ -180,6 +180,25 @@ describe("zones, spell meta, the spawn report, clear", () => {
     await vi.advanceTimersByTimeAsync(0);
     lastWorker().say({ t: "spellmeta", meta: { BOMB: { icon: "ui_gfx/gun_actions/bomb.png" } } });
     expect(await (await q).json()).toEqual({ BOMB: { icon: "ui_gfx/gun_actions/bomb.png" } });
+    await g.fetch("/gen/spellmeta"); // answered once, kept: no second request
+    expect(msgs(lastWorker(), "spellmeta")).toHaveLength(1);
+  });
+  test("/gen/spellmeta asked at boot (before any world) waits for the page's own world — it never starts a world of its own — and survives that world being replaced", async () => {
+    const g = await make();
+    const q = g.fetch("/gen/spellmeta"); // the page asks before it opens the world of its seed
+    await vi.advanceTimersByTimeAsync(0);
+    expect(workers).toHaveLength(0); // no throw-away default-seed world (~1.4 GB) just for the spell names
+    await status(g); // the page's world opens
+    const w1 = lastWorker();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(msgs(w1, "spellmeta")).toHaveLength(1);
+    await status(g, "ng=0&pw=0&mode=nightmare"); // ... and is replaced before it answered: its worker is terminated, its pending requests rejected
+    expect(w1.terminated).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    const w2 = lastWorker();
+    expect(msgs(w2, "spellmeta")).toHaveLength(1); // the next world is asked instead of the request dying with the first
+    w2.say({ t: "spellmeta", meta: { BOMB: { icon: "ui_gfx/gun_actions/bomb.png", frame: "projectile" } } });
+    expect(await (await q).json()).toEqual({ BOMB: { icon: "ui_gfx/gun_actions/bomb.png", frame: "projectile" } });
   });
   test("the report waits for the map, is derived by the SAME worker (no second world), reports its stages, and is cached", async () => {
     const g = await make();

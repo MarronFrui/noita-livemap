@@ -218,7 +218,7 @@
       setAssetUrl(assetUrl);
       document.head.insertAdjacentHTML("beforeend", `<style>${TOOLTIP_CSS}</style>`);
       let spellMeta = {};
-      apiFetch("/gen/spellmeta").then((r) => r.json()).then((m) => { spellMeta = m; }).catch(() => {});
+      apiFetch("/gen/spellmeta").then((r) => r.json()).then((m) => { spellMeta = m; draw(); }).catch(() => {}); // the spell icons / names arrive after the first frames: redraw
       const seedInput = document.getElementById("seed");
       seedInput.value = params.get("seed") ?? "78633191";
       document.getElementById("ngn").value = params.get("ng") ?? "0";
