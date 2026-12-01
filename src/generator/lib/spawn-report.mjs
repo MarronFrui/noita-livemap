@@ -1,6 +1,6 @@
 // The viewer's SPAWN REPORT of one world: the notable spawns (orbs, teleporters, bosses + what they drop,
 // chests (and utility boxes, and the Pacifist chests) + what they hold, wands + their stats, perks, shop spells, potions / pouches + their materials,
-// hearts, spell refreshers, essences, books, curios, shops, the Forge), flat JSON ready for the overlay (src/generator/viewer/genmap-spawns.mjs). Everything is the game's own Lua
+// hearts, spell refreshers, essences, books, curios, shops, the Forge, the puzzle structures + the perk deck), flat JSON ready for the overlay (src/generator/viewer/genmap-spawns.mjs). Everything is the game's own Lua
 // (lib/spawns.mjs lanes + lib/entity-runtime.mjs); `flags` = the unlocked-spell set (A29: the player's own
 // persistent flags decide it; the default of a report is "all unlocks", like Telescope's).
 import { collectSpawns } from "./spawns.mjs";
@@ -10,6 +10,7 @@ import { worldHost } from "./entity-runtime.mjs";
 import { wangEntities, imageSpawnsFor, workEntities } from "./world-gen.mjs";
 import { chamberEntities } from "./secret-chambers.mjs";
 import { collectPuzzles } from "./puzzles.mjs";
+import { perkDeck, perkRows } from "./perk-deck.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { loadActions } from "./actions-table.mjs";
@@ -146,11 +147,15 @@ export function buildSpawnReport(world, { flags = allUnlockFlags(world.dataDir),
     if (out.some((b) => b.k === "boss" && Math.abs(b.x - d.x) < 2 && Math.abs(b.y - d.y) < 2)) continue;
     out.push({ k: "boss", x: Math.round(d.x), y: Math.round(d.y), id: `boss_${d.boss}`, source: "death-table", drops: (d.drops ?? []).map(dropOf) });
   }
-  out.errors = [...host.errors];
+  // the perk deck (perk.lua's own, with no perk picked yet) + every perk's name / icon / stacking data, for the viewer's PERKS panel; the holy
+  // mountains' perks (temple / scene lane) get their row + position in it (lib/perk-deck.mjs)
+  const { errors: deckErrors, ...deck } = perkDeck(w, { flags });
+  out.errors = [...host.errors, ...deckErrors];
   // A parallel world: the entities carry their TRUE world x (the position the game's functions were seeded on);
   // the viewer draws one world at a time in the generator frame, so x / to[0] come back shifted by -pw·W
   // (wx keeps the true x for the tooltip).
   const dx = w.pwDx ?? 0;
   if (dx) for (const e of out) { e.wx = e.x; e.x -= dx; if (e.to) e.to = [e.to[0] - dx, e.to[1]]; }
-  return { seed: w.seed, flags: flags.size, count: out.length, spawns: out, errors: out.errors, pw: w.pw ?? 0 };
+  deck.rows = perkRows(out); // after the parallel-world shift: the rows are in the viewer's frame, like the spawns
+  return { seed: w.seed, flags: flags.size, count: out.length, spawns: out, errors: out.errors, pw: w.pw ?? 0, perkDeck: deck };
 }

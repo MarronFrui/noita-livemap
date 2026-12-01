@@ -102,6 +102,42 @@
       #alchpanel .foot a { color: #9bd; }
       #alchpanel .err { color: #f88; }
       #alchpanel .warn { color: #f0a030; font-size: 11px; cursor: help; margin: 0 0 6px; }
+      #perkpanel {
+        position: fixed; top: 8px; right: 8px; z-index: 11; color: #cde; background: rgba(10,14,20,.94);
+        width: 400px; max-height: calc(100vh - 64px); overflow-y: auto; padding: 8px 10px; border-radius: 6px;
+        font-size: 12px; font-family: monospace; line-height: 1.45; box-sizing: border-box;
+      }
+      #perkpanel .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+      #perkpanel h3 { margin: 0; font-size: 13px; color: #ffd479; letter-spacing: .5px; }
+      #perkpanel .x { border: 0; background: none; color: #9bd; font: inherit; font-size: 14px; cursor: pointer; padding: 0 2px; }
+      #perkpanel .sub { opacity: .65; font-size: 11px; margin: 2px 0 6px; }
+      #perkpanel .lnk { border: 0; background: none; padding: 0; font: inherit; font-size: 11px; color: #9bd; cursor: pointer; }
+      #perkpanel .lnk:hover { text-decoration: underline; }
+      #perkpanel .mount { margin: 0 0 8px; padding: 5px 7px; border-radius: 4px; background: rgba(255,255,255,.05); }
+      #perkpanel .mh { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+      #perkpanel .mh b { color: #ffd479; }
+      #perkpanel .perks { display: flex; flex-direction: column; gap: 3px; margin: 5px 0; }
+      #perkpanel button.pk { display: flex; align-items: center; gap: 7px; width: 100%; padding: 3px 8px 3px 5px; border: 1px solid #345; border-radius: 4px; background: #101820; color: #cde; font: inherit; font-size: 12px; cursor: pointer; text-align: left; }
+      #perkpanel button.pk:hover { border-color: #678; }
+      #perkpanel button.pk img { width: 22px; height: 22px; image-rendering: pixelated; flex: 0 0 22px; }
+      #perkpanel button.pk.picked { border-color: #7dff7d; background: #17301c; color: #bff5c4; }
+      #perkpanel button.pk.picked::after { content: "✓ picked"; color: #7dff7d; margin-left: auto; font-size: 10px; }
+      #perkpanel button.pk.gamble::after { content: "Gamble"; }
+      #perkpanel button.pk.gamble { border-style: dashed; cursor: default; }
+      #perkpanel .rr { display: flex; align-items: center; gap: 6px; font-size: 11px; }
+      #perkpanel .rr button { background: #1c2b3a; color: #cde; border: 1px solid #345; border-radius: 4px; padding: 1px 8px; cursor: pointer; font: inherit; }
+      #perkpanel .rr button:disabled { opacity: .35; cursor: default; }
+      #perkpanel .rr .n { min-width: 14px; text-align: center; }
+      #perkpanel .dim { opacity: .6; }
+      #perkpanel details { margin-top: 6px; }
+      #perkpanel summary { cursor: pointer; color: #ffd479; }
+      #perkpanel ol.deck { margin: 4px 0 0; padding: 0 0 0 30px; font-size: 11px; }
+      #perkpanel ol.deck li { padding: 1px 0; }
+      #perkpanel ol.deck li img { width: 14px; height: 14px; image-rendering: pixelated; vertical-align: -3px; margin-right: 4px; }
+      #perkpanel ol.deck li.dealt { opacity: .55; }
+      #perkpanel ol.deck li.gone { text-decoration: line-through; opacity: .35; }
+      #perkpanel ol.deck .tag { font-size: 10px; margin-left: 6px; padding: 0 4px; border-radius: 3px; background: rgba(255,255,255,.1); }
+      #perkpanel .foot { opacity: .55; font-size: 11px; margin-top: 6px; }
       #statusbox { position: fixed; bottom: 8px; left: 8px; z-index: 10; background: rgba(10,14,20,.7); border-radius: 4px; overflow: hidden; max-width: calc(100vw - 16px); }
       #status { color: #9bd; font-size: 12px; padding: 4px 8px; }
       /* the generation progress bar: under the status line while a world is generated; indeterminate (a sliding block) until the world has counted its areas */
@@ -155,6 +191,7 @@
       <div class="btns">
         <button id="fungal" title="Fungal shifts: the seed's 20 shifts, each with its source and target materials and the 5-minute cooldown timer. Calculated with Noitool's own engine (github.com/TwoAbove/noita-tools). Press again to close.">Fungal shifts</button>
         <button id="alchemy" title="Alchemy recipes: the seed's Lively Concoction and Draught of Midas (Alchemic Precursor) recipes — three materials each; the middle one is converted, a little of the other two is enough. Calculated with Noitool's own engine (github.com/TwoAbove/noita-tools). Press again to close.">Alchemy recipes</button>
+        <button id="perks" title="Perk deck &amp; rerolls: the 7 holy mountains' perks, the whole shuffled perk deck, and what each reroll would give. Click a perk to mark it as picked (Extra Perk, Gamble and the perks that remove others change the later mountains), ↻ to reroll a row — the marks on the map follow. Your choices are saved per seed in this browser. The deck is the game's own (perk.lua), run on the generator. Press again to close.">Perks &amp; rerolls</button>
       </div>
       <hr />
       <div class="btns"><button id="live" title="Live tracking (EXPERIMENTAL / UNRELEASED / WIP): show the player of a running Noita on the map, through the telemetry bridge (npm run dev:bridge)">live: off</button><button id="livefolder" style="display:none" title="Live tracking (EXPERIMENTAL / UNRELEASED / WIP) from your Noita save folder, with no program to run: pick your save00 folder once (the page only reads it; nothing is uploaded) and the page follows the position the Noita mod writes there. The same pick also loads your unlocks. Chromium browsers only.">live: save folder…</button><button id="regen" title="delete this seed's generated cache and regenerate from scratch">regen</button></div>
@@ -184,6 +221,7 @@
     <div id="spawnpanel" style="display:none"></div>
     <div id="fungalpanel" style="display:none"></div>
     <div id="alchpanel" style="display:none"></div>
+    <div id="perkpanel" style="display:none"></div>
     <div id="tip" style="position:fixed;z-index:20;pointer-events:none;color:#eef;background:rgba(8,10,16,.94);border:1px solid #456;padding:5px 8px;border-radius:5px;font-size:12px;line-height:1.45;word-break:break-word;overflow:hidden;display:none;width:max-content;max-width:min(420px,calc(100vw - 24px));max-height:calc(100vh - 24px)"></div>
     <canvas id="cv"></canvas>
     <script type="module">
@@ -195,9 +233,10 @@
       import { tooltipHtml, TOOLTIP_CSS, setAssetUrl } from "./genmap-tooltip.mjs";
       import { instantiateFungal, pickShifts, shiftRows, progressKey, parseProgress, toggleShift, cooldownLeft, fmtCooldown, MAX_SHIFTS } from "./genmap-fungal.mjs";
       import { instantiateAlchemy, pickAlchemy, recipeCards, ROLE_TEXT } from "./genmap-alchemy.mjs";
+      import { simulate, deckView, rerollRow, undoReroll, togglePick, emptyState, perkSpawns, parseState, stateKey } from "./genmap-perks.mjs";
 import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, describeSave, NO_FLAGS_TEXT, SAVE_PATH_WINDOWS } from "./genmap-save.mjs";
       import { canPickFolder, pickSaveFolder, resolveSaveDirectory, flagPathsFromDirectory, hasReadPermission, openHandleStore, createFileLink, describeFile } from "./save-folder.mjs";
-      import { SPAWN_CATS, MAX_ZF, iconSize, perkIconPath, spawnIconPath, spawnIconFrame, panelCats, defaultEnabled, enabledAtZoom, visible, hit, counts, tooltip, describeSpawnLoad } from "./genmap-spawns.mjs";
+      import { SPAWN_CATS, MAX_ZF, setPerkMeta, iconSize, perkIconPath, spawnIconPath, spawnIconFrame, panelCats, defaultEnabled, enabledAtZoom, visible, hit, counts, tooltip, describeSpawnLoad } from "./genmap-spawns.mjs";
 
       // canvas px = virtual-map px * 512; chunk (0,0) = biome px (0,-48) = world (-17920,-31744)
       // 71x144 chunks = clamped virtual map (48 sky rows + 70x48 band + 48 deep rows + 1 east col)
@@ -443,7 +482,7 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
         zones = null;
         spawnData = null;
         if (showZones) loadZones();
-        if (spawnOn) loadSpawns();
+        if (spawnOn || perkOpen) loadSpawns();
         if (fungalOpen) renderFungal();
         if (alchOpen) renderAlchemy();
         seedInput.value = String(seed);
@@ -485,8 +524,21 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
         pwSel.value = String(p);
         worldChanged();
       }
+      // The spawn list everything draws / hit-tests / counts: the report's, with the holy mountains' perks replaced by the PERKS panel's replay
+      // (the player's rerolls and picks; untouched = the report's own perks). Memoized on the report and the perk state (both replaced, never mutated).
+      let viewFor = null, viewVal = [], perkSim = null, perkState = emptyState();
+      function viewSpawns() {
+        if (!spawnData) return [];
+        if (viewFor?.d !== spawnData || viewFor?.s !== perkState) {
+          const pd = spawnData.perkDeck;
+          perkSim = pd?.rows?.length ? simulate(pd, perkState) : null;
+          viewVal = perkSim ? perkSpawns(pd, perkSim, spawnData.spawns) : spawnData.spawns;
+          viewFor = { d: spawnData, s: perkState };
+        }
+        return viewVal;
+      }
       function renderSpawnPanel() {
-        const c = spawnData ? counts(spawnData.spawns) : {};
+        const c = spawnData ? counts(viewSpawns()) : {};
         const total = spawnData ? panelCats().reduce((a, k) => a + (c[k.k] ?? 0), 0) : null;
         const icon = (k) =>
           k.k === "perk" ? `<img src="${assetUrl(perkIconPath("EXTRA_HP"))}" style="width:14px;height:14px;image-rendering:pixelated">`
@@ -532,7 +584,7 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
         const query = `?unlocks=${unlocksSel.value}&ng=${ngValue()}&pw=${pwValue()}${modeQ()}`;
         pollSpawnProgress(asked, forSeed, query);
         apiFetch(`/gen/spawns/${forSeed}${query}`).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
-          .then((d) => { if (asked === spawnAsk && forSeed === seed) { spawnData = d; spawnProg = null; setNotice(`${d.gameMode ? `${d.gameMode} · ` : ""}${d.ng ? `NG+${d.ng} · ` : ""}${d.pw ? `${pwName(d.pw)} · ` : ""}${d.count} wands / items loaded`); renderSpawnPanel(); draw(); } })
+          .then((d) => { if (asked === spawnAsk && forSeed === seed) { spawnData = d; spawnProg = null; setPerkMeta(d.perkDeck?.perks); loadPerkState(); if (perkOpen) renderPerks(); setNotice(`${d.gameMode ? `${d.gameMode} · ` : ""}${d.ng ? `NG+${d.ng} · ` : ""}${d.pw ? `${pwName(d.pw)} · ` : ""}${d.count} wands / items loaded`); renderSpawnPanel(); draw(); } })
           .catch((e) => { if (asked === spawnAsk) setNotice(`wands / items overlay failed: ${e.message}`); });
       }
       spawnsBtn.onclick = () => {
@@ -553,7 +605,7 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
       const saveOpt = unlocksSel.querySelector('option[value="save"]');
       let save = null, lastUnlocks = unlocksSel.value; // save = { flags, folder } once one is loaded
       // the unlock set changed: the overlay's report is for another one (a closed overlay drops it, so turning it on asks again)
-      const unlocksChanged = () => { if (spawnOn) loadSpawns(); else spawnData = null; };
+      const unlocksChanged = () => { if (spawnOn || perkOpen) loadSpawns(); else spawnData = null; };
       function showSave(picked) {
         saveOpt.textContent = save ? "my save" : "my save…"; // the selector is narrow: the count is in the note below ("…" = picking it opens the folder dialog)
         saveNote.textContent = describeSave(save, { picked });
@@ -607,7 +659,7 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
         tiles.clear(); gen = null; zones = null;
         history.replaceState(null, "", `?seed=${seed}${urlWorld()}`);
         if (showZones) loadZones();
-        if (spawnOn) loadSpawns();
+        if (spawnOn || perkOpen) loadSpawns();
         poller.follow(seed);
         updateTelemetryBox();
         if (followMarker && marker && marker.seed === seed) centerOnPlayer();
@@ -631,6 +683,15 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
         let im = iconImgs.get(rel);
         if (!im) { im = new Image(); im.onload = () => draw(); im.src = assetUrl(rel); iconImgs.set(rel, im); }
         return im;
+      }
+      // a perk the PERKS panel has marked as picked: a green ring and a tick on its icon
+      function markPicked(sx, sy, isz) {
+        ctx.save();
+        ctx.strokeStyle = "#7dff7d"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(sx, sy, isz / 2 + 2, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = "#7dff7d"; ctx.font = "bold 14px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText("✓", sx + isz * 0.5, sy - isz * 0.5);
+        ctx.restore();
       }
       function draw() {
         document.getElementById("zlabel").textContent = zF.toFixed(1);
@@ -688,7 +749,7 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
           ctx.font = "bold 13px sans-serif";
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
-          for (const sp of visible(spawnData.spawns, enabledAtZoom(spawnEnabled, zF))) { // props only when zoomed in (zF < 2; higher zF = zoomed out)
+          for (const sp of visible(viewSpawns(), enabledAtZoom(spawnEnabled, zF))) { // props only when zoomed in (zF < 2; higher zF = zoomed out)
             const sx = (sp.x + W2C.x - cam.x) * scale + cv.width / 2;
             const sy = (sp.y + W2C.y - cam.y) * scale + cv.height / 2;
             if (sx < -10 || sy < -10 || sx > cv.width + 10 || sy > cv.height + 10) continue;
@@ -709,10 +770,12 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
                 const r = Math.min(isz / fw, isz / fh) * (sp.k === "wand" ? 1.4 : 1), w = fw * r, h = fh * r;
                 ctx.drawImage(pi, fx, fy, fw, fh, sx - w / 2, sy - h / 2, w, h);
               }
+              if (sp.picked) markPicked(sx, sy, isz);
               continue;
             }
             ctx.fillStyle = cat.color;
             ctx.fillText(cat.glyph, sx, sy + 1);
+            if (sp.picked) markPicked(sx, sy, isz);
           }
         }
         if (spawnOn && hoverSpawn?.to) { // the hovered teleporter's destination anchor
@@ -837,7 +900,10 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
       // the panel sits at the top right; with the Wand / Items panel open it moves to that panel's left
       function placeFungalPanel() { fungalPanel.style.right = spawnOn && spawnPanelOpen ? "246px" : "8px"; placeAlchPanel(); }
       // the alchemy panel takes the same slot; with the Fungal panel open too it moves to that panel's left
-      function placeAlchPanel() { alchPanel.style.right = (spawnOn && spawnPanelOpen ? 246 : 8) + (fungalOpen ? 368 : 0) + "px"; }
+      function placeAlchPanel() {
+        alchPanel.style.right = (spawnOn && spawnPanelOpen ? 246 : 8) + (fungalOpen ? 368 : 0) + "px";
+        perkPanel.style.right = (spawnOn && spawnPanelOpen ? 246 : 8) + (fungalOpen ? 368 : 0) + (alchOpen ? 308 : 0) + "px";
+      }
       const swatch = (g) => `<span class="sw" style="background:${g.color ?? "transparent"}"></span>`;
       const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1); // Noitool's names mix cases ("water", "Peat")
       const mat = (g) => `<div class="m" title="${esc(g.ids.join(", "))}">${swatch(g)}${esc(cap(g.name))}</div>`;
@@ -930,6 +996,65 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
       }
       alchBtn.onclick = () => setAlchOpen(!alchOpen);
 
+      // PERKS & REROLLS — its own panel (TOOLS button). The deck, the names and the rows come from the spawn report (the game's own perk.lua run on
+      // the generator: lib/perk-deck.mjs); the replay with the player's picks and rerolls = /genmap-perks.mjs (src/research/tests/generator-test/genmap-perks.test.mjs).
+      // The state (rerolls per mountain, picked positions) is kept per world in localStorage, and the marks on the map follow it (viewSpawns).
+      const perkBtn = document.getElementById("perks"), perkPanel = document.getElementById("perkpanel");
+      let perkOpen = false;
+      const perkKey = () => stateKey(seed, ngValue(), modeValue(), pwValue());
+      function loadPerkState() { try { perkState = parseState(localStorage.getItem(perkKey())); } catch { perkState = emptyState(); } }
+      function setPerkState(next) {
+        perkState = next;
+        try { localStorage.setItem(perkKey(), JSON.stringify(next)); } catch { /* storage off: the choices last for this visit */ }
+        renderPerks();
+        if (spawnOn && spawnPanelOpen) renderSpawnPanel(); // Extra Perk changes the perk count
+        draw();
+      }
+      function renderPerks() {
+        const head = `<div class="head"><h3>PERKS &amp; REROLLS</h3><button class="x" title="close">✕</button></div>`;
+        const wire = () => { perkPanel.querySelector(".x").onclick = () => setPerkOpen(false); };
+        const pd = spawnData?.perkDeck;
+        if (!pd) {
+          perkPanel.innerHTML = head + `<div class="sub">${spawnData ? "this world has no holy-mountain perk data" : "building this world's perk deck…"}</div>`;
+          wire();
+          return;
+        }
+        viewSpawns();
+        const sim = perkSim, meta = pd.perks;
+        const nm = (id) => meta[id]?.name ?? id;
+        const icon = (id, cls = "") => (meta[id]?.icon ? `<img ${cls ? `class="${cls}" ` : ""}src="${assetUrl(meta[id].icon)}" alt="">` : "");
+        const tip = (id) => esc(`${nm(id)}${meta[id]?.desc ? ` — ${meta[id].desc}` : ""}`);
+        const mounts = pd.rows.map((row, r) => {
+          const m = sim.rows[r];
+          const perks = m.perks.map((id, i) => {
+            const isGamble = m.gamble.includes(i), picked = m.picked.includes(i) || isGamble;
+            return `<button class="pk${picked ? " picked" : ""}${isGamble ? " gamble" : ""}" data-r="${r}" data-i="${i}" title="${tip(id)}${isGamble ? " (Gamble's pick)" : ""}">${icon(id)}${esc(nm(id))}</button>`;
+          }).join("");
+          return `<div class="mount"><div class="mh"><span><b>Holy Mountain ${r + 1}</b> <span class="dim">y ${row.y}</span></span><button class="lnk" data-go="${r}" title="centre the map on this holy mountain">show on map</button></div>` +
+            `<div class="perks">${perks}</div>` +
+            `<div class="rr"><span>rerolls</span><button data-undo="${r}" ${m.rerolls ? "" : "disabled"} title="undo the last reroll of this mountain">‹</button><span class="n">${m.rerolls}</span>` +
+            `<button data-reroll="${r}" title="reroll this row: ${m.count} new perks from the BACK of the deck">↻</button><span class="dim">next costs ${m.price} gold${m.costs.length ? ` · spent here: ${m.costs.reduce((a, b) => a + b, 0)}` : ""}</span></div></div>`;
+        }).join("");
+        const deck = deckView(pd, perkState).map((d, i) => `<li class="${d.gone ? "gone" : d.dealt || d.rerolled ? "dealt" : ""}">${icon(d.id)}${esc(nm(d.id))}${d.dealt ? `<span class="tag">dealt</span>` : ""}${d.rerolled ? `<span class="tag">reroll</span>` : ""}${d.gone ? `<span class="tag">picked</span>` : ""}</li>`).join("");
+        perkPanel.innerHTML = head + `<div class="sub">seed ${seed} · click a perk to mark it picked · ↻ rerolls the row · <button class="lnk" data-reset="1">reset</button></div>` + mounts +
+          `<details><summary>Perk deck (${pd.deck.length})</summary><div class="sub">dealt from the top, three a mountain; a reroll takes from the bottom. "picked" perks are skipped from then on.</div><ol class="deck">${deck}</ol></details>` +
+          `<div class="foot">${spawnOn ? "" : "Turn on <b>Wand / Items</b> to see these perks on the map. "}The deck is the game's own (perk.lua, run here); picks and rerolls are replayed the way the game's scripts do. Saved per seed in this browser.</div>`;
+        wire();
+        for (const b of perkPanel.querySelectorAll("button.pk")) b.onclick = () => { if (!b.classList.contains("gamble")) setPerkState(togglePick(perkState, +b.dataset.r, +b.dataset.i)); };
+        for (const b of perkPanel.querySelectorAll("button[data-reroll]")) b.onclick = () => setPerkState(rerollRow(perkState, +b.dataset.reroll));
+        for (const b of perkPanel.querySelectorAll("button[data-undo]")) b.onclick = () => setPerkState(undoReroll(perkState, +b.dataset.undo));
+        for (const b of perkPanel.querySelectorAll("button[data-go]")) b.onclick = () => { const row = pd.rows[+b.dataset.go]; cam = { x: row.x0 + 30 + W2C.x, y: row.y + W2C.y }; draw(); };
+        perkPanel.querySelector("[data-reset]").onclick = () => setPerkState(emptyState());
+      }
+      function setPerkOpen(on) {
+        perkOpen = on;
+        perkBtn.classList.toggle("on", on);
+        perkPanel.style.display = on ? "block" : "none";
+        placeAlchPanel();
+        if (on) { if (!spawnData) loadSpawns(); renderPerks(); }
+      }
+      perkBtn.onclick = () => setPerkOpen(!perkOpen);
+
       function load() {
         const v = parseInt(seedInput.value, 10);
         if (Number.isNaN(v)) return;
@@ -956,7 +1081,7 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
           const r = cv.getBoundingClientRect();
           const wx = cam.x + (e.clientX - r.left - cv.width / 2) / scale - W2C.x;
           const wy = cam.y + (e.clientY - r.top - cv.height / 2) / scale - W2C.y;
-          const h = hit(spawnData.spawns, enabledAtZoom(spawnEnabled, zF), wx, wy, (iconSize(scale) / 2 + 3) / scale);
+          const h = hit(viewSpawns(), enabledAtZoom(spawnEnabled, zF), wx, wy, (iconSize(scale) / 2 + 3) / scale);
           if (h) {
             tip.innerHTML = tooltipHtml(h, spellMeta);
             tip.style.display = "block";

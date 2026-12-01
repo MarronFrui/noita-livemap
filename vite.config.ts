@@ -18,7 +18,7 @@ function pagesBuild(): Plugin {
     name: 'pages-build',
     configResolved(config) { outDir = path.resolve(config.root, config.build.outDir); },
     closeBundle() {
-      for (const f of ['live-link.mjs', 'genmap-viewer.mjs', 'genmap-spawns.mjs', 'genmap-tooltip.mjs', 'genmap-fungal.mjs', 'genmap-alchemy.mjs', 'genmap-save.mjs', 'save-folder.mjs']) {
+      for (const f of ['live-link.mjs', 'genmap-viewer.mjs', 'genmap-spawns.mjs', 'genmap-tooltip.mjs', 'genmap-fungal.mjs', 'genmap-alchemy.mjs', 'genmap-perks.mjs', 'genmap-save.mjs', 'save-folder.mjs']) {
         // unhashed modules are cached by browsers / the CDN: version every relative viewer import so a new page never meets an old module
         const src = fs.readFileSync(path.resolve(`src/generator/viewer/${f}`), 'utf8');
         fs.writeFileSync(path.join(outDir, f), src.replace(/(from\s+")(\.\/[\w-]+\.mjs)(")/g, `$1$2?v=${buildId}$3`));

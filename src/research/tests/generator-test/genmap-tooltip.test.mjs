@@ -1,6 +1,7 @@
 // The spawn tooltips as game-style HTML (src/generator/viewer/genmap-tooltip.mjs). METER-CLASS: E1 (laws).
 import { describe, test, expect } from "vitest";
 import { wandHtml, tooltipHtml, spellSlot, esc } from "../../../generator/viewer/genmap-tooltip.mjs";
+import { setPerkMeta } from "../../../generator/viewer/genmap-spawns.mjs";
 import { parseSpellMeta, loadSpellMeta, readAsset } from "../../../generator/server/ui-assets.mjs";
 import { dataDir, hasNoitaData } from "../helpers/data.mjs";
 
@@ -51,6 +52,15 @@ describe("tooltipHtml", () => {
   test("a Pacifist chest's title; a utility box shows its contents", () => {
     expect(tooltipHtml({ k: "chest", x: 1, y: 2, id: "chest_random", pacifist: true, contents: [{ id: "goldnugget" }] }, meta)).toContain("Pacifist Chest");
     expect(tooltipHtml({ k: "item", x: 1, y: 2, id: "utility_box", contents: [{ id: "spell:BOMB" }] }, meta)).toContain("Contents");
+  });
+  test("a perk's tooltip carries the game's description once the report registered it (escaped)", () => {
+    setPerkMeta({ BOUNCE: { name: "Bouncy <Shots>", desc: "Projectiles bounce & bounce." } });
+    try {
+      const h = tooltipHtml({ k: "perk", x: 1, y: 2, id: "BOUNCE" }, meta);
+      expect(h).toContain("Bouncy &lt;Shots&gt;");
+      expect(h).toContain("Projectiles bounce &amp; bounce.");
+    } finally { setPerkMeta(null); }
+    expect(tooltipHtml({ k: "perk", x: 1, y: 2, id: "BOUNCE" }, meta)).not.toContain("bounce &amp;");
   });
   test("unknown spell id -> a text slot", () => expect(spellSlot("ZZZ", meta)).toContain("unk"));
   test("a spell's tooltip names use the game's own name, not the humanized id (b:y425)", () => {

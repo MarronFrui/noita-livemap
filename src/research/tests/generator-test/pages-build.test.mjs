@@ -29,7 +29,7 @@ describe("the built Pages site", () => {
     expect(exists("noitamap")).toBe(false);
   });
   test("the page's modules sit next to it: the 8 viewer modules + the two generator entries, with stable names", () => {
-    for (const f of ["live-link.mjs", "genmap-viewer.mjs", "genmap-spawns.mjs", "genmap-tooltip.mjs", "genmap-fungal.mjs", "genmap-alchemy.mjs", "genmap-save.mjs", "save-folder.mjs", "generator-client.js", "generator-worker.js"]) expect(exists(f), f).toBe(true);
+    for (const f of ["live-link.mjs", "genmap-viewer.mjs", "genmap-spawns.mjs", "genmap-tooltip.mjs", "genmap-fungal.mjs", "genmap-alchemy.mjs", "genmap-perks.mjs", "genmap-save.mjs", "save-folder.mjs", "generator-client.js", "generator-worker.js"]) expect(exists(f), f).toBe(true);
     expect(read("generator-client.js")).toContain("createBrowserGenerator");
   });
   test("every chunk the two entries import exists (relative to them)", () => {

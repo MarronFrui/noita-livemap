@@ -261,3 +261,31 @@ describe.skipIf(!hasNoitaData)("GetRandomActionWithType — the picker 0xca5f70 
     expect(a / 2000).toBeLessThan(0.14);
   });
 });
+
+// the two helpers the perk deck report uses to read a Lua script's results back (lib/perk-deck.mjs)
+describe.skipIf(!hasNoitaData)("EntityHost.runSourceInEnv + callInEnvList: helpers defined in a script's own environment, array results read back", () => {
+  const host = () => new EntityHost(dataDir, SEED, {});
+  const PERK = "data/scripts/perks/perk.lua";
+  test("0 / 1 / N: a helper defined next to the script's globals sees them; a missing function / a non-table result / a failing function are handled", () => {
+    const h = host();
+    expect(h.callInEnvList(PERK, "no_such_function")).toBeNull();
+    expect(h.runSourceInEnv(PERK, `function __ids() local out = {} for _, p in ipairs(perk_list) do out[#out + 1] = p.id end return out end function __num() return 5 end function __boom() error("boom") end function __mixed() return { "a", 7, "c" } end`, "t")).toBe(true);
+    const ids = h.callInEnvList(PERK, "__ids");
+    expect(ids.length).toBeGreaterThan(100);
+    expect(ids).toContain("EXTRA_PERK");
+    expect(h.callInEnvList(PERK, "__num")).toEqual([]); // not a table
+    expect(h.callInEnvList(PERK, "__mixed")).toEqual(["a", "", "c"]); // a non-string slot reads ""
+    expect(h.errors).toEqual([]);
+    expect(h.callInEnvList(PERK, "__boom")).toBeNull();
+    expect(h.errors.length).toBe(1);
+  });
+  test("perk_get_spawn_order = the deck: no blank slot on a fresh run, the same list on every call, and a bad chunk is reported, not thrown", () => {
+    const h = host();
+    const a = h.callInEnvList(PERK, "perk_get_spawn_order"), b = h.callInEnvList(PERK, "perk_get_spawn_order");
+    expect(a.length).toBeGreaterThan(90);
+    expect(a).toEqual(b);
+    expect(a.includes("")).toBe(false);
+    expect(h.runSourceInEnv(PERK, "this is not lua", "bad")).toBe(false);
+    expect(h.errors.some((e) => e.startsWith("bad:"))).toBe(true);
+  });
+});

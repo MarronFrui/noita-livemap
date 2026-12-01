@@ -217,6 +217,12 @@ export const SPELL_PLACES = {
 };
 export const spellPlace = (s) => (s.place ? CHAMBER_NAMES[s.place] : SPELL_PLACES[s.fn]) ?? null;
 
+// The game's own perk names / descriptions (the report's perkDeck.perks, perk_list.lua + the translations): the page registers them when a report
+// loads; without them a perk is named by humanizing its id.
+let PERK_META = {};
+export const setPerkMeta = (m) => { PERK_META = m ?? {}; };
+export const perkMeta = (id) => PERK_META[String(id).replace(/^perk:/, "")] ?? null;
+
 // the display name of a spawn OR a loot entry (uses only id / materials / k; no category prefix)
 export function itemName(e) {
   const id = String(e?.id ?? "");
@@ -226,6 +232,7 @@ export function itemName(e) {
   if (id === "spell_refresh") return "Spell refresher"; // the game's own item_spell_refresh
   if (e?.pacifist) return "Pacifist Chest"; // the holy mountain's no-kill chest (a chest_random renamed by workshop_trigger_check_stats.lua)
   if (e?.k === "puzzle" && PUZZLE_NAMES[id]) return PUZZLE_NAMES[id];
+  if ((e?.k === "perk" || /^perk:/.test(id)) && perkMeta(id)?.name) return perkMeta(id).name;
   if (CHEST_NAMES[id]) return CHEST_NAMES[id];
   if (EGG_NAMES[id]) return EGG_NAMES[id];
   if (STONE_NAMES[id]) return STONE_NAMES[id];
@@ -270,7 +277,7 @@ export function itemHint(s) {
   else if (s.pacifist) h = "only if you kill nothing before this holy mountain"; // workshop_trigger_check_stats.lua: enemies_killed (since the last workshop_exit) == 0
   else if (s.k === "forge") h = "throw a broken wand in for a better wand";
   else if (s.k === "refresher") h = "all spells refreshed"; // the game's own itemdesc_spell_refresh
-  else if (s.k === "perk") h = "perk";
+  else if (s.k === "perk") h = s.picked ? "perk · picked" : "perk";
   else if (s.k === "spell") h = spellPlace(s) ?? "spell";
   else if ((s.k === "potion" || s.id === "powder_stash") && s.materials?.length > 1)
     h = `also ${s.materials.slice(1).map(matName).join(", ")}`;
@@ -308,6 +315,7 @@ export function tooltip(s) {
   }
   if (BOSS_NOTES[s.id]) t.push(BOSS_NOTES[s.id]);
   if (s.k === "puzzle" && PUZZLE_NOTES[s.id]) t.push(PUZZLE_NOTES[s.id]);
+  if (s.k === "perk" && perkMeta(s.id)?.desc) t.push(perkMeta(s.id).desc);
   return t;
 }
 

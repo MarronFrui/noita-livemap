@@ -4,13 +4,15 @@ A seed-driven map of [Noita](https://store.steampowered.com/app/881100/Noita/)'s
 the game's world generation — not from pre-captured tiles. Enter a seed and get the world the game builds for it:
 
 - **The map** — terrain, pixel scenes, holy mountains, The Work (Heaven / Hell), at any zoom.
-- **Spawn overlay** — wands (full stats and spells), chests and their contents, potions, perks and shop spells, orbs, bosses and
-  their drops, essences, runestones…
+- **Spawn overlay** — wands (full stats and spells), chests (and utility boxes, and each holy mountain's Pacifist chest) and their
+  contents, potions, hearts, perks, spells (shops, the Eye Room), orbs, bosses (Kivi, Tiny, the Deer and the Gate Guardian included) and
+  their drops, essences, runestones, puzzle structures (Meditation Cube, Buried Eye…)…
 - **Your unlocks** — spell shops, chests and holy mountains depend on the spells you have unlocked. In the browser, pick your Noita `save00`
   folder under *unlocks* → *my save*: only the file names of its unlock flags are read, in your browser (nothing is uploaded), and the
   save is remembered for the next visit. The Node server reads `save00` itself.
-- **Tools** — Fungal shift predictions and Alchemy recipes (Lively Concoction / Alchemic Precursor), via
-  [Noitool](https://github.com/TwoAbove/noita-tools)'s engines.
+- **Tools** — Fungal shift predictions and Alchemy recipes (Lively Concoction / Draught of Midas), via
+  [Noitool](https://github.com/TwoAbove/noita-tools)'s engines; **Perks & rerolls**: the seven holy mountains' perks, the whole perk
+  deck, and what each reroll gives — pick a perk or reroll a row and the later mountains (and the map) follow, as in the game.
 - **Variants** — New Game+ count, Parallel Worlds (experimental), the Nightmare game mode (unmeasured against a capture).
 - **Live player marker** — a Noita mod writes your position; a small bridge relays it to the map. *Unreleased.*
 

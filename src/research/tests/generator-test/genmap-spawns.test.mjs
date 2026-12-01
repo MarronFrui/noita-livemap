@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, test, expect } from "vitest";
-import { iconSize, panelCats, SPAWN_CATS, catOf, defaultEnabled, enabledAtZoom, tooltip, visible, hit, counts, itemName, itemHint, MATERIAL_NAMES, BOSS_NAMES, BOSS_NOTES, PUZZLE_NAMES, PUZZLE_NOTES, CHAMBER_NAMES, EGG_NAMES, EGG_ICONS, STONE_NAMES, STONE_ICONS, ESSENCE_NAMES, ESSENCE_ICONS, ITEM_NAMES, ITEM_ICONS, BOOK_NAMES, BOOK_ICONS, PERK_ICON_FILES, perkIconPath, PROP_NAMES, PROP_ICONS, titleCase, humanize, spawnIconPath, spawnIconFrame, HEART_ICONS, describeSpawnLoad } from "../../../generator/viewer/genmap-spawns.mjs";
+import { iconSize, panelCats, SPAWN_CATS, catOf, defaultEnabled, enabledAtZoom, tooltip, visible, hit, counts, itemName, itemHint, MATERIAL_NAMES, setPerkMeta, BOSS_NAMES, BOSS_NOTES, PUZZLE_NAMES, PUZZLE_NOTES, CHAMBER_NAMES, EGG_NAMES, EGG_ICONS, STONE_NAMES, STONE_ICONS, ESSENCE_NAMES, ESSENCE_ICONS, ITEM_NAMES, ITEM_ICONS, BOOK_NAMES, BOOK_ICONS, PERK_ICON_FILES, perkIconPath, PROP_NAMES, PROP_ICONS, titleCase, humanize, spawnIconPath, spawnIconFrame, HEART_ICONS, describeSpawnLoad } from "../../../generator/viewer/genmap-spawns.mjs";
 import { findNoitaInstallDir } from "../../../generator/lib/game-mode.mjs";
 import { dataDir } from "../helpers/data.mjs";
 
@@ -97,6 +97,20 @@ describe("tooltip", () => {
     for (const id of Object.keys(PUZZLE_NAMES)) { expect(itemName({ k: "puzzle", id })).toBe(PUZZLE_NAMES[id]); expect(PUZZLE_NOTES[id].length).toBeGreaterThan(20); }
     expect(itemHint({ k: "wand", id: "wand_unshuffle_02", place: "buried_eye_chamber" })).toBe("tier 2 · no shuffle · Buried Eye cavern");
     expect(Object.keys(CHAMBER_NAMES)).toEqual(["meditation_chamber", "buried_eye_chamber", "eye_room"]);
+  });
+  test("the game's own perk names + descriptions (the report's perkDeck.perks) replace the humanized ids once registered; a picked perk says so", () => {
+    expect(itemName({ k: "perk", id: "HEARTS_MORE_EXTRA_HP" })).toBe("Hearts More Extra Hp"); // before the report: the humanized id
+    setPerkMeta({ HEARTS_MORE_EXTRA_HP: { name: "Max Health Up", desc: "Your maximum health is increased." } });
+    try {
+      expect(itemName({ k: "perk", id: "HEARTS_MORE_EXTRA_HP" })).toBe("Max Health Up");
+      expect(itemName({ id: "perk:HEARTS_MORE_EXTRA_HP" })).toBe("Max Health Up"); // a boss / chest drop of that perk
+      expect(itemName({ k: "perk", id: "SOME_OTHER_PERK" })).toBe("Some Other Perk"); // not in the table: still humanized
+      const t = tooltip({ k: "perk", x: 1, y: 2, id: "HEARTS_MORE_EXTRA_HP", picked: true }).join("\n");
+      expect(t).toContain("Max Health Up · perk · picked");
+      expect(t).toContain("Your maximum health is increased.");
+      expect(itemHint({ k: "perk", id: "HEARTS_MORE_EXTRA_HP" })).toBe("perk");
+    } finally { setPerkMeta(null); }
+    expect(itemName({ k: "perk", id: "HEARTS_MORE_EXTRA_HP" })).toBe("Hearts More Extra Hp");
   });
   test("a Pacifist chest is named as such and says when it appears; a utility box lists its contents like a chest", () => {
     const p = { k: "chest", x: 1, y: 2, id: "chest_random", pacifist: true, contents: [{ id: "goldnugget" }] };

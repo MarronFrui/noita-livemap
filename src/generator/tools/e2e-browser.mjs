@@ -134,6 +134,36 @@ const scenarios = {
     return { page, note: `${shifts} fungal rows` };
   },
 
+  async "Perks & rerolls: the perk deck panel; a reroll and a pick change the rows, cost the game's price, and are remembered across a reload"() {
+    const page = await openPage("?seed=8675309");
+    await until(page, "the map", IDLE);
+    await page.click("#perks");
+    await until(page, "the seven holy mountains' perk rows", () => document.querySelectorAll("#perkpanel .mount").length === 7, { timeout: 240_000 });
+    const rows = () => page.evaluate(() => [...document.querySelectorAll("#perkpanel .mount")].map((m) => [...m.querySelectorAll("button.pk")].map((b) => b.textContent.trim())));
+    const before = await rows();
+    assert(before.every((r) => r.length === 3 && r.every(Boolean)), `the rows look wrong: ${JSON.stringify(before)}`);
+    const deck = await page.evaluate(() => ({ n: document.querySelectorAll("#perkpanel ol.deck li").length, icons: [...document.querySelectorAll("#perkpanel img")].filter((i) => i.complete && i.naturalWidth > 0 && i.src.startsWith("blob:")).length }));
+    assert(deck.n > 90 && deck.icons > 20, `the deck list / its icons (served from the pack) are missing: ${JSON.stringify(deck)}`);
+    await page.click('#perkpanel button[data-reroll="1"]'); // a reroll of the second mountain: three new perks, the next price doubles
+    const after = await rows();
+    assert(JSON.stringify(after[1]) !== JSON.stringify(before[1]) && JSON.stringify(after.filter((_, i) => i !== 1)) === JSON.stringify(before.filter((_, i) => i !== 1)), `the reroll changed the wrong rows: ${JSON.stringify([before[1], after[1]])}`);
+    const cost = await page.evaluate(() => document.querySelectorAll("#perkpanel .mount")[1].querySelector(".rr").textContent);
+    assert(/next costs 400 gold/.test(cost) && /spent here: 200/.test(cost), `the reroll price is wrong: ${cost}`);
+    await page.click('#perkpanel button.pk[data-r="0"][data-i="0"]'); // pick the first perk of the first mountain
+    assert(await page.evaluate(() => document.querySelector('#perkpanel button.pk[data-r="0"][data-i="0"]').classList.contains("picked")), "the pick was not marked");
+    await shot(page, "03b-perks");
+    await page.reload({ waitUntil: "domcontentloaded" }); // the choices are kept per seed in this browser
+    await until(page, "the map", IDLE);
+    await page.click("#perks");
+    await until(page, "the rows again", () => document.querySelectorAll("#perkpanel .mount").length === 7, { timeout: 240_000 });
+    const again = await rows();
+    assert(JSON.stringify(again) === JSON.stringify(after), `the choices were not remembered: ${JSON.stringify(again[1])} vs ${JSON.stringify(after[1])}`);
+    assert(await page.evaluate(() => document.querySelector('#perkpanel button.pk[data-r="0"][data-i="0"]').classList.contains("picked")), "the pick was not remembered");
+    await page.click("[data-reset]"); // reset: back to the game's own rows
+    assert(JSON.stringify(await rows()) === JSON.stringify(before), "reset did not restore the game's rows");
+    return page;
+  },
+
   async "another seed, then NG+ and Nightmare: the world worker is replaced each time"() {
     const page = await openPage("?seed=8675309");
     await until(page, "the first map", IDLE);

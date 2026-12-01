@@ -196,6 +196,58 @@ export class EntityHost extends WangLuaHost {
     } finally { this.envKey = prev; }
   }
 
+  // like callInEnv, but the function RETURNS a Lua array of strings (perk.lua's perk_get_spawn_order, a helper defined by runSourceInEnv):
+  // -> string[] | null (null = no such function / it failed; a non-string slot reads as "")
+  callInEnvList(script, fn, ...args) {
+    const L = this.L, prev = this.envKey;
+    this.envKey = script;
+    try {
+      this.loadedByEnv.get(script)?.has(script) || (this.loadedByEnv.set(script, new Set([script])), this.runFile(script));
+      lua.lua_getglobal(L, to_luastring("__getenv"));
+      lua.lua_pushstring(L, to_luastring(script));
+      if (lua.lua_pcall(L, 1, 1, 0) !== lua.LUA_OK) { lua.lua_pop(L, 1); return null; }
+      lua.lua_getfield(L, -1, to_luastring(fn));
+      lua.lua_remove(L, -2);
+      if (lua.lua_type(L, -1) !== lua.LUA_TFUNCTION) { lua.lua_pop(L, 1); return null; }
+      for (const a of args) { if (typeof a === "number") lua.lua_pushnumber(L, a); else lua.lua_pushstring(L, to_luastring(String(a))); }
+      if (lua.lua_pcall(L, args.length, 1, 0) !== lua.LUA_OK) {
+        this.errors.push(`${script}:${fn}: ${to_jsstring(lua.lua_tostring(L, -1) ?? to_luastring("?"))}`);
+        lua.lua_pop(L, 1);
+        return null;
+      }
+      const out = [];
+      if (lua.lua_type(L, -1) === lua.LUA_TTABLE) {
+        for (let i = 1, n = lua.lua_rawlen(L, -1); i <= n; i++) {
+          lua.lua_rawgeti(L, -1, i);
+          out.push(lua.lua_type(L, -1) === lua.LUA_TSTRING ? to_jsstring(lua.lua_tostring(L, -1)) : "");
+          lua.lua_pop(L, 1);
+        }
+      }
+      lua.lua_pop(L, 1);
+      return out;
+    } finally { this.envKey = prev; }
+  }
+
+  // run extra Lua source INSIDE a script's own environment (the script is loaded there first, once): defines helpers next to its globals
+  runSourceInEnv(script, src, name = "inline") {
+    const L = this.L, prev = this.envKey;
+    this.envKey = script;
+    try {
+      this.loadedByEnv.get(script)?.has(script) || (this.loadedByEnv.set(script, new Set([script])), this.runFile(script));
+      if (loadChunk(L, src, name) === lua.LUA_OK) {
+        lua.lua_getglobal(L, to_luastring("__getenv"));
+        lua.lua_pushstring(L, to_luastring(script));
+        if (lua.lua_pcall(L, 1, 1, 0) === lua.LUA_OK) {
+          lua.lua_setupvalue(L, -2, 1); // the chunk's _ENV
+          if (lua.lua_pcall(L, 0, 0, 0) === lua.LUA_OK) return true;
+        }
+      }
+      this.errors.push(`${name}: ${to_jsstring(lua.lua_tostring(L, -1) ?? to_luastring("?"))}`);
+      lua.lua_pop(L, 1);
+      return false;
+    } finally { this.envKey = prev; }
+  }
+
   // run a script file inside its own environment (envKey = the script path)
   runFile(rel) {
     if (this.envKey == null) return super.runFile(rel);

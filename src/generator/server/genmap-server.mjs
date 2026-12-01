@@ -190,6 +190,7 @@ const VIEWER_MODULES = {
   "/genmap-tooltip.mjs": path.join(repoRoot, "src/generator/viewer/genmap-tooltip.mjs"),
   "/genmap-fungal.mjs": path.join(repoRoot, "src/generator/viewer/genmap-fungal.mjs"),
   "/genmap-alchemy.mjs": path.join(repoRoot, "src/generator/viewer/genmap-alchemy.mjs"),
+  "/genmap-perks.mjs": path.join(repoRoot, "src/generator/viewer/genmap-perks.mjs"),
   "/genmap-save.mjs": path.join(repoRoot, "src/generator/viewer/genmap-save.mjs"), // imported by the page in both builds; only the browser build uses it
   "/save-folder.mjs": path.join(repoRoot, "src/generator/viewer/save-folder.mjs"), // the save folder as a live handle (File System Access API): unlock flags + live position, no bridge
 };
