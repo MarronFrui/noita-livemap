@@ -197,6 +197,7 @@ export function itemName(e) {
   if (id === "powder_stash") return e.materials?.length ? `Pouch of ${matName(e.materials[0])}` : "Powder Pouch";
   if (HEART_NAMES[id]) return HEART_NAMES[id];
   if (id === "spell_refresh") return "Spell refresher"; // the game's own item_spell_refresh
+  if (e?.pacifist) return "Pacifist Chest"; // the holy mountain's no-kill chest (a chest_random renamed by workshop_trigger_check_stats.lua)
   if (CHEST_NAMES[id]) return CHEST_NAMES[id];
   if (EGG_NAMES[id]) return EGG_NAMES[id];
   if (STONE_NAMES[id]) return STONE_NAMES[id];
@@ -237,6 +238,7 @@ export function itemHint(s) {
   if (s.id === "heart_fullhp_temple") h = "Holy Mountain";
   else if (s.id === "boss_sky_phase2_marker") h = "phase 2 marker";
   else if (BOSS_HINTS[s.id]) h = BOSS_HINTS[s.id];
+  else if (s.pacifist) h = "only if you kill nothing before this holy mountain"; // workshop_trigger_check_stats.lua: enemies_killed (since the last workshop_exit) == 0
   else if (s.k === "forge") h = "throw a broken wand in for a better wand";
   else if (s.k === "refresher") h = "all spells refreshed"; // the game's own itemdesc_spell_refresh
   else if (s.k === "perk") h = "perk";

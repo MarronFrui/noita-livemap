@@ -48,6 +48,10 @@ describe("tooltipHtml", () => {
     expect(g).toContain("3 eggs");
     expect(tooltipHtml({ k: "boss", x: 1, y: 2, id: "maggot_tiny", drops: [] }, meta)).toContain("220 px");
   });
+  test("a Pacifist chest's title; a utility box shows its contents", () => {
+    expect(tooltipHtml({ k: "chest", x: 1, y: 2, id: "chest_random", pacifist: true, contents: [{ id: "goldnugget" }] }, meta)).toContain("Pacifist Chest");
+    expect(tooltipHtml({ k: "item", x: 1, y: 2, id: "utility_box", contents: [{ id: "spell:BOMB" }] }, meta)).toContain("Contents");
+  });
   test("unknown spell id -> a text slot", () => expect(spellSlot("ZZZ", meta)).toContain("unk"));
   test("a spell's tooltip names use the game's own name, not the humanized id (b:y425)", () => {
     // a spell spawn's title

@@ -74,6 +74,18 @@ describe("TRIGGERED: Tiny, the Deer and the Gate Guardian (no data)", () => {
   });
 });
 
+describe("PACIFIST: every holy mountain's stats-reference marker yields the no-kill chest at the marker (no data)", () => {
+  test("a marker -> one chest_random record flagged pacifist, at the marker; no marker -> none; the stats trigger itself yields nothing", () => {
+    const w = { dataDir: null, seed: 1, imageSpawnEntities: [
+      { path: "data/entities/buildings/workshop_trigger_check_stats_reference.xml", x: -78, y: 1371 },
+      { path: "data/entities/buildings/workshop_trigger_check_stats.xml", x: -4, y: 1388 },
+    ] };
+    const got = collectSpawns(w).filter((e) => e.pacifist);
+    expect(got.map((e) => [e.path.split("/").pop(), e.x, e.y, e.category, e.source])).toEqual([["chest_random.xml", -78, 1371, "chest", "triggered"]]);
+    expect(collectSpawns({ dataDir: null, seed: 1 }).filter((e) => e.pacifist)).toEqual([]);
+  });
+});
+
 describe("collectSpawns merges the lanes (no data)", () => {
   test("0 sources => []; each source is tagged and categorised", () => {
     expect(collectSpawns({ dataDir: null, seed: 1 })).toEqual([]);

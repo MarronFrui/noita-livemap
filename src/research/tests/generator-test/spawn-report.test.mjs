@@ -46,7 +46,7 @@ describe.skipIf(!hasNoitaData)("spawn report (data)", () => {
     expect(shops.every((s) => s.id === "shop_hitbox")).toBe(true);
     expect(shops.filter((s) => s.source === "temple").length).toBe(6); // one per holy mountain (x = -331)
     expect(shops.filter((s) => s.source === "scene").length).toBe(1);
-    expect(rep.spawns.length).toBe(4487); // 3914 before the forge + shops were reported (+1 forge, +7 shops), 3922 before the spell refreshers (+7, b:6wkz), 3929 before the Work rows' lane (+554 = 547 tier-10 spells + 7 props, C210), 4483 before Kivi / Tiny / the Deer / the Gate Guardian (+4); every other category is unchanged
+    expect(rep.spawns.length).toBe(4493); // 3914 before the forge + shops were reported (+1 forge, +7 shops), 3922 before the spell refreshers (+7, b:6wkz), 3929 before the Work rows' lane (+554 = 547 tier-10 spells + 7 props, C210), 4483 before Kivi / Tiny / the Deer / the Gate Guardian (+4), 4487 before the Pacifist chests (+6: one per holy mountain); every other category is unchanged
   }, 120000);
 
   test("the minibosses: Kivi, Tiny, the Deer and ONE Gate Guardian marker (its four monsters' cards named); wand drops are flagged as depending on the death position", async () => {
@@ -64,6 +64,18 @@ describe.skipIf(!hasNoitaData)("spawn report (data)", () => {
     expect(dragon.drops.filter((d) => d.wand).every((d) => d.byPos === true)).toBe(true);
     expect(dragon.drops.filter((d) => !d.wand).every((d) => d.byPos === undefined)).toBe(true);
     expect(tiny.drops.map((d) => !!d.byPos)).toEqual([false, false, true, true]);
+  }, 120000);
+
+  test("the Pacifist chests (one per holy mountain, at its stats-reference marker) and the 10 utility boxes carry their contents", async () => {
+    await load();
+    const pac = by("chest").filter((c) => c.pacifist);
+    expect(pac.map((c) => [c.x, c.y, c.id])).toEqual([[-78, 1371, "chest_random"], [-78, 2907, "chest_random"], [-78, 4955, "chest_random"], [-78, 6491, "chest_random"], [-78, 8539, "chest_random"], [-78, 10587, "chest_random"]]);
+    expect(pac.every((c) => Array.isArray(c.contents) && c.contents.length > 0)).toBe(true);
+    expect(by("chest").filter((c) => !c.pacifist).every((c) => !c.pacifist)).toBe(true);
+    const boxes = by("item").filter((s) => s.id === "utility_box");
+    expect(boxes.length).toBe(10);
+    expect(boxes.every((b) => Array.isArray(b.contents) && b.contents.some((c) => /^spell:/.test(c.id)))).toBe(true); // utility / modifier cards (the on_open reward table)
+    expect(by("item").filter((s) => s.id !== "utility_box").every((s) => s.contents === undefined)).toBe(true);
   }, 120000);
 
   test("the Spell refreshers (b:6wkz) are reported: one per holy mountain + the boss arena's, each 32 px right of a Full Health Regeneration heart (spawn_hp: heart at x-16, refresher at x+16)", async () => {

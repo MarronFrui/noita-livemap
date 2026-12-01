@@ -19,7 +19,9 @@ export function openChest(host, rec) {
   }));
 }
 
-export const isChestPath = (p) => /\/pickup\/chest_(random|random_super|leggy)\.xml$/.test(p);
+// the three chests + the Utility box: its script (items/utility_box.lua) has the same on_open (SetRandomSeed(pos + (509.7, 683.1)) ->
+// drop_random_reward), only the spell cards it can drop are utility / modifier ones
+export const isChestPath = (p) => /\/pickup\/(chest_(random|random_super|leggy)|utility_box)\.xml$/.test(p);
 
 // spawns = collectSpawns(world); returns [{ chest: rec, contents }] for every openable chest.
 export function chestContents(world, spawns, { flags = world.flags ?? new Set() } = {}) {

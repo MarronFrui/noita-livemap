@@ -1,5 +1,5 @@
 // The viewer's SPAWN REPORT of one world: the notable spawns (orbs, teleporters, bosses + what they drop,
-// chests + what they hold, wands + their stats, perks, shop spells, potions / pouches + their materials,
+// chests (and utility boxes, and the Pacifist chests) + what they hold, wands + their stats, perks, shop spells, potions / pouches + their materials,
 // hearts, spell refreshers, essences, books, curios, shops, the Forge), flat JSON ready for the overlay (src/generator/viewer/genmap-spawns.mjs). Everything is the game's own Lua
 // (lib/spawns.mjs lanes + lib/entity-runtime.mjs); `flags` = the unlocked-spell set (A29: the player's own
 // persistent flags decide it; the default of a report is "all unlocks", like Telescope's).
@@ -96,7 +96,7 @@ export function buildSpawnReport(world, { flags = allUnlockFlags(world.dataDir),
         if (/\/boss_|boss_dragon|boss_pit|fish_giga|maggot_tiny\.xml/.test(e.path) && !/sampo|music|reference_point|statue|victoryroom|ending|spawn_check|trigger|spawner/.test(e.path)) push("boss", e, { drops: null });
         break;
       }
-      case "chest": push("chest", e, { contents: chests.get(e)?.map((c) => ({ id: short(c.path), ...summarize(c) })) ?? null }); break;
+      case "chest": push("chest", e, { contents: chests.get(e)?.map((c) => ({ id: short(c.path), ...summarize(c) })) ?? null, ...(e.pacifist ? { pacifist: true } : {}) }); break;
       case "wand": {
         if (++wandsSeen % 16 === 0) onProgress(0.45 + 0.5 * (wandsSeen / wandsTotal));
         if (!WAND_RE.test(e.path)) break;
@@ -110,7 +110,7 @@ export function buildSpawnReport(world, { flags = allUnlockFlags(world.dataDir),
       case "egg": push("egg", e); break;
       case "stone": push("stone", e); break;
       case "essence": push("essence", e); break;
-      case "item": push("item", e); break;
+      case "item": push("item", e, /utility_box\.xml$/.test(e.path) ? { contents: chests.get(e)?.map((c) => ({ id: short(c.path), ...summarize(c) })) ?? null } : {}); break;
       case "book": if (/\/items\/books\//.test(e.path)) push("book", e); break;
       case "prop": if (PROPS_RE.test(e.path)) push("prop", e); break;
       case "heart": push("heart", e); break;

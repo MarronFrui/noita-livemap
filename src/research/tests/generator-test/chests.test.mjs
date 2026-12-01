@@ -11,6 +11,7 @@ import { dataDir, hasNoitaData, CAPTURE_SEED } from "../helpers/data.mjs";
 const CHEST = "data/entities/items/pickup/chest_random.xml";
 describe("isChestPath", () => {
   test.each([[CHEST, true], ["data/entities/items/pickup/chest_random_super.xml", true], ["data/entities/items/pickup/chest_leggy.xml", true],
+    ["data/entities/items/pickup/utility_box.xml", true], // the Utility box opens like a chest (items/utility_box.lua on_open)
     ["data/entities/animals/chest_mimic.xml", false], ["data/entities/items/pickup/heart.xml", false]])("%s -> %s", (p, v) => expect(isChestPath(p)).toBe(v));
 });
 

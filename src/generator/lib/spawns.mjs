@@ -11,7 +11,8 @@
 //   - "work"   : the rows above / below the biome map (Heaven / Hell): the collector re-reads the main band's spawn bytes there and
 //                runs them through the Work biome's own function list (lib/work-spawns.mjs, C210) — world.workEntities, a report-time
 //                pass (the shop picks follow the unlock set), absent on a world whose report was not built
-//   - "triggered": what a trigger entity above loads when touched (TRIGGERED: the dragon, the pit boss, Tiny, the Deer, the Gate Guardian)
+//   - "triggered": what a trigger entity above loads when touched (TRIGGERED: the dragon, the pit boss, Tiny, the Deer, the Gate Guardian;
+//                  PACIFIST: the no-kill chest of every holy mountain)
 // NOT YET covered (ISSUES I69): any template biome whose spawn colours sit in a wang_template image.
 // Entity positions are the game's WORLD px (what EntityLoad received).
 import { loadPixelSceneTable, initLaneEntities, runInitLane } from "./template-render.mjs";
@@ -75,6 +76,11 @@ export const TRIGGERED = [
     ({ from: /\/buildings\/wizardcave_gate\.xml$/, to: `data/entities/animals/boss_gate/gate_monster_${k}.xml`, dx, dy, via: "data/scripts/buildings/wizardcave_gate.lua", group: "gate_guardian" })),
 ];
 
+// The Pacifist chest: every holy mountain loads a workshop_trigger_check_stats_reference marker; when the player walks in having killed
+// nothing since the previous holy mountain, workshop_trigger_check_stats.lua loads a chest_random.xml AT that marker (and renames it
+// "$item_chest_treasure_pacifist"). A synthetic chest record at each marker, so the chest lane opens it like any other chest.
+export const PACIFIST = { from: /\/buildings\/workshop_trigger_check_stats_reference\.xml$/, to: "data/entities/items/pickup/chest_random.xml", via: "data/scripts/buildings/workshop_trigger_check_stats.lua" };
+
 // world = an ensureWorld() result (awaited). Returns [{ path, x, y, fn, source, category }].
 export function collectSpawns(world) {
   const out = [];
@@ -110,6 +116,7 @@ export function collectSpawns(world) {
   // bosses (and other things) that a trigger entity loads on touch
   for (const e of [...out]) {
     for (const t of TRIGGERED) if (t.from.test(e.path)) out.push({ path: t.to, x: e.x + t.dx, y: e.y + t.dy, fn: null, source: "triggered", via: t.via, category: categorize(t.to), ...(t.group ? { group: t.group, gx: e.x, gy: e.y } : {}) });
+    if (PACIFIST.from.test(e.path)) out.push({ path: PACIFIST.to, x: e.x, y: e.y, fn: null, source: "triggered", via: PACIFIST.via, category: categorize(PACIFIST.to), pacifist: true });
   }
   return out;
 }

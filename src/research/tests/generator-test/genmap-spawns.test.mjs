@@ -79,6 +79,13 @@ describe("tooltip", () => {
     expect(g).toContain("drops Seula: Sea Mimic, Veska: Gravity");
     expect(g).toContain("3 eggs"); // its note
   });
+  test("a Pacifist chest is named as such and says when it appears; a utility box lists its contents like a chest", () => {
+    const p = { k: "chest", x: 1, y: 2, id: "chest_random", pacifist: true, contents: [{ id: "goldnugget" }] };
+    expect(itemName(p)).toBe("Pacifist Chest");
+    expect(itemHint(p)).toMatch(/kill nothing/);
+    expect(itemName({ id: "chest_random" })).toBe("Treasure Chest"); // a loot entry / ordinary chest is not renamed
+    expect(tooltip({ k: "item", x: 1, y: 2, id: "utility_box", contents: [{ id: "spell:BOUNCE" }] }).join("\n")).toContain("holds Bounce");
+  });
   test("a chest without a script says so (not 'holds nothing')", () => {
     expect(tooltip({ k: "chest", x: 0, y: 0, id: "chest_x", contents: null }).join("\n")).toContain("no on-open script");
   });
