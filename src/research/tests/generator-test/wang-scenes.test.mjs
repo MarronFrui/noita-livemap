@@ -192,6 +192,28 @@ describe.skipIf(!hasNoitaData)("wang spawn lane — recorded entity spawns (real
     expect(h.entities).toEqual([]);
   });
 
+  test("0xffeedd is init everywhere but the sky temples' script, which registers it as spawn_boss: that px IS the Kivi boss's trigger (0/1/N + the skip path)", () => {
+    const sky = () => new WangLuaHost(dataDir, "data/biome_impl/static_tile/temples_common.lua", SEED, csv);
+    const SKY_AREA = { key: "boss_sky_48_4", area: { x1: 48, y1: 4 } };
+    expect(sky().table.get(INIT_COLOR)).toBe("spawn_boss"); // temples_common.lua: RegisterSpawnFunction( 0xffffeedd, "spawn_boss" )
+    const chamber = () => new WangLuaHost(dataDir, "data/scripts/biomes/snowcastle_hourglass_chamber.lua", SEED, csv);
+    expect(chamber().table.get(INIT_COLOR)).toBe("init"); // RegisterSpawnFunction( 0xffffeedd, "init" ): the per-chunk init (every biome that has one)
+    expect(host().table.get(INIT_COLOR)).toBeUndefined(); // coalmine.lua registers none: no function at all
+    const none = sky();
+    expect(areaSceneCalls(none, SKY_AREA, mkRaw(8, 8, [])).calls).toBe(0);
+    expect(none.entities).toEqual([]);
+    const one = sky();
+    expect(areaSceneCalls(one, SKY_AREA, mkRaw(8, 8, [[2, 3, INIT_COLOR]])).calls).toBe(1);
+    expect(one.entities.map((e) => e.path)).toEqual(["data/entities/animals/boss_sky/boss_sky.xml"]);
+    const many = sky();
+    expect(areaSceneCalls(many, SKY_AREA, mkRaw(8, 8, [[1, 1, INIT_COLOR], [5, 6, INIT_COLOR]])).calls).toBe(2);
+    expect(many.entities.length).toBe(2);
+    const init = chamber(); // an out_map of a biome whose 0xffeedd is init: skipped (the per-chunk init lane runs it), as is one with no function at all
+    expect(areaSceneCalls(init, COALMINE_AREA, mkRaw(8, 8, [[2, 3, INIT_COLOR]])).calls).toBe(0);
+    expect(areaSceneCalls(host(), COALMINE_AREA, mkRaw(8, 8, [[2, 3, INIT_COLOR]])).calls).toBe(0);
+    expect(init.entities).toEqual([]);
+  });
+
   test("spawn_heart = the real Lua: only heart / chest / mimic paths, at the call position, sparse (0/1/N)", () => {
     const h = host();
     const cells = [];

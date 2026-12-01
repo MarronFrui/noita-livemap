@@ -8,8 +8,12 @@ import { loadActions } from "../../../generator/lib/actions-table.mjs";
 import { dataDir, hasNoitaData, CAPTURE_SEED } from "../helpers/data.mjs";
 
 describe("DEATH_SCRIPTS", () => {
-  test("every boss maps to a distinct death script", () => {
-    expect(new Set(DEATH_SCRIPTS.map((d) => d.script)).size).toBe(DEATH_SCRIPTS.length);
+  test("every boss id is distinct and maps to its own death script — except the Gate Guardian's four monsters, which share one", () => {
+    expect(new Set(DEATH_SCRIPTS.map((d) => d.boss)).size).toBe(DEATH_SCRIPTS.length);
+    const scripts = DEATH_SCRIPTS.filter((d) => !/^gate_monster_/.test(d.boss)).map((d) => d.script);
+    expect(new Set(scripts).size).toBe(scripts.length);
+    expect(new Set(DEATH_SCRIPTS.filter((d) => /^gate_monster_/.test(d.boss)).map((d) => d.script)).size).toBe(1);
+    expect(DEATH_SCRIPTS.filter((d) => /^gate_monster_/.test(d.boss)).length).toBe(4);
     expect(bossDrops(null, { path: "data/entities/animals/zombie.xml", x: 0, y: 0 })).toBeNull();
   });
 });
@@ -46,5 +50,26 @@ describe.skipIf(!hasNoitaData)("boss drops (data)", () => {
     expect(at(3872)).not.toBe(at(3900));
     expect(drop(1, "data/entities/animals/boss_robot/boss_robot.xml").drops.some((d) => d.path === "perk:MAP")).toBe(true);
     expect(drop(1, "data/entities/animals/boss_meat/boss_meat.xml").drops.some((d) => /experimental_wand_4/.test(d.path))).toBe(true);
+  });
+
+  test("Tiny drops 2 hearts + 2 wands, the Deer a Mass Polymorph card, each Gate Guardian monster one card (no data-less drop: the death scripts run clean)", () => {
+    const h = new EntityHost(dataDir, CAPTURE_SEED, { flags });
+    const tiny = bossDrops(h, { path: "data/entities/animals/maggot_tiny/maggot_tiny.xml", x: 14941, y: 16454 });
+    expect(tiny.drops.map((d) => d.path.split("/").pop())).toEqual(["heart_better.xml", "heart_fullhp.xml", "wand_unshuffle_06.xml", "wand_unshuffle_10.xml"]);
+    expect(drop(CAPTURE_SEED, "data/entities/animals/boss_spirit/islandspirit.xml", -13677, 93).drops.map((d) => d.path)).toEqual(["spell:MASS_POLYMORPH"]);
+    const gate = ["a", "b", "c", "d"].map((k) => spells(drop(CAPTURE_SEED, `data/entities/animals/boss_gate/gate_monster_${k}.xml`, 2831, 11561)));
+    for (const g of gate) expect(g.length).toBe(1);
+    expect(new Set(gate.map((g) => g[0])).size).toBe(4); // SetRandomSeed(0..3, 10 + pw): four different draws
+    expect(gate).toEqual(["a", "b", "c", "d"].map((k) => spells(drop(CAPTURE_SEED, `data/entities/animals/boss_gate/gate_monster_${k}.xml`, -5000, 7000)))); // the position never enters
+    expect(h.errors).toEqual([]);
+  });
+
+  test("byPos: a wand drop differs when the boss dies elsewhere (flagged), a spell / heart / perk drop does not (not flagged) — measured by a second death run", () => {
+    const d = drop(CAPTURE_SEED, "data/entities/animals/boss_dragon.xml", 2344, 7473).drops;
+    expect(d.filter((x) => x.wand).every((x) => x.byPos)).toBe(true);
+    expect(d.filter((x) => x.path.startsWith("spell:") || /heart/.test(x.path)).every((x) => !x.byPos)).toBe(true);
+    const tiny = drop(CAPTURE_SEED, "data/entities/animals/maggot_tiny/maggot_tiny.xml", 14941, 16454).drops;
+    expect(tiny.map((x) => [x.path.split("/").pop(), x.byPos])).toEqual([["heart_better.xml", false], ["heart_fullhp.xml", false], ["wand_unshuffle_06.xml", true], ["wand_unshuffle_10.xml", true]]);
+    expect(drop(CAPTURE_SEED, "data/entities/animals/boss_wizard/boss_wizard.xml").drops.every((x) => !x.byPos)).toBe(true); // 5 fixed spells + the book + the wandstone
   });
 });

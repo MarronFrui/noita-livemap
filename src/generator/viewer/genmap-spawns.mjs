@@ -95,14 +95,28 @@ export const BOSS_NAMES = {
   boss_robot: ["Kolmisilmän silmä", "Three-Eye's Eye"],
   boss_centipede: ["Kolmisilmä", "Three-Eye"],
   boss_meat: ["Kolmisilmän sydän", "Three-Eye's Heart"],
-  maggot_tiny: ["Limatoukka", "Slime Maggot"],
+  maggot_tiny: ["Limatoukka", "Slime Maggot (Tiny)"],
+  gate_guardian: ["Veska, Molari, Mokke & Seula", "Gate Guardian"],
   gate_monster_a: ["Veska", "Goalkeeper"],
   gate_monster_b: ["Molari", "Goalkeeper"],
   gate_monster_c: ["Mokke", "Goalkeeper"],
   gate_monster_d: ["Seula", "Sieve"],
-  islandspirit: ["Tapion vasalli", "Tapio's Vassal"],
+  islandspirit: ["Tapion vasalli", "Tapio's Vassal (the Deer)"],
   friend: ["Toveri", "Friend"],
 };
+
+// how each boss that is not simply "there" comes about, one dim line in its tooltip; every one is the game's own script (checked on the shipped data):
+//   gate_guardian = buildings/wizardcave_gate.lua (3 eggs, tag egg_item, within 70 px) -> the four monsters of wizardcave_gate_monster_spawner.xml;
+//   islandspirit  = boss_spirit/spawner.lua (a player within 200 px and HELPLESS_KILLS >= 30) -> spawn_portal.xml -> spawn_spirit.lua;
+//   maggot_tiny   = buildings/maggotspot.lua (a player within 220 px);
+//   boss_sky      = animals/boss_sky/boss_sky.lua (death: only the achievement flag + the phase-2 apparitions, no drop).
+export const BOSS_NOTES = {
+  gate_guardian: "wakes when 3 eggs are thrown at the triangular gate; each of its four guardians drops one random unlocked spell",
+  islandspirit: "appears once 30 or more helpless animals have been killed near the lake statue's spirit spawner",
+  maggot_tiny: "wakes when a player comes within 220 px of the maggot spot",
+  boss_sky: "no drops; its second phase appears at the three phase-2 markers",
+};
+const BOSS_HINTS = { gate_guardian: "triangular gate · 3 eggs", islandspirit: "after 30 helpless kills", maggot_tiny: "wakes when you come near", boss_sky: "no drops" };
 
 // "chaotic polymorphine" -> "Chaotic Polymorphine" (keeps ä etc.)
 export const titleCase = (s) => String(s).toLowerCase().replace(/(^| )\w/g, (c) => c.toUpperCase());
@@ -222,6 +236,7 @@ export function itemHint(s) {
   }
   if (s.id === "heart_fullhp_temple") h = "Holy Mountain";
   else if (s.id === "boss_sky_phase2_marker") h = "phase 2 marker";
+  else if (BOSS_HINTS[s.id]) h = BOSS_HINTS[s.id];
   else if (s.k === "forge") h = "throw a broken wand in for a better wand";
   else if (s.k === "refresher") h = "all spells refreshed"; // the game's own itemdesc_spell_refresh
   else if (s.k === "perk") h = "perk";
@@ -236,6 +251,10 @@ const wandLine = (w) =>
 const spellsLine = (w) => (w.alwaysCast?.length ? `always: ${w.alwaysCast.join(", ")} · ` : "") + (w.spells?.length ? w.spells.join(" ") : "(no spells)");
 const wandShort = (c) => `${itemName(c)} [${c.wand.spells.slice(0, 4).join(" ")}${c.wand.spells.length > 4 ? " …" : ""}]`;
 const what = (c) => (c.wand ? wandShort(c) : itemName(c));
+// a boss drop: who dropped it (the Gate Guardian's four monsters each drop their own) + whether the position it falls at decides it
+export const BYPOS_NOTE = "(*) generated from the position it drops at: shown for the boss dying where it spawns — it differs if it dies elsewhere";
+export const dropFrom = (d) => (d.from ? `${BOSS_NAMES[d.from]?.[0] ?? humanize(d.from)}: ` : "");
+const dropWhat = (d) => `${dropFrom(d)}${what(d)}${d.byPos ? " (*)" : ""}`;
 
 // tooltip lines of one spawn (an array of strings; the first is the title)
 export function tooltip(s) {
@@ -252,9 +271,11 @@ export function tooltip(s) {
   else if (s.k === "chest") t.push("contents: this chest has no on-open script");
   if (s.to) t.push(`leads to (${s.to[0]}, ${s.to[1]})`);
   if (s.drops) {
-    t.push(s.drops.length ? `drops ${s.drops.map(what).join(", ")}` : "drops nothing scripted");
+    t.push(s.drops.length ? `drops ${s.drops.map(dropWhat).join(", ")}` : "drops nothing scripted");
     for (const d of s.drops) if (d.wand) t.push(`  ${wandLine(d.wand)}`, `  ${spellsLine(d.wand)}`);
+    if (s.drops.some((d) => d.byPos)) t.push(BYPOS_NOTE);
   }
+  if (BOSS_NOTES[s.id]) t.push(BOSS_NOTES[s.id]);
   return t;
 }
 

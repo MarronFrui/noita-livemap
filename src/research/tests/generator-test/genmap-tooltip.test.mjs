@@ -36,6 +36,18 @@ describe("tooltipHtml", () => {
     expect(h).not.toContain("chest_<b>");
     expect(esc("<&>")).toBe("&lt;&amp;&gt;");
   });
+  test("boss drops: a position-dependent wand carries a star and the note once; the Gate Guardian's cards name their monster; boss notes explain the triggers", () => {
+    const h = tooltipHtml({ k: "boss", x: 1, y: 2, id: "boss_dragon", drops: [{ id: "spell:BOMB" }, { id: "wand_unshuffle_06", byPos: true, wand }] }, meta);
+    expect(h).toContain('class="bypos"');
+    expect(h.match(/class="bypos"/g).length).toBe(1);
+    expect(h.match(/bynote/g).length).toBe(1);
+    expect(tooltipHtml({ k: "boss", x: 1, y: 2, id: "boss_dragon", drops: [{ id: "spell:BOMB" }] }, meta)).not.toContain("bypos");
+    const g = tooltipHtml({ k: "boss", x: 1, y: 2, id: "gate_guardian", drops: [{ id: "spell:BOMB", from: "gate_monster_b" }, { id: "spell:BURST_2", from: "gate_monster_c" }] }, meta);
+    expect(g).toContain("Molari: ");
+    expect(g).toContain("Mokke: ");
+    expect(g).toContain("3 eggs");
+    expect(tooltipHtml({ k: "boss", x: 1, y: 2, id: "maggot_tiny", drops: [] }, meta)).toContain("220 px");
+  });
   test("unknown spell id -> a text slot", () => expect(spellSlot("ZZZ", meta)).toContain("unk"));
   test("a spell's tooltip names use the game's own name, not the humanized id (b:y425)", () => {
     // a spell spawn's title

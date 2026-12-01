@@ -25,6 +25,10 @@ const fmtWand = (w) => ({
   mana: Math.round(w.manaMax), charge: Math.round(w.manaChargeSpeed), capacity: w.capacity, spread: w.spreadDegrees, speed: w.speedMultiplier, sprite: w.spriteFile?.replace(/^data\//, "") ?? null, spells: w.spells, alwaysCast: w.alwaysCast,
 });
 const summarize = (d) => (d.wand ? { wand: fmtWand(d.wand) } : d.materials ? { materials: d.materials.map((m) => m.material) } : {});
+// a boss drop as the report carries it; `byPos` (boss-drops.mjs) = it changes when the boss dies somewhere else than where it spawns
+const dropOf = (d) => ({ id: short(d.path.replace(/^(spell|perk):/, "$1:")), ...summarize(d), ...(d.byPos ? { byPos: true } : {}) });
+// the Gate Guardian's four monsters (one marker, at the gate): path -> the monster's own id
+const GATE_RE = /boss_gate\/(gate_monster_[a-d])\.xml$/;
 
 // a teleporter's destination = its TeleportComponent target (x absolute flag, y absolute flag else relative)
 const teleCache = new Map();
@@ -79,6 +83,7 @@ export function buildSpawnReport(world, { flags = allUnlockFlags(world.dataDir),
   onProgress(0.4);
   const drops = new Map(allBossDrops(w, all, { flags }).map((b) => [`${Math.round(b.x)},${Math.round(b.y)},${b.boss}`, b]));
   onProgress(0.45);
+  const gate = []; // the Gate Guardian's monster records
   let wandsSeen = 0;
   const wandsTotal = all.filter((e) => e.category === "wand").length || 1;
 
@@ -87,7 +92,8 @@ export function buildSpawnReport(world, { flags = allUnlockFlags(world.dataDir),
       case "orb": if (/\/items\/orbs\//.test(e.path)) push("orb", e); break;
       case "teleporter": push("teleporter", e, teleDest(w.dataDir, e)); break;
       case "boss": {
-        if (/\/boss_|boss_dragon|boss_pit|fish_giga/.test(e.path) && !/sampo|music|reference_point|statue|victoryroom|ending|spawn_check|trigger|spawner/.test(e.path)) push("boss", e, { drops: null });
+        if (GATE_RE.test(e.path)) { gate.push(e); break; } // the four guardians = one boss, below
+        if (/\/boss_|boss_dragon|boss_pit|fish_giga|maggot_tiny\.xml/.test(e.path) && !/sampo|music|reference_point|statue|victoryroom|ending|spawn_check|trigger|spawner/.test(e.path)) push("boss", e, { drops: null });
         break;
       }
       case "chest": push("chest", e, { contents: chests.get(e)?.map((c) => ({ id: short(c.path), ...summarize(c) })) ?? null }); break;
@@ -114,16 +120,24 @@ export function buildSpawnReport(world, { flags = allUnlockFlags(world.dataDir),
       default:
     }
   }
+  // the Gate Guardian: ONE marker at the gate (the four monsters stand within ~60 px of it), each monster's card drop labelled by its name
+  if (gate.length) {
+    const g = gate[0];
+    const members = gate.map((m) => ({ id: m.path.match(GATE_RE)[1], hit: [...drops.values()].find((d) => Math.abs(d.x - m.x) < 2 && Math.abs(d.y - m.y) < 2 && d.boss === m.path.match(GATE_RE)[1]) }));
+    out.push({ k: "boss", x: Math.round(g.gx), y: Math.round(g.gy), id: "gate_guardian", source: g.source, via: g.via, members: members.map((m) => m.id),
+      drops: members.flatMap((m) => (m.hit?.drops ?? []).map((d) => ({ ...dropOf(d), from: m.id }))) });
+  }
   // bosses: attach their death drops (the drop's own death position = the spawn position)
   for (const b of out) {
-    if (b.k !== "boss") continue;
+    if (b.k !== "boss" || b.id === "gate_guardian") continue;
     const hit = [...drops.values()].find((d) => Math.abs(d.x - b.x) < 2 && Math.abs(d.y - b.y) < 2);
-    if (hit?.drops) b.drops = hit.drops.map((d) => ({ id: short(d.path.replace(/^(spell|perk):/, "$1:")), ...summarize(d) }));
+    if (hit?.drops) b.drops = hit.drops.map(dropOf);
   }
   // boss records the death table keys by trigger / spawn (pyramid, dragon, pit …) that the filter above skipped
   for (const d of drops.values()) {
+    if (/^gate_monster_/.test(d.boss)) continue; // merged into the Gate Guardian's marker above
     if (out.some((b) => b.k === "boss" && Math.abs(b.x - d.x) < 2 && Math.abs(b.y - d.y) < 2)) continue;
-    out.push({ k: "boss", x: Math.round(d.x), y: Math.round(d.y), id: `boss_${d.boss}`, source: "death-table", drops: (d.drops ?? []).map((x) => ({ id: short(x.path), ...summarize(x) })) });
+    out.push({ k: "boss", x: Math.round(d.x), y: Math.round(d.y), id: `boss_${d.boss}`, source: "death-table", drops: (d.drops ?? []).map(dropOf) });
   }
   out.errors = [...host.errors];
   // A parallel world: the entities carry their TRUE world x (the position the game's functions were seeded on);

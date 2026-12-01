@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, test, expect } from "vitest";
-import { iconSize, panelCats, SPAWN_CATS, catOf, defaultEnabled, enabledAtZoom, tooltip, visible, hit, counts, itemName, itemHint, MATERIAL_NAMES, BOSS_NAMES, EGG_NAMES, EGG_ICONS, STONE_NAMES, STONE_ICONS, ESSENCE_NAMES, ESSENCE_ICONS, ITEM_NAMES, ITEM_ICONS, BOOK_NAMES, BOOK_ICONS, PERK_ICON_FILES, perkIconPath, PROP_NAMES, PROP_ICONS, titleCase, humanize, spawnIconPath, spawnIconFrame, HEART_ICONS, describeSpawnLoad } from "../../../generator/viewer/genmap-spawns.mjs";
+import { iconSize, panelCats, SPAWN_CATS, catOf, defaultEnabled, enabledAtZoom, tooltip, visible, hit, counts, itemName, itemHint, MATERIAL_NAMES, BOSS_NAMES, BOSS_NOTES, EGG_NAMES, EGG_ICONS, STONE_NAMES, STONE_ICONS, ESSENCE_NAMES, ESSENCE_ICONS, ITEM_NAMES, ITEM_ICONS, BOOK_NAMES, BOOK_ICONS, PERK_ICON_FILES, perkIconPath, PROP_NAMES, PROP_ICONS, titleCase, humanize, spawnIconPath, spawnIconFrame, HEART_ICONS, describeSpawnLoad } from "../../../generator/viewer/genmap-spawns.mjs";
 import { findNoitaInstallDir } from "../../../generator/lib/game-mode.mjs";
 import { dataDir } from "../helpers/data.mjs";
 
@@ -69,6 +69,16 @@ describe("tooltip", () => {
     expect(t).toContain("drops Worm Rain, Wand [A B C D …]");
     expect(t).toContain("4 slots");
   });
+  test("a boss drop names who dropped it (the Gate Guardian's monsters) and stars the ones that depend on where the boss dies, with one explanation", () => {
+    const wandDrop = { id: "wand_unshuffle_06", byPos: true, wand: { shuffle: false, perCast: 1, delay: 6, recharge: 30, mana: 90, charge: 30, capacity: 4, spells: ["A"], alwaysCast: [] } };
+    const t = tooltip({ k: "boss", x: 1, y: 2, id: "boss_dragon", drops: [{ id: "spell:ORBIT_DISCS" }, wandDrop] }).join("\n");
+    expect(t).toContain("drops Orbit Discs, Wand [A] (*)");
+    expect(t.match(/\(\*\) generated from the position/g).length).toBe(1);
+    expect(tooltip({ k: "boss", x: 1, y: 2, id: "boss_dragon", drops: [{ id: "spell:ORBIT_DISCS" }] }).join("\n")).not.toContain("(*)"); // nothing depends on the position: no note
+    const g = tooltip({ k: "boss", x: 1, y: 2, id: "gate_guardian", drops: [{ id: "spell:SEA_MIMIC", from: "gate_monster_d" }, { id: "spell:GRAVITY", from: "gate_monster_a" }] }).join("\n");
+    expect(g).toContain("drops Seula: Sea Mimic, Veska: Gravity");
+    expect(g).toContain("3 eggs"); // its note
+  });
   test("a chest without a script says so (not 'holds nothing')", () => {
     expect(tooltip({ k: "chest", x: 0, y: 0, id: "chest_x", contents: null }).join("\n")).toContain("no on-open script");
   });
@@ -134,6 +144,15 @@ describe("itemName", () => {
     expect(itemName({ id: "boss_pit" })).toBe("Sauvojen tuntija (Connoisseur of Wands)");
     expect(itemName({ id: "boss_pyramid" })).toBe("Kolmisilmän koipi (Three-Eye's Legs)");
     expect(itemName({ id: "boss_zzz_top" })).toBe("Zzz Top");
+  });
+  test("the four minibosses the map was missing carry their names: Kivi, Tiny, the Deer (Tapio's vassal) and the Gate Guardian", () => {
+    expect(itemName({ id: "boss_sky" })).toBe("Kivi (Stone)");
+    expect(itemName({ id: "maggot_tiny" })).toBe("Limatoukka (Slime Maggot (Tiny))");
+    expect(itemName({ id: "islandspirit" })).toBe("Tapion vasalli (Tapio's Vassal (the Deer))");
+    expect(itemName({ id: "gate_guardian" })).toBe("Veska, Molari, Mokke & Seula (Gate Guardian)");
+    expect(itemHint({ k: "boss", id: "gate_guardian" })).toMatch(/triangular gate/);
+    expect(itemHint({ k: "boss", id: "boss_sky" })).toBe("no drops");
+    for (const id of ["gate_guardian", "islandspirit", "maggot_tiny", "boss_sky"]) expect(BOSS_NOTES[id].length).toBeGreaterThan(20);
   });
   test("wands, orbs, portals, perk / spell spawns and loot specials", () => {
     expect(itemName({ id: "wand_good_2" })).toBe("Wand of Destruction");

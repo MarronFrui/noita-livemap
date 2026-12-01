@@ -485,9 +485,10 @@ export function areaSceneCalls(host, a, raw, readImage = null, own = null) {
     for (let i = 0; i < w; i++) {
       const p = 3 * (j * w + i);
       const c = (rgb[p] << 16) | (rgb[p + 1] << 8) | rgb[p + 2];
-      if (c === INIT_COLOR) continue;
       const name = host.table.get(c);
-      if (!name) continue;
+      // 0xffeedd registers "init" in every biome script (the per-chunk init lane runs it: not a spawn trigger here) — except the sky
+      // temples' script (biome_impl/static_tile/temples_common.lua), which registers it as spawn_boss: that px IS the trigger of the Kivi boss.
+      if (!name || (c === INIT_COLOR && name === "init")) continue;
       if (own) {
         const { u, v } = spawnLoopPx(Math.trunc((a.area.x1 * 512) / 10) + i, Math.trunc((a.area.y1 * 512) / 10) + j);
         if (!own(u, v)) continue;

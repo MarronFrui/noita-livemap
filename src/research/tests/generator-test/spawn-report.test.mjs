@@ -46,7 +46,24 @@ describe.skipIf(!hasNoitaData)("spawn report (data)", () => {
     expect(shops.every((s) => s.id === "shop_hitbox")).toBe(true);
     expect(shops.filter((s) => s.source === "temple").length).toBe(6); // one per holy mountain (x = -331)
     expect(shops.filter((s) => s.source === "scene").length).toBe(1);
-    expect(rep.spawns.length).toBe(4483); // 3914 before the forge + shops were reported (+1 forge, +7 shops), 3922 before the spell refreshers (+7, b:6wkz), 3929 before the Work rows' lane (+554 = 547 tier-10 spells + 7 props, C210); every other category is unchanged
+    expect(rep.spawns.length).toBe(4487); // 3914 before the forge + shops were reported (+1 forge, +7 shops), 3922 before the spell refreshers (+7, b:6wkz), 3929 before the Work rows' lane (+554 = 547 tier-10 spells + 7 props, C210), 4483 before Kivi / Tiny / the Deer / the Gate Guardian (+4); every other category is unchanged
+  }, 120000);
+
+  test("the minibosses: Kivi, Tiny, the Deer and ONE Gate Guardian marker (its four monsters' cards named); wand drops are flagged as depending on the death position", async () => {
+    await load();
+    const boss = (id) => by("boss").filter((b) => b.id === id);
+    expect(boss("boss_sky").map((b) => [b.x, b.y])).toEqual([[7375, -4543]]);
+    expect(boss("maggot_tiny").map((b) => [b.x, b.y])).toEqual([[14941, 16454]]);
+    expect(boss("islandspirit").map((b) => [b.x, b.y, b.drops.map((d) => d.id)])).toEqual([[-13677, 93, ["spell:MASS_POLYMORPH"]]]);
+    const g = boss("gate_guardian");
+    expect(g.map((b) => [b.x, b.y])).toEqual([[2831, 11561]]);
+    expect(g[0].drops.map((d) => d.from)).toEqual(["gate_monster_a", "gate_monster_b", "gate_monster_c", "gate_monster_d"]);
+    expect(g[0].drops.every((d) => d.id.startsWith("spell:"))).toBe(true);
+    expect(by("boss").some((b) => /^gate_monster_/.test(b.id))).toBe(false); // the four are one marker
+    const dragon = boss("boss_dragon")[0], tiny = boss("maggot_tiny")[0];
+    expect(dragon.drops.filter((d) => d.wand).every((d) => d.byPos === true)).toBe(true);
+    expect(dragon.drops.filter((d) => !d.wand).every((d) => d.byPos === undefined)).toBe(true);
+    expect(tiny.drops.map((d) => !!d.byPos)).toEqual([false, false, true, true]);
   }, 120000);
 
   test("the Spell refreshers (b:6wkz) are reported: one per holy mountain + the boss arena's, each 32 px right of a Full Health Regeneration heart (spawn_hp: heart at x-16, refresher at x+16)", async () => {

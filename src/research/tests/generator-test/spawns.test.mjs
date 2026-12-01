@@ -54,6 +54,26 @@ describe("TRIGGERED: a trigger entity yields its boss at trigger + offset (no da
   });
 });
 
+describe("TRIGGERED: Tiny, the Deer and the Gate Guardian (no data)", () => {
+  const got = (list) => collectSpawns({ dataDir: null, seed: 1, imageSpawnEntities: list }).filter((e) => e.source === "triggered");
+  test("the maggot spot loads Tiny at its own position (a boss, not an enemy); the spirit spawner loads the Deer", () => {
+    const r = got([{ path: "data/entities/buildings/maggotspot.xml", x: 14941, y: 16454 }, { path: "data/entities/animals/boss_spirit/spawner.xml", x: -13677, y: 93 }]);
+    expect(r.map((e) => [e.path.split("/").pop(), e.x, e.y, e.category, e.via.split("/").pop()])).toEqual([
+      ["maggot_tiny.xml", 14941, 16454, "boss", "maggotspot.lua"], ["islandspirit.xml", -13677, 93, "boss", "spawner.lua"]]);
+  });
+  test("the triangular gate loads its four guardians at wizardcave_gate_monster_spawner.xml's offsets, all one group at the gate", () => {
+    const r = got([{ path: "data/entities/buildings/wizardcave_gate.xml", x: 2831, y: 11561 }]);
+    expect(r.map((e) => [e.path.split("/").pop(), e.x, e.y])).toEqual([
+      ["gate_monster_a.xml", 2831, 11561], ["gate_monster_b.xml", 2779, 11553], ["gate_monster_c.xml", 2883, 11553], ["gate_monster_d.xml", 2823, 11501]]);
+    expect(r.every((e) => e.group === "gate_guardian" && e.gx === 2831 && e.gy === 11561 && e.category === "boss")).toBe(true);
+  });
+  test("no trigger entity -> nothing triggered (the skip path); the other animals stay enemies", () => {
+    expect(got([])).toEqual([]);
+    expect(categorize("data/entities/animals/maggot_tiny/maggot_tiny.xml")).toBe("boss");
+    expect(categorize("data/entities/animals/maggot.xml")).toBe("enemy");
+  });
+});
+
 describe("collectSpawns merges the lanes (no data)", () => {
   test("0 sources => []; each source is tagged and categorised", () => {
     expect(collectSpawns({ dataDir: null, seed: 1 })).toEqual([]);
@@ -101,6 +121,15 @@ describe.skipIf(!hasNoitaData)("the capture seed's spawns (real Lua over the who
     // trigger-loaded bosses: the dragon at its dragonspot, the pit boss at orb_07_pitcheck_b + (-160, +256)
     expect(at(/animals\/boss_dragon\.xml$/)).toEqual([["triggered", 2344, 7473]]);
     expect(at(/boss_pit\/boss_pit\.xml$/)).toEqual([["triggered", 3872, 1024]]);
+  });
+
+  test("the minibosses the lanes miss without help: Kivi (the sky temple's 0xffeedd px), Tiny, the Deer and the Gate Guardian at their pinned positions", async () => {
+    await load();
+    const at = (re) => all.filter((e) => re.test(e.path)).map((e) => [e.source, Math.round(e.x), Math.round(e.y)]);
+    expect(at(/boss_sky\/boss_sky\.xml$/)).toEqual([["wang", 7375, -4543]]); // 3 phase-2 markers sit above it (7382, -4623), (7352, -4573), (7412, -4573)
+    expect(at(/maggot_tiny\.xml$/)).toEqual([["triggered", 14941, 16454]]);
+    expect(at(/boss_spirit\/islandspirit\.xml$/)).toEqual([["triggered", -13677, 93]]);
+    expect(at(/boss_gate\/gate_monster_[abcd]\.xml$/).map((e) => e.slice(1))).toEqual([[2831, 11561], [2779, 11553], [2883, 11553], [2823, 11501]]);
   });
 
   test("every potion / pouch spawn carries its materials (the entity's own init script), 1000 units each", async () => {
