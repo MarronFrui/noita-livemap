@@ -156,7 +156,7 @@ const scenarios = {
     await page.click("#zones");
     await until(page, "the zones", () => document.getElementById("legend")?.style.display !== "none");
     await page.mouse.move(640, 400);
-    for (let i = 0; i < 14; i++) { await page.mouse.wheel(0, -600); await sleep(120); } // wheel up = zoom out
+    for (let i = 0; i < 14; i++) { await page.mouse.wheel(0, 600); await sleep(120); } // wheel down = zoom out
     await until(page, "the zoom to settle", () => Number(document.getElementById("zlabel")?.textContent) >= 5.5, { timeout: 30_000 });
     const z = await page.evaluate(() => Number(document.getElementById("zlabel").textContent));
     assert(z <= 8.05, `zoom went past the coarsest level (8): ${z}`);

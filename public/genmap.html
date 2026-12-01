@@ -942,7 +942,8 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
           wy: cam.y + (my - cv.height / 2) * 2 ** zF,
           mx, my,
         };
-        setZoomTarget(zFtarget - (e.ctrlKey ? d * 2.4 : d) * 0.0022);
+        // wheel up (deltaY < 0) = zoom in, wheel down = zoom out (zF grows when zooming OUT)
+        setZoomTarget(zFtarget + (e.ctrlKey ? d * 2.4 : d) * 0.0022);
       }, { passive: false });
 
       resize();
