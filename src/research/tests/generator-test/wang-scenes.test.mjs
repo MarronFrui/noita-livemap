@@ -126,6 +126,55 @@ describe.skipIf(!hasNoitaData)("wang spawn-scene lane — the Lua host (game dat
     // no predicate (the bare unit rects): every cell fires
     expect(areaSceneCalls(host(), COALMINE_AREA, mkRaw(64, 8, cells)).calls).toBe(3);
   });
+
+  // The scene biome check (ISSUES I72, D-level): a scene loaded with skip_biome_checks = false (C182, the LoadPixelScene signature's 6th arg;
+  // director_helpers.lua load_random_pixel_scene passes false) places no spawn px on another biome's ground. User report (127, 1080): the Mines'
+  // spell shop (coalmine/shop.png, 260 x 130) loaded at the Mines' bottom row hung its 5 shop-item px over the first Holy Mountain's chunk row.
+  const TRAPWAND = 0x50fafa; // coalmine.lua: RegisterSpawnFunction( 0xff50fafa, "spawn_trapwand" ): ALWAYS one EntityLoad at the px
+  const LOAD_ALTAR = 0x55af4b; // coalmine.lua: load_altar -> LoadPixelScene( altar.png, …, "", true ): skip_biome_checks = true
+  // a scene image with trap-wand trigger px at the given columns of row 3
+  const trapScene = (w, cols) => {
+    const img = { width: w, height: 6, data: new Uint8Array(w * 6 * 4) };
+    for (const i of cols) img.data.set([0x50, 0xfa, 0xfa, 255], 4 * (3 * w + i));
+    return img;
+  };
+
+  test("LoadPixelScene records skip_biome_checks (the 6th arg): load_random_pixel_scene's scenes pass false, load_altar's passes true", () => {
+    const r = areaSceneCalls(host(), COALMINE_AREA, mkRaw(8, 8, [[2, 3, OILTANK]]));
+    expect(r.scenes).toHaveLength(1);
+    expect(r.scenes[0].skipBiome).toBe(false);
+    const a = areaSceneCalls(host(), COALMINE_AREA, mkRaw(8, 8, [[2, 3, LOAD_ALTAR]]));
+    expect(a.scenes).toHaveLength(1);
+    expect(a.scenes[0].skipBiome).toBe(true);
+  });
+
+  test("sceneTriggerCalls' biome check: asked once per trigger px at its game-frame position; 0/1/N spawn px survive; a skip_biome_checks scene is never asked; no gate = every px fires", () => {
+    const img = trapScene(40, [2, 12, 22, 32]);
+    const scene = { mat: "shop", callX: 1000, callY: 2000, skipBiome: false };
+    const run = (sc, gate) => { const h = host(); sceneTriggerCalls(h, [sc], () => img, 0, gate); return h.entities.map((e) => [e.x, e.y]); };
+    const at = (i) => [1000 + i, 2003];
+    expect(run(scene, null)).toEqual([2, 12, 22, 32].map(at)); // no predicate: every trigger px fires
+    const asked = [];
+    expect(run(scene, (x, y) => { asked.push([x, y]); return false; })).toEqual([]); // the skip path: no call at all
+    expect(asked).toEqual([2, 12, 22, 32].map(at)); // once per trigger px (never per empty px), game frame
+    expect(run(scene, (x) => x === 1012)).toEqual([at(12)]); // N of 4: only the px on the loading biome's ground
+    expect(run(scene, (x) => x < 1020)).toEqual([at(2), at(12)]);
+    const skip = [];
+    expect(run({ ...scene, skipBiome: true }, (x, y) => { skip.push([x, y]); return false; })).toEqual([2, 12, 22, 32].map(at)); // skip_biome_checks = true: the gate is not consulted
+    expect(skip).toEqual([]);
+  });
+
+  test("areaSceneCalls hands the scene biome check to the px of the scenes its cells loaded (and not to its own cells: `own` keeps that)", () => {
+    // the loaded scene's art = trap-wand px at columns 2 / 12 of row 3; an oiltank cell loads it through load_random_pixel_scene (skip = false)
+    const img = trapScene(40, [2, 12]);
+    const asked = [];
+    const h = host();
+    const r = areaSceneCalls(h, COALMINE_AREA, mkRaw(8, 8, [[2, 3, OILTANK]]), () => img, null, (x, y) => { asked.push([x, y]); return x === asked[0][0]; });
+    expect(r.scenes).toHaveLength(1);
+    const org = { x: r.scenes[0].callX, y: r.scenes[0].callY };
+    expect(asked).toEqual([[org.x + 2, org.y + 3], [org.x + 12, org.y + 3]]);
+    expect(r.entities.map((e) => [e.x, e.y])).toEqual([[org.x + 2, org.y + 3]]); // the second px lies on another biome: it spawns nothing
+  });
 });
 
 // The spawn collector 0x909370 (C191) walks the rect in steps of 10 from each chunk's origin and resolves GetBiomeAt AT THAT PX:

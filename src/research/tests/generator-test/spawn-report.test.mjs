@@ -2,6 +2,7 @@
 import { describe, test, expect, afterAll } from "vitest";
 import { ensureWorld } from "../../../generator/lib/world-gen.mjs";
 import { buildSpawnReport, allUnlockFlags, REPORT_CATEGORIES } from "../../../generator/lib/spawn-report.mjs";
+import { biomeAtPixel } from "../../../generator/lib/biomes.mjs";
 import { dataDir, hasNoitaData, CAPTURE_SEED } from "../helpers/data.mjs";
 import { releaseWorld } from "../helpers/world.mjs";
 import { GEN_CACHE_DIR } from "../../../generator/server/gen-cache.mjs";
@@ -34,7 +35,7 @@ describe.skipIf(!hasNoitaData)("spawn report (data)", () => {
     expect(by("perk").length).toBe(22); // 21 holy-mountain / scene perks + the Moon room's MOON_RADAR (init lane)
     expect(by("boss").find((b) => b.id === "boss_pit").drops.some((d) => d.id === "spell:WORM_RAIN")).toBe(true);
     const wands = by("wand");
-    expect(wands.length).toBe(284); // 258 wang + 8 scene + 8 init + 10 temple (C191: the 88 phantoms fired by a neighbour biome's area are gone)
+    expect(wands.length).toBe(282); // 256 wang + 8 scene + 8 init + 10 temple (C191: the 88 phantoms fired by a neighbour biome's area are gone; the scene biome check: 2 more, a trap wand in the first holy mountain's wall and one hanging over a wizardcave)
     expect(wands.every((w) => w.wand && w.wand.capacity >= 1 && w.wand.mana > 0)).toBe(true);
   });
 
@@ -46,7 +47,23 @@ describe.skipIf(!hasNoitaData)("spawn report (data)", () => {
     expect(shops.every((s) => s.id === "shop_hitbox")).toBe(true);
     expect(shops.filter((s) => s.source === "temple").length).toBe(6); // one per holy mountain (x = -331)
     expect(shops.filter((s) => s.source === "scene").length).toBe(1);
-    expect(rep.spawns.length).toBe(4505); // 3914 before the forge + shops were reported (+1 forge, +7 shops), 3922 before the spell refreshers (+7, b:6wkz), 3929 before the Work rows' lane (+554 = 547 tier-10 spells + 7 props, C210), 4483 before Kivi / Tiny / the Deer / the Gate Guardian (+4), 4487 before the Pacifist chests (+6: one per holy mountain), 4493 before the Water Cave's two hearts (+2), 4495 before the Eye Room's 8 spells and the 2 puzzle structures (+10); every other category is unchanged
+    expect(rep.spawns.length).toBe(4488); // 4505 before the scene biome check (a scene loaded with skip_biome_checks = false places no spawn px on another biome's ground: -17 = 5 spells of the Mines' shop over the first holy mountain, 2 wands, 3 hearts / chests, 7 props); 3914 before the forge + shops were reported (+1 forge, +7 shops), 3922 before the spell refreshers (+7, b:6wkz), 3929 before the Work rows' lane (+554 = 547 tier-10 spells + 7 props, C210), 4483 before Kivi / Tiny / the Deer / the Gate Guardian (+4), 4487 before the Pacifist chests (+6: one per holy mountain), 4493 before the Water Cave's two hearts (+2), 4495 before the Eye Room's 8 spells and the 2 puzzle structures (+10); every other category is unchanged
+  }, 120000);
+
+  test("user report (127, 1080): the Mines' spell shop hangs over the first holy mountain's ground and is NOT a shop there (the scene biome check, ISSUES I72 D-level); every wang shop spell stands on the biome of its own shop", async () => {
+    await load();
+    // the scene is still placed (the render lane's: its cells in the Mines are painted) — coalmine/shop.png at the Mines' bottom row, its 5 shop-item px at y 1080 > 1024
+    const log = world.wangSceneLog.find((l) => l.key === "coalmine_34_14");
+    const shop = log.scenes.find((s) => /coalmine\/shop\.png$/.test(s.mat));
+    expect(shop).toMatchObject({ callX: -5, callY: 987, skipBiome: false });
+    // ... but its shop items lie in the temple_altar_right chunk (y >= 1024): no spell, no entity, at any of the five pedestals
+    expect(rep.spawns.filter((s) => s.k === "spell" && s.y === 1080 && s.x >= 79 && s.x <= 175)).toEqual([]);
+    expect(log.entities.filter((e) => e.fn === "spawn_shopitem")).toEqual([]);
+    // the shops the wang lane still reports each lie on a shop-bearing biome (vault / crypt here), never a Holy Mountain's
+    const c = world.config;
+    const shops = rep.spawns.filter((s) => s.k === "spell" && s.source === "wang" && s.fn === "spawn_shopitem");
+    expect(shops.length).toBe(30);
+    for (const s of shops) expect(biomeAtPixel(c, s.x + c.originX * 512, s.y + 14 * 512).filename).toMatch(/\/(vault|crypt)\.xml$/);
   }, 120000);
 
   test("the minibosses: Kivi, Tiny, the Deer and ONE Gate Guardian marker (its four monsters' cards named); wand drops are flagged as depending on the death position", async () => {
@@ -135,11 +152,11 @@ describe.skipIf(!hasNoitaData)("spawn report (data)", () => {
     expect(byId).toEqual({ egg_fire: 1, egg_slime: 10, egg_monster: 3, egg_purple: 3, egg_worm: 3 });
   });
 
-  test("the notable props are reported with the game's own ids (the capture seed: 846 explosive boxes, 604 oil barrels, 567 seamines, 497 propane tanks, …; the decorative dressing stays out)", async () => {
+  test("the notable props are reported with the game's own ids (the capture seed: 842 explosive boxes, 603 oil barrels, 567 seamines, 496 propane tanks, …; the decorative dressing stays out)", async () => {
     await load();
     const byId = {};
     for (const e of by("prop")) byId[e.id] = (byId[e.id] ?? 0) + 1;
-    expect(byId).toEqual({ physics_box_explosive: 846, physics_barrel_oil: 604, physics_seamine: 567, physics_propane_tank: 497, physics_barrel_radioactive: 283, physics_pressure_tank: 94, forcefield_generator: 25, suspended_tank_radioactive: 19, suspended_tank_acid: 18, suspended_seamine: 12, physics_crate: 9, physics_box_harmless: 8, physics_barrel_burning: 1 });
+    expect(byId).toEqual({ physics_box_explosive: 842, physics_barrel_oil: 603, physics_seamine: 567, physics_propane_tank: 496, physics_barrel_radioactive: 283, physics_pressure_tank: 94, forcefield_generator: 25, suspended_tank_radioactive: 19, suspended_tank_acid: 18, suspended_seamine: 12, physics_crate: 9, physics_box_harmless: 8 });
     expect(rep.spawns.some((s) => /physics_(vase|skull|bone|tubelamp|fungus)/.test(s.id))).toBe(false); // the dressing stays out
   });
 

@@ -690,6 +690,11 @@ function storeRawAreaMap(world, a, m) {
 // THAT biome's image, so those trigger cells never fire. own(u, v) = the px (biome-map px, spawnLoopPx) is this area's
 // biome (the parallel worlds read the TRUE x: only the chunk index wraps).
 const areaOwner = (world, a) => (u, v) => biomeAtPixel(world.config, u + (world.pwDx ?? 0), v) === a.def;
+// The biome check of the scenes this area's cells load (LoadPixelScene skip_biome_checks = false, wang-scenes.mjs sceneTriggerCalls): a spawn px
+// inside such a scene fires only where GetBiomeAt at its game-frame position is the loading biome — the same per-px predicate the render lane
+// blits with (buildWangScenes' `gate`, there in the generator frame). A scene at an area's bottom edge that hangs over the Holy Mountain's
+// chunk row (the Mines' spell shop) loses the spawns that fall on the temple's ground (ISSUES I72, D-level).
+const sceneBiomeGate = (world, a) => (x, y) => biomeAtPixel(world.config, x + world.config.originX * CHUNK + (world.pwDx ?? 0), y + 14 * CHUNK) === a.def;
 // --- the wang spawn-scene lane (wang-scenes.mjs) ---------------------------
 // The art the game LoadPixelScene()s into the wang layers from the out_map's
 // spawn colours (the blocked-out rooms + the structure pieces). Built once per
@@ -724,7 +729,7 @@ export async function buildWangScenes(world) {
       host = worldHost(world, { script: a.def.luaScript, table: csv, flags: world.flags });
       hosts.set(a.def.luaScript, host);
     }
-    const r = areaSceneCalls(host, a, raw, readSceneImage, areaOwner(world, a));
+    const r = areaSceneCalls(host, a, raw, readSceneImage, areaOwner(world, a), sceneBiomeGate(world, a));
     // LoadPixelScene(…, skip_biome_checks = false): the scene writes only the
     // cells inside its own biome (a room at an area's bottom edge must not
     // paint into the Holy Mountain below). The biome at a pixel = GetBiomeAt
@@ -768,7 +773,7 @@ export function wangEntities(world, flags) {
       host = worldHost(world, { script: a.def.luaScript, table: csv, flags });
       hosts.set(a.def.luaScript, host);
     }
-    const r = areaSceneCalls(host, a, raw, readSceneImage, areaOwner(world, a));
+    const r = areaSceneCalls(host, a, raw, readSceneImage, areaOwner(world, a), sceneBiomeGate(world, a));
     log.push({ key: a.key, calls: r.calls, scenes: r.scenes, entities: r.entities });
   }
   world.wangEntitiesByFlags.set(key, log);

@@ -273,11 +273,12 @@ export class WangLuaHost {
       const mat = argStr(Ls, 1), vis = argStr(Ls, 2);
       const x = argNum(Ls, 3) - this.pwDx, y = argNum(Ls, 4);
       const bg = argStr(Ls, 5);
+      const skipBiome = lua.lua_toboolean(Ls, 6); // skip_biome_checks (the 6th arg, C182): true = the scene loads whatever biome its rect covers
       const dupOk = lua.lua_toboolean(Ls, 10);
       const k = `${mat}|${vis}|${x}|${y}`;
       if (!dupOk && this.seen.has(k)) return undefined;
       this.seen.add(k);
-      this.scenes.push({ fn: this.current, mat, vis, bg, x, y });
+      this.scenes.push({ fn: this.current, mat, vis, bg, x, y, skipBiome });
       return undefined;
     });
     // EntityLoad / EntityLoadCameraBound / EntityLoadEndGameItem all create an
@@ -438,7 +439,15 @@ export function spawnCallOrigin(x1, y1, originX = 35) {
 // calls made by those functions are scanned in turn (depth-limited).
 // readImage(rel) -> { width, height, data } | null. Returns the scenes the
 // triggered calls loaded (their callX/callY = game frame).
-export function sceneTriggerCalls(host, scenes, readImage, depth = 0) {
+//
+// `gate(x, y)` (optional) = the biome check of a scene loaded with skip_biome_checks = false (C182; director_helpers.lua
+// load_random_pixel_scene passes false): the px at game-frame (x, y) is inside the biome that loaded the scene. A px of such a
+// scene that lies on ANOTHER biome's ground is not placed, so its spawn function never runs — the Mines' spell shop (coalmine/shop.png)
+// at an area's bottom edge hangs its 5 shop-item px over the Holy Mountain's chunk row; the game has no shop there. D-LEVEL STAND-IN
+// (ISSUES I72): the per-px predicate is the render lane's own (world-gen.mjs buildWangScenes); the engine's real mask
+// (PixelScene_WorldGenQuery 0x90e840: GetBiomeAt at the rect's four corners, then masked paint loops) is not read yet.
+// Scenes loaded with skip_biome_checks = true (sc.skipBiome) are never gated; omitted = every px fires.
+export function sceneTriggerCalls(host, scenes, readImage, depth = 0, gate = null) {
   const out = [];
   if (depth > 4) return out;
   for (const sc of scenes) {
@@ -446,6 +455,7 @@ export function sceneTriggerCalls(host, scenes, readImage, depth = 0) {
     const img = readImage(sc.mat);
     if (!img) continue;
     const ox = sc.callX ?? sc.x, oy = sc.callY ?? sc.y;
+    const check = gate && !sc.skipBiome ? gate : null;
     for (let j = 0; j < img.height; j++) {
       for (let i = 0; i < img.width; i++) {
         const q = 4 * (j * img.width + i);
@@ -454,10 +464,11 @@ export function sceneTriggerCalls(host, scenes, readImage, depth = 0) {
         if (c === 0 || c === INIT_COLOR) continue;
         const name = host.table.get(c);
         if (!name) continue;
+        if (check && !check(ox + i, oy + j)) continue;
         const before = host.scenes.length;
         host.call(name, ox + i, oy + j);
         const nested = host.scenes.slice(before).map((s) => ({ ...s, callX: s.x, callY: s.y }));
-        out.push(...nested, ...sceneTriggerCalls(host, nested, readImage, depth + 1));
+        out.push(...nested, ...sceneTriggerCalls(host, nested, readImage, depth + 1, gate));
       }
     }
   }
@@ -480,7 +491,8 @@ export const spawnLoopPx = (gx, gy) => ({ u: loopAxis(gx), v: loopAxis(gy) });
 // `own(u, v)` (optional) = the engine's biome ownership: the collector reads the spawn index from the image of the biome
 // RESOLVED AT THE PX, so a trigger cell of this area's bounding rect that lies on another biome's px never fires
 // (u, v = the cell's loop px in biome-map px, spawnLoopPx). Omitted = every cell fires (the unit tests' bare rects).
-export function areaSceneCalls(host, a, raw, readImage = null, own = null) {
+// `sceneGate(x, y)` (optional) = sceneTriggerCalls' biome check for the spawn px INSIDE the scenes those cells loaded, at their game-frame position.
+export function areaSceneCalls(host, a, raw, readImage = null, own = null, sceneGate = null) {
   const before = host.scenes.length;
   const entBefore = host.entities.length;
   const originX = a.worldX === undefined ? 35 : a.area.x1 - a.worldX; // the map's origin (35 base / 32 NG+)
@@ -506,7 +518,7 @@ export function areaSceneCalls(host, a, raw, readImage = null, own = null) {
   }
   const scenes = host.scenes.slice(before).map((s) => ({ ...s, callX: s.x, callY: s.y, x: s.x + dx, y: s.y + dy }));
   // spawn triggers inside the scenes just placed (records only: entities)
-  if (readImage) sceneTriggerCalls(host, scenes, readImage);
+  if (readImage) sceneTriggerCalls(host, scenes, readImage, 0, sceneGate);
   host.scenes.length = before + scenes.length; // the nested scenes' art stays out of the render lane (unmeasured)
   return { calls, scenes, entities: host.entities.slice(entBefore) };
 }
