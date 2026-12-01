@@ -46,7 +46,7 @@ describe.skipIf(!hasNoitaData)("spawn report (data)", () => {
     expect(shops.every((s) => s.id === "shop_hitbox")).toBe(true);
     expect(shops.filter((s) => s.source === "temple").length).toBe(6); // one per holy mountain (x = -331)
     expect(shops.filter((s) => s.source === "scene").length).toBe(1);
-    expect(rep.spawns.length).toBe(4493); // 3914 before the forge + shops were reported (+1 forge, +7 shops), 3922 before the spell refreshers (+7, b:6wkz), 3929 before the Work rows' lane (+554 = 547 tier-10 spells + 7 props, C210), 4483 before Kivi / Tiny / the Deer / the Gate Guardian (+4), 4487 before the Pacifist chests (+6: one per holy mountain); every other category is unchanged
+    expect(rep.spawns.length).toBe(4495); // 3914 before the forge + shops were reported (+1 forge, +7 shops), 3922 before the spell refreshers (+7, b:6wkz), 3929 before the Work rows' lane (+554 = 547 tier-10 spells + 7 props, C210), 4483 before Kivi / Tiny / the Deer / the Gate Guardian (+4), 4487 before the Pacifist chests (+6: one per holy mountain), 4493 before the Water Cave's two hearts (+2); every other category is unchanged
   }, 120000);
 
   test("the minibosses: Kivi, Tiny, the Deer and ONE Gate Guardian marker (its four monsters' cards named); wand drops are flagged as depending on the death position", async () => {
@@ -76,6 +76,14 @@ describe.skipIf(!hasNoitaData)("spawn report (data)", () => {
     expect(boxes.length).toBe(10);
     expect(boxes.every((b) => Array.isArray(b.contents) && b.contents.some((c) => /^spell:/.test(c.id)))).toBe(true); // utility / modifier cards (the on_open reward table)
     expect(by("item").filter((s) => s.id !== "utility_box").every((s) => s.contents === undefined)).toBe(true);
+  }, 120000);
+
+  test("the Water Cave has its Heart (Extra Max HP) and its Full Health Regeneration: the spliced scene's random_layout px loads a layout whose own px spawn them", async () => {
+    await load();
+    const hearts = by("heart");
+    expect(hearts.filter((h) => h.id === "heart_fullhp").map((h) => [h.x, h.y, h.source])).toEqual([[-1906, 901, "scene"]]);
+    expect(hearts.filter((h) => h.id === "heart" && h.source === "scene").map((h) => [h.x, h.y])).toEqual([[-1864, 611]]);
+    expect(hearts.length).toBe(80); // 71 wang hearts + 7 holy-mountain Full Health Regenerations (6 temples + the scene's) + the Water Cave's two
   }, 120000);
 
   test("the Spell refreshers (b:6wkz) are reported: one per holy mountain + the boss arena's, each 32 px right of a Full Health Regeneration heart (spawn_hp: heart at x-16, refresher at x+16)", async () => {

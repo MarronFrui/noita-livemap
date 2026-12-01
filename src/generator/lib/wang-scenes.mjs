@@ -390,7 +390,15 @@ export function sceneImageSpawnCalls(dataDir, scenes, hostFor, readImage) {
         if (!name) continue;
         const before = host.scenes.length;
         host.call(name, sc.x + i, sc.y + j);
-        out.push(...host.scenes.slice(before));
+        const placed = host.scenes.slice(before);
+        // the scenes the call just placed are scanned in turn, like the wang lane's (areaSceneCalls -> sceneTriggerCalls): the Water Cave's
+        // random_layout loads watercave_layout_N.png, whose own px are the cave's Heart (spawn_items) and Full Health Regeneration
+        // (spawn_props). Records only: entities — the nested art stays out of the returned calls (the render lane's blit list)
+        if (placed.length) {
+          sceneTriggerCalls(host, placed.map((s) => ({ ...s, callX: s.x, callY: s.y })), readImage);
+          host.scenes.length = before + placed.length;
+        }
+        out.push(...placed);
       }
     }
   }

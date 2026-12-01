@@ -360,6 +360,33 @@ describe.skipIf(!hasNoitaData)("spawn_heart per-cell verdicts — the b:jtgg bug
   });
 });
 
+describe.skipIf(!hasNoitaData)("sceneImageSpawnCalls scans the scenes a trigger px placed (the Water Cave: random_layout -> watercave_layout_N -> its Heart and Full Health Regeneration px)", () => {
+  const csv = hasNoitaData ? loadWangScriptsCsv(dataDir) : new Map();
+  const readImage = (rel) => { try { return readPng(path.join(dataDir, rel.replace(/^data\//, ""))); } catch { return null; } };
+  const run = (seed) => {
+    const h = new WangLuaHost(dataDir, "data/scripts/biomes/watercave.lua", seed, csv);
+    const calls = sceneImageSpawnCalls(dataDir, [{ file: "data/biome_impl/spliced/watercave.png", x: -2048, y: 0 }], () => h, readImage);
+    return { h, calls };
+  };
+  test("0/1/N: the spliced scene has ONE random_layout px at (-2048, 515); the layout it loads has one heart px and one heart_fullhp px; the returned calls stay the layout alone (the render lane's blit list)", () => {
+    const { h, calls } = run(SEED);
+    expect(h.errors).toEqual([]);
+    expect(calls.map((c) => [c.fn, c.x, c.y, c.mat.split("/").pop()])).toEqual([["random_layout", -2048, 515, "watercave_layout_5.png"]]);
+    expect(h.entities.map((e) => [e.path.split("/").pop(), e.fn, e.x, e.y])).toEqual([["heart.xml", "spawn_items", -1864, 611], ["heart_fullhp.xml", "spawn_props", -1906, 901]]);
+    expect(h.scenes.length).toBe(1); // nothing nested leaked into the scene list
+  });
+  test("the layout is the seed's: another seed picks another watercave_layout_N, with its own heart / regeneration positions", () => {
+    const seen = new Set();
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const { h, calls } = run(seed);
+      seen.add(calls[0].mat);
+      expect(h.entities.filter((e) => /heart\.xml$/.test(e.path)).length).toBe(1);
+      expect(h.entities.filter((e) => /heart_fullhp\.xml$/.test(e.path)).length).toBe(1);
+    }
+    expect(seen.size).toBeGreaterThan(1);
+  });
+});
+
 describe("sceneImageSpawnCalls: a trigger px in a biome that lacks the function falls back to the scene origin's biome Lua (ISSUES A35 / I75, D-level)", () => {
   const COLOR = 0x123456;
   // a 3x1 scene image at world (100, 200): px 0 = transparent, px 1 = the trigger colour, px 2 = INIT_COLOR (never a trigger)
