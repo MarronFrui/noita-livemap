@@ -10,8 +10,8 @@ export const SPAWN_CATS = [
   { k: "wand", label: "Wands", color: "#ff9d3d", glyph: "/", on: true },
   { k: "chest", label: "Chests", color: "#c8a46a", glyph: "▣", on: true },
   { k: "perk", label: "Perks", color: "#7dff7d", glyph: "★", on: true },
-  { k: "spell", label: "Shop spells", color: "#c07dff", glyph: "✦", on: false },
-  { k: "potion", label: "Potions & pouches", color: "#6fa8ff", glyph: "⬤", on: false },
+  { k: "spell", label: "Spells (shops, Eye Room)", color: "#c07dff", glyph: "✦", on: true },
+  { k: "potion", label: "Potions & pouches", color: "#6fa8ff", glyph: "⬤", on: true },
   { k: "egg", label: "Eggs", color: "#e3d18f", glyph: "◒", on: true },
   { k: "stone", label: "Stones & runestones", color: "#9ff2c8", glyph: "◆", on: true },
   { k: "essence", label: "Essences", color: "#4df0d0", glyph: "✺", on: true },
@@ -20,8 +20,9 @@ export const SPAWN_CATS = [
   { k: "forge", label: "Forge (broken wand → better wand)", color: "#ff8a3d", glyph: "⚒", on: true },
   { k: "book", label: "Books & tablets", color: "#d8c8a0", glyph: "▤", on: false },
   { k: "prop", label: "Props", color: "#b8a68f", glyph: "◱", on: false },
-  { k: "heart", label: "Hearts", color: "#ff7da8", glyph: "♥", on: false },
+  { k: "heart", label: "Hearts & Health Regen", color: "#ff7da8", glyph: "♥", on: true },
   { k: "refresher", label: "Spell refreshers", color: "#5fe08a", glyph: "↻", on: true },
+  { k: "puzzle", label: "Puzzles & secrets", color: "#d6a8ff", glyph: "✱", on: true },
 ];
 // in-game perk icon of a perk spawn id (PERK ids are upper-case in perk_list.lua; files are lower-case)
 // The nine perks whose ui_icon file is not their lower-cased id (perk_list.lua ui_icon; checked against the whole list in tests)
@@ -190,6 +191,32 @@ export const PROP_ICONS = {
   suspended_seamine: "seamine.png", physics_seamine: "seamine.png", forcefield_generator: "forcefield_generator.png",
 };
 
+// The puzzle structures (src/generator/lib/puzzles.mjs): names + one-line goals. The goals follow the wiki's Puzzles page
+// (noita.wiki.gg/wiki/Puzzles); the Cube's 18 s is the shipped script (buildings/meditation_cube.lua: 18 ticks of 60 frames). The rooms the
+// Cube / Eye / Hourglass portals lead to are reported as their own spawns (`place`).
+export const PUZZLE_NAMES = {
+  meditation_cube: "Meditation Cube", buried_eye: "Buried Eye", capsule: "Capsule puzzle", puzzle_room: "Coal Pits puzzle room",
+  rope_swing: "Rope-swing puzzle", basin_potion: "Empty basin & empty potion puzzle", basin_liquid: "Empty basin puzzle", vat: "Vat puzzle",
+};
+export const PUZZLE_NOTES = {
+  meditation_cube: "stand still next to it for about 18 s: a portal opens above it to the Meditation Chamber, where a wand waits",
+  buried_eye: "a brickwork eye like the Holy Mountains' portal eyes: fill it with Teleportatium to open a portal to a snowy cavern with two wands",
+  capsule: "the water symbol: pour in about 1¾ flasks of water for a unique wand",
+  puzzle_room: "a hand-built room of the Coal Pits with a hidden reward: something in it must be solved",
+  rope_swing: "electrify the platform on the right (the electric box on the chain) for a chest",
+  basin_potion: "fill the far basin with oil (an empty potion stands next to it) for a unique wand",
+  basin_liquid: "fill the basin with the liquid hidden in the vat above it (a random one) for a chest",
+  vat: "the two symbols name the liquids that open it: about 70 % of a flask of one of them, for a unique wand",
+};
+// the secret chambers the portals lead to (src/generator/lib/secret-chambers.mjs): what their contents are called
+export const CHAMBER_NAMES = { meditation_chamber: "Meditation Chamber", buried_eye_chamber: "Buried Eye cavern", eye_room: "Eye Room" };
+// where a spell lies, from the function that placed it (spell spawns carry `fn`; the secret chambers carry `place`)
+export const SPELL_PLACES = {
+  spawn_all_shopitems: "holy mountain shop", spawn_shopitem: "shop", spawn_specialshop: "Heaven / Hell shop",
+  spawn_ocarina: "Kantele room", spawn_rainbow_card: "special altar",
+};
+export const spellPlace = (s) => (s.place ? CHAMBER_NAMES[s.place] : SPELL_PLACES[s.fn]) ?? null;
+
 // the display name of a spawn OR a loot entry (uses only id / materials / k; no category prefix)
 export function itemName(e) {
   const id = String(e?.id ?? "");
@@ -198,6 +225,7 @@ export function itemName(e) {
   if (HEART_NAMES[id]) return HEART_NAMES[id];
   if (id === "spell_refresh") return "Spell refresher"; // the game's own item_spell_refresh
   if (e?.pacifist) return "Pacifist Chest"; // the holy mountain's no-kill chest (a chest_random renamed by workshop_trigger_check_stats.lua)
+  if (e?.k === "puzzle" && PUZZLE_NAMES[id]) return PUZZLE_NAMES[id];
   if (CHEST_NAMES[id]) return CHEST_NAMES[id];
   if (EGG_NAMES[id]) return EGG_NAMES[id];
   if (STONE_NAMES[id]) return STONE_NAMES[id];
@@ -233,6 +261,7 @@ export function itemHint(s) {
     if (lvl) h = `tier ${Number(lvl[1])}${lvl[2] ? " · better" : ""}`;
     else if (uns) h = `tier ${Number(uns[1])} · no shuffle`;
     if (s.shop) h = `${h ? `${h} · ` : ""}for sale`;
+    if (s.place && CHAMBER_NAMES[s.place]) h = `${h ? `${h} · ` : ""}${CHAMBER_NAMES[s.place]}`;
     return h;
   }
   if (s.id === "heart_fullhp_temple") h = "Holy Mountain";
@@ -242,7 +271,7 @@ export function itemHint(s) {
   else if (s.k === "forge") h = "throw a broken wand in for a better wand";
   else if (s.k === "refresher") h = "all spells refreshed"; // the game's own itemdesc_spell_refresh
   else if (s.k === "perk") h = "perk";
-  else if (s.k === "spell") h = "shop spell";
+  else if (s.k === "spell") h = spellPlace(s) ?? "spell";
   else if ((s.k === "potion" || s.id === "powder_stash") && s.materials?.length > 1)
     h = `also ${s.materials.slice(1).map(matName).join(", ")}`;
   return h;
@@ -278,13 +307,19 @@ export function tooltip(s) {
     if (s.drops.some((d) => d.byPos)) t.push(BYPOS_NOTE);
   }
   if (BOSS_NOTES[s.id]) t.push(BOSS_NOTES[s.id]);
+  if (s.k === "puzzle" && PUZZLE_NOTES[s.id]) t.push(PUZZLE_NOTES[s.id]);
   return t;
 }
 
-// Props are dense (~4.5k / world): drawn / hit-tested only zoomed IN. zF is the viewer's continuous zoom,
-// where a HIGHER zF = zoomed OUT (scale = 1 / 2^zF); props show for zF < PROP_MAX_ZF.
+// The dense categories are drawn / hit-tested only zoomed IN, so turning them on does not bury the whole-map view: props (~4.5k / world)
+// from zF 2, the shop spells (~650, of which ~550 sit in Heaven / Hell's rows) from zF 3, the potions and hearts (~180 / ~80) from zF 4.
+// zF is the viewer's continuous zoom, where a HIGHER zF = zoomed OUT (scale = 1 / 2^zF); a category shows for zF < its limit.
 export const PROP_MAX_ZF = 2;
-export const enabledAtZoom = (enabled, zF) => (zF < PROP_MAX_ZF || !enabled.has("prop") ? enabled : new Set([...enabled].filter((k) => k !== "prop")));
+export const MAX_ZF = { prop: PROP_MAX_ZF, spell: 3, potion: 4, heart: 4 };
+export const enabledAtZoom = (enabled, zF) => {
+  const hidden = Object.keys(MAX_ZF).filter((k) => zF >= MAX_ZF[k] && enabled.has(k));
+  return hidden.length ? new Set([...enabled].filter((k) => !hidden.includes(k))) : enabled;
+};
 
 export const visible = (spawns, enabled) => spawns.filter((s) => enabled.has(s.k));
 

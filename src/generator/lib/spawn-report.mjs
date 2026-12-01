@@ -8,11 +8,13 @@ import { chestContents } from "./chests.mjs";
 import { allBossDrops } from "./boss-drops.mjs";
 import { worldHost } from "./entity-runtime.mjs";
 import { wangEntities, imageSpawnsFor, workEntities } from "./world-gen.mjs";
+import { chamberEntities } from "./secret-chambers.mjs";
+import { collectPuzzles } from "./puzzles.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { loadActions } from "./actions-table.mjs";
 
-export const REPORT_CATEGORIES = ["orb", "teleporter", "boss", "chest", "wand", "perk", "spell", "potion", "egg", "stone", "essence", "item", "book", "prop", "heart", "refresher", "shop", "forge"];
+export const REPORT_CATEGORIES = ["orb", "teleporter", "boss", "chest", "wand", "perk", "spell", "potion", "egg", "stone", "essence", "item", "book", "prop", "heart", "refresher", "shop", "forge", "puzzle"];
 
 // the notable props only (b:pqs9): barrels, boxes / crates, tanks, seamines, forcefield generators.
 // The decorative physics dressing (bones, vases, lamps, furniture, statues, …) stays out of the report.
@@ -73,6 +75,7 @@ export function buildSpawnReport(world, { flags = allUnlockFlags(world.dataDir),
     w.imageSpawnEntities = pass.entities;
   }
   w.workEntities = workEntities(world, flags); // the Work rows' lane (Heaven / Hell, C210): a report-time pass under the report's own unlock set
+  w.chamberEntities = chamberEntities(world, flags); // the three secret chambers (the Eye Room's spells…): a report-time pass on the full runtime, under the report's flags
   const all = collectSpawns(w);
   onProgress(0.3);
   const host = worldHost(w, { flags });
@@ -101,11 +104,13 @@ export function buildSpawnReport(world, { flags = allUnlockFlags(world.dataDir),
         if (++wandsSeen % 16 === 0) onProgress(0.45 + 0.5 * (wandsSeen / wandsTotal));
         if (!WAND_RE.test(e.path)) break;
         const d = e.wand ?? host.describeWand(host.loadEntity(e.path, e.x, e.y).id);
-        push("wand", e, { ...(d ? { wand: fmtWand(d) } : {}), ...(e.source === "temple" ? { shop: true } : {}) });
+        push("wand", e, { ...(d ? { wand: fmtWand(d) } : {}), ...(e.source === "temple" ? { shop: true } : {}), ...(e.place ? { place: e.place } : {}) });
         break;
       }
       case "perk": if (e.path.startsWith("perk:")) push("perk", e, { id: e.path.slice(5) }); break;
-      case "spell": if (e.path.startsWith("spell:")) push("spell", e, { id: e.path.slice(6) }); break;
+      // `fn` = the spawn function that placed it (spawn_all_shopitems = a holy mountain's shop, spawn_shopitem = another shop, spawn_specialshop
+      // = Heaven / Hell's, spawn_ocarina = the Kantele room's …); `place` = a secret chamber (the Eye Room's spells)
+      case "spell": if (e.path.startsWith("spell:")) push("spell", e, { id: e.path.slice(6), ...(e.fn ? { fn: e.fn } : {}), ...(e.place ? { place: e.place } : {}) }); break;
       case "potion": if (e.materials) push("potion", e, { materials: e.materials.map((m) => m.material) }); break;
       case "egg": push("egg", e); break;
       case "stone": push("stone", e); break;
@@ -120,6 +125,8 @@ export function buildSpawnReport(world, { flags = allUnlockFlags(world.dataDir),
       default:
     }
   }
+  // the puzzle structures: one marker per scene whose art is one of the game's puzzles (lib/puzzles.mjs)
+  for (const p of collectPuzzles(w, w.wangSceneLog)) out.push({ k: "puzzle", x: Math.round(p.x), y: Math.round(p.y), id: p.id, source: "wang", mat: short(p.mat) });
   // the Gate Guardian: ONE marker at the gate (the four monsters stand within ~60 px of it), each monster's card drop labelled by its name
   if (gate.length) {
     const g = gate[0];

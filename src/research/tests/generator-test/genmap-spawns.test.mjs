@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, test, expect } from "vitest";
-import { iconSize, panelCats, SPAWN_CATS, catOf, defaultEnabled, enabledAtZoom, tooltip, visible, hit, counts, itemName, itemHint, MATERIAL_NAMES, BOSS_NAMES, BOSS_NOTES, EGG_NAMES, EGG_ICONS, STONE_NAMES, STONE_ICONS, ESSENCE_NAMES, ESSENCE_ICONS, ITEM_NAMES, ITEM_ICONS, BOOK_NAMES, BOOK_ICONS, PERK_ICON_FILES, perkIconPath, PROP_NAMES, PROP_ICONS, titleCase, humanize, spawnIconPath, spawnIconFrame, HEART_ICONS, describeSpawnLoad } from "../../../generator/viewer/genmap-spawns.mjs";
+import { iconSize, panelCats, SPAWN_CATS, catOf, defaultEnabled, enabledAtZoom, tooltip, visible, hit, counts, itemName, itemHint, MATERIAL_NAMES, BOSS_NAMES, BOSS_NOTES, PUZZLE_NAMES, PUZZLE_NOTES, CHAMBER_NAMES, EGG_NAMES, EGG_ICONS, STONE_NAMES, STONE_ICONS, ESSENCE_NAMES, ESSENCE_ICONS, ITEM_NAMES, ITEM_ICONS, BOOK_NAMES, BOOK_ICONS, PERK_ICON_FILES, perkIconPath, PROP_NAMES, PROP_ICONS, titleCase, humanize, spawnIconPath, spawnIconFrame, HEART_ICONS, describeSpawnLoad } from "../../../generator/viewer/genmap-spawns.mjs";
 import { findNoitaInstallDir } from "../../../generator/lib/game-mode.mjs";
 import { dataDir } from "../helpers/data.mjs";
 
@@ -15,12 +15,12 @@ const S = [
 ];
 
 describe("categories", () => {
-  test("every category has a colour + glyph; orbs / bosses / teleporters / wands / shops / the forge default ON, hearts / spells / flasks OFF", () => {
+  test("every category has a colour + glyph; the hearts, spells and flasks default ON (they were hidden by default: players read that as 'not generated'), only books and props are opt-in", () => {
     for (const c of SPAWN_CATS) { expect(c.color).toMatch(/^#/); expect(c.glyph.length).toBeGreaterThan(0); }
     const on = defaultEnabled();
-    for (const k of ["orb", "boss", "teleporter", "wand", "chest", "perk", "egg", "stone", "essence", "item", "shop", "forge", "refresher"]) expect(on.has(k)).toBe(true); // the spell refreshers show by default (b:6wkz)
+    for (const k of ["orb", "boss", "teleporter", "wand", "chest", "perk", "egg", "stone", "essence", "item", "shop", "forge", "refresher", "heart", "spell", "potion", "puzzle"]) expect(on.has(k)).toBe(true); // the spell refreshers show by default (b:6wkz)
     expect(on.has("book")).toBe(false); // the tablets sit on the orbs: opt-in
-    for (const k of ["heart", "spell", "potion", "prop"]) expect(on.has(k)).toBe(false);
+    expect(on.has("prop")).toBe(false); // ~4.5k of them: opt-in, and only drawn zoomed in
     expect(catOf("zzz")).toBeUndefined();
   });
 });
@@ -38,6 +38,17 @@ describe("visible / counts / hit", () => {
     expect(hit(S, on, 100, 100, 5).id).toBe("orb_03");
     expect(hit(S, on, 300, 300, 50)).toBeNull();
     expect(hit(S, new Set(["orb"]), 110, 100, 5)).toBeNull(); // the wand sits there but is disabled
+  });
+  test("the dense categories only show zoomed in: props from zF 2, spells from zF 3, potions and hearts from zF 4; the rest never hides", () => {
+    const all = defaultEnabled(); all.add("prop");
+    const at = (zF) => ["prop", "spell", "potion", "heart", "orb", "wand"].filter((k) => enabledAtZoom(all, zF).has(k));
+    expect(at(1)).toEqual(["prop", "spell", "potion", "heart", "orb", "wand"]);
+    expect(at(2.5)).toEqual(["spell", "potion", "heart", "orb", "wand"]);
+    expect(at(3.5)).toEqual(["potion", "heart", "orb", "wand"]);
+    expect(at(5)).toEqual(["orb", "wand"]);
+    expect(enabledAtZoom(defaultEnabled(), 0)).toEqual(defaultEnabled()); // zoomed all the way in: nothing is filtered
+    const off = new Set(["orb"]);
+    expect(enabledAtZoom(off, 6)).toBe(off); // nothing dense enabled: the same set back
   });
   test("props only show zoomed IN: zF 0/1 keep them, zF >= 2 (zoomed out; scale = 1/2^zF) drops them; other kinds untouched", () => {
     const on = new Set(["orb", "prop"]);
@@ -78,6 +89,14 @@ describe("tooltip", () => {
     const g = tooltip({ k: "boss", x: 1, y: 2, id: "gate_guardian", drops: [{ id: "spell:SEA_MIMIC", from: "gate_monster_d" }, { id: "spell:GRAVITY", from: "gate_monster_a" }] }).join("\n");
     expect(g).toContain("drops Seula: Sea Mimic, Veska: Gravity");
     expect(g).toContain("3 eggs"); // its note
+  });
+  test("the puzzle structures are named and say what to do; the chambers' wands say where they lie", () => {
+    const p = { k: "puzzle", x: 1, y: 2, id: "meditation_cube" };
+    expect(itemName(p)).toBe("Meditation Cube");
+    expect(tooltip(p).join("\n")).toContain("about 18 s");
+    for (const id of Object.keys(PUZZLE_NAMES)) { expect(itemName({ k: "puzzle", id })).toBe(PUZZLE_NAMES[id]); expect(PUZZLE_NOTES[id].length).toBeGreaterThan(20); }
+    expect(itemHint({ k: "wand", id: "wand_unshuffle_02", place: "buried_eye_chamber" })).toBe("tier 2 · no shuffle · Buried Eye cavern");
+    expect(Object.keys(CHAMBER_NAMES)).toEqual(["meditation_chamber", "buried_eye_chamber", "eye_room"]);
   });
   test("a Pacifist chest is named as such and says when it appears; a utility box lists its contents like a chest", () => {
     const p = { k: "chest", x: 1, y: 2, id: "chest_random", pacifist: true, contents: [{ id: "goldnugget" }] };
@@ -167,7 +186,10 @@ describe("itemName", () => {
     expect(itemName({ id: "teleport_ending" })).toBe("Portal to The Laboratory");
     expect(itemName({ id: "teleport_teleroom_3" })).toBe("Portal (Teleroom 3)");
     expect(itemName({ k: "spell", id: "BOMB" })).toBe("Bomb");
-    expect(itemHint({ k: "spell", id: "BOMB" })).toBe("shop spell");
+    expect(itemHint({ k: "spell", id: "BOMB" })).toBe("spell");
+    expect(itemHint({ k: "spell", id: "BOMB", fn: "spawn_all_shopitems" })).toBe("holy mountain shop");
+    expect(itemHint({ k: "spell", id: "BOMB", fn: "spawn_shopitem" })).toBe("shop");
+    expect(itemHint({ k: "spell", id: "RECHARGE", place: "eye_room", fn: "spawn_items" })).toBe("Eye Room");
     expect(itemName({ id: "perk" })).toBe("Perk");
     expect(itemName({ id: "spell:WORM_RAIN" })).toBe("Worm Rain");
     expect(itemName({ id: "wandstone" })).toBe("Sauvan Ydin");

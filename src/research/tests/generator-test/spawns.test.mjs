@@ -86,6 +86,24 @@ describe("PACIFIST: every holy mountain's stats-reference marker yields the no-k
   });
 });
 
+describe("the secret chambers: the report-time pass REPLACES the init lane's entities of those three biomes (no data)", () => {
+  const init = [
+    { path: "data/entities/buildings/teleport_hourglass_return.xml", x: -3840, y: 5375, fn: "spawn_teleporter", file: "snowcastle_hourglass_chamber.xml" },
+    { path: "data/entities/items/wand_unshuffle_02.xml", x: 5, y: 6, fn: "spawn_wands", file: "snowcave_secret_chamber.xml" },
+    { path: "data/entities/items/orbs/orb_03.xml", x: 1, y: 2, fn: "spawn_orb", file: "orbroom.xml" },
+  ];
+  test("without the pass the init lane's entities stay (a bare world); with it only the pass's own chamber entities + the other biomes' init entities remain", () => {
+    expect(collectSpawns({ dataDir: null, seed: 1, initEntities: init }).map((e) => e.path.split("/").pop())).toEqual(["teleport_hourglass_return.xml", "wand_unshuffle_02.xml", "orb_03.xml"]);
+    const chamber = [{ path: "spell:RECHARGE", x: -3992, y: 5380, fn: "spawn_items", place: "eye_room" }, { path: "data/entities/buildings/teleport_hourglass_return.xml", x: -3840, y: 5375, fn: "spawn_teleporter", place: "eye_room" }];
+    const got = collectSpawns({ dataDir: null, seed: 1, initEntities: init, chamberEntities: chamber });
+    expect(got.map((e) => [e.path.split("/").pop(), e.source, e.category, e.place ?? null])).toEqual([
+      ["orb_03.xml", "init", "orb", null], ["spell:RECHARGE", "init", "spell", "eye_room"], ["teleport_hourglass_return.xml", "init", "teleporter", "eye_room"]]);
+  });
+  test("an empty pass (no chamber on the map) still replaces: the chamber files' init entities are dropped, nothing doubles", () => {
+    expect(collectSpawns({ dataDir: null, seed: 1, initEntities: init, chamberEntities: [] }).map((e) => e.path.split("/").pop())).toEqual(["orb_03.xml"]);
+  });
+});
+
 describe("collectSpawns merges the lanes (no data)", () => {
   test("0 sources => []; each source is tagged and categorised", () => {
     expect(collectSpawns({ dataDir: null, seed: 1 })).toEqual([]);

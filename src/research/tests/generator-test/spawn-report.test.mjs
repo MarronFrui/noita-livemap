@@ -46,7 +46,7 @@ describe.skipIf(!hasNoitaData)("spawn report (data)", () => {
     expect(shops.every((s) => s.id === "shop_hitbox")).toBe(true);
     expect(shops.filter((s) => s.source === "temple").length).toBe(6); // one per holy mountain (x = -331)
     expect(shops.filter((s) => s.source === "scene").length).toBe(1);
-    expect(rep.spawns.length).toBe(4495); // 3914 before the forge + shops were reported (+1 forge, +7 shops), 3922 before the spell refreshers (+7, b:6wkz), 3929 before the Work rows' lane (+554 = 547 tier-10 spells + 7 props, C210), 4483 before Kivi / Tiny / the Deer / the Gate Guardian (+4), 4487 before the Pacifist chests (+6: one per holy mountain), 4493 before the Water Cave's two hearts (+2); every other category is unchanged
+    expect(rep.spawns.length).toBe(4505); // 3914 before the forge + shops were reported (+1 forge, +7 shops), 3922 before the spell refreshers (+7, b:6wkz), 3929 before the Work rows' lane (+554 = 547 tier-10 spells + 7 props, C210), 4483 before Kivi / Tiny / the Deer / the Gate Guardian (+4), 4487 before the Pacifist chests (+6: one per holy mountain), 4493 before the Water Cave's two hearts (+2), 4495 before the Eye Room's 8 spells and the 2 puzzle structures (+10); every other category is unchanged
   }, 120000);
 
   test("the minibosses: Kivi, Tiny, the Deer and ONE Gate Guardian marker (its four monsters' cards named); wand drops are flagged as depending on the death position", async () => {
@@ -84,6 +84,21 @@ describe.skipIf(!hasNoitaData)("spawn report (data)", () => {
     expect(hearts.filter((h) => h.id === "heart_fullhp").map((h) => [h.x, h.y, h.source])).toEqual([[-1906, 901, "scene"]]);
     expect(hearts.filter((h) => h.id === "heart" && h.source === "scene").map((h) => [h.x, h.y])).toEqual([[-1864, 611]]);
     expect(hearts.length).toBe(80); // 71 wang hearts + 7 holy-mountain Full Health Regenerations (6 temples + the scene's) + the Water Cave's two
+  }, 120000);
+
+  test("the Eye Room's 8 spells (the Hourglass Chamber's chamber, make_random_card under the report's unlocks) and the chambers' wands carry their place; the puzzle structures are markers", async () => {
+    await load();
+    const eye = by("spell").filter((s) => s.place === "eye_room");
+    expect(eye.length).toBe(8); // the wiki's "8 random Spells"
+    expect(eye.every((s) => s.source === "init" && s.fn === "spawn_items" && s.x >= -4096 && s.x < -3584 && s.y >= 5120 && s.y < 5632)).toBe(true);
+    expect(new Set(eye.map((s) => `${s.x},${s.y}`)).size).toBe(8);
+    expect(by("spell").filter((s) => s.place).length).toBe(8); // no other chamber holds a spell
+    expect(by("wand").filter((w) => w.place).map((w) => w.place).sort()).toEqual(["buried_eye_chamber", "buried_eye_chamber", "meditation_chamber"]);
+    expect(by("teleporter").filter((t) => /_return$/.test(t.id)).length).toBeGreaterThanOrEqual(3); // the chambers' return portals are still there (each once)
+    expect(by("puzzle").map((p) => [p.id, p.x, p.y, p.mat])).toEqual([["puzzle_room", 1740, 2052, "puzzleroom_03.png"], ["capsule", 1895, 3197, "puzzle_capsule.png"]]);
+    // where a shop spell lies, from the function that placed it
+    const fns = new Set(by("spell").map((s) => s.fn));
+    for (const f of ["spawn_all_shopitems", "spawn_shopitem", "spawn_specialshop", "spawn_ocarina"]) expect(fns.has(f)).toBe(true);
   }, 120000);
 
   test("the Spell refreshers (b:6wkz) are reported: one per holy mountain + the boss arena's, each 32 px right of a Full Health Regeneration heart (spawn_hp: heart at x-16, refresher at x+16)", async () => {

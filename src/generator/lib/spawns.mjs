@@ -4,7 +4,9 @@
 //                those functions place (world.wangSceneLog[].entities, game-frame px)
 //   - "scene"  : the trigger px inside the spliced / fixed scene images, run through the
 //                hosting biome's Lua (world.imageSpawnEntities, game-frame px)
-//   - "init"   : the scenes each chunk's init() loads (orbroom.png, ...) and the triggers in them
+//   - "init"   : the scenes each chunk's init() loads (orbroom.png, ...) and the triggers in them; the three secret chambers' (Meditation
+//                Chamber, Buried Eye cavern, Eye Room) come from a report-time pass on the full entity runtime instead (world.chamberEntities,
+//                lib/secret-chambers.mjs: their spells follow the unlock set), tagged `place`
 //   - "temple" : the holy mountains (lib/temple-spawns.mjs): shop spells, the perk deck, fixtures
 //   - "static" : the fixed-scene table's entity-only entries (_pixel_scenes*.xml
 //                just_load_an_entity), at their literal (pos_x, pos_y)
@@ -18,6 +20,7 @@
 import { loadPixelSceneTable, initLaneEntities, runInitLane } from "./template-render.mjs";
 import { buildTempleSpawns, TEMPLE_FILES } from "./temple-spawns.mjs";
 import { worldHost } from "./entity-runtime.mjs";
+import { CHAMBER_FILES } from "./secret-chambers.mjs";
 
 // path -> category; first match wins. Paths are the game's entity files.
 const RULES = [
@@ -84,7 +87,7 @@ export const PACIFIST = { from: /\/buildings\/workshop_trigger_check_stats_refer
 // world = an ensureWorld() result (awaited). Returns [{ path, x, y, fn, source, category }].
 export function collectSpawns(world) {
   const out = [];
-  const push = (e, source) => out.push({ path: e.path, x: e.x, y: e.y, fn: e.fn ?? null, source, category: categorize(e.path), ...(e.wand ? { wand: e.wand } : {}) });
+  const push = (e, source) => out.push({ path: e.path, x: e.x, y: e.y, fn: e.fn ?? null, source, category: categorize(e.path), ...(e.wand ? { wand: e.wand } : {}), ...(e.place ? { place: e.place } : {}) });
   for (const a of world.wangSceneLog ?? []) for (const e of a.entities ?? []) push(e, "wang");
   for (const e of world.imageSpawnEntities ?? []) push(e, "scene");
   for (const e of world.workEntities ?? []) push(e, "work");
@@ -93,7 +96,8 @@ export function collectSpawns(world) {
   // the runs the render already made. `initLaneEntities` (the runs in the order a cache was filled = the render's) is only for a bare world
   // without a config: its order, and its completeness, would depend on what had been rendered.
   const initEntities = world.initEntities ?? (world.config ? runInitLane(world.dataDir, world.config, world.seed, world.pwDx ?? 0, world.pwW) : initLaneEntities(world.dataDir, world.seed, world.pwDx ?? 0));
-  for (const e of initEntities) if (!TEMPLE_FILES.test(e.file ?? "")) push(e, "init");
+  for (const e of initEntities) if (!TEMPLE_FILES.test(e.file ?? "") && !(world.chamberEntities && CHAMBER_FILES.test(e.file ?? ""))) push(e, "init");
+  for (const e of world.chamberEntities ?? []) push(e, "init");
   if (world.config) {
     world.templeSpawns ??= buildTempleSpawns(world, { flags: world.flags });
     for (const e of world.templeSpawns.entities) push(e, "temple");

@@ -2,7 +2,7 @@
 // stat rows, spell slots with the game's type frames and icons), like Lymm's Telescope. Pure string builders,
 // tested in src/research/tests/generator-test/genmap-tooltip.test.mjs; served at /genmap-tooltip.mjs. `meta` = /gen/spellmeta
 // ({ ID: { icon, frame } }); assets come from /gen/asset/<path under data/>.
-import { catOf, perkIconPath, spawnIconPath, itemName, itemHint, humanize, BOSS_NOTES, BYPOS_NOTE, dropFrom } from "./genmap-spawns.mjs";
+import { catOf, perkIconPath, spawnIconPath, itemName, itemHint, humanize, BOSS_NOTES, PUZZLE_NOTES, BYPOS_NOTE, dropFrom } from "./genmap-spawns.mjs";
 
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 export const prettyId = (id) => humanize(id); // kept for imports (spell-slot titles); spawn titles use itemName now
@@ -75,6 +75,7 @@ export function tooltipHtml(s, meta) {
   else if (s.k === "chest") h += '<div class="item dim">no on-open script</div>';
   if (s.drops) h += lootHtml("Drops", s.drops, meta) + (s.drops.some((d) => d.byPos) ? `<div class="item dim bynote">${esc(BYPOS_NOTE)}</div>` : "");
   if (BOSS_NOTES[s.id]) h += `<div class="item dim bynote">${esc(BOSS_NOTES[s.id])}</div>`;
+  if (s.k === "puzzle" && PUZZLE_NOTES[s.id]) h += `<div class="item dim bynote">${esc(PUZZLE_NOTES[s.id])}</div>`;
   if (s.to) h += `<div class="item">leads to (${s.to[0]}, ${s.to[1]})</div>`;
   return h;
 }
