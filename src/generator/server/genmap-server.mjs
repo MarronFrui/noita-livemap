@@ -191,6 +191,7 @@ const VIEWER_MODULES = {
   "/genmap-fungal.mjs": path.join(repoRoot, "src/generator/viewer/genmap-fungal.mjs"),
   "/genmap-alchemy.mjs": path.join(repoRoot, "src/generator/viewer/genmap-alchemy.mjs"),
   "/genmap-save.mjs": path.join(repoRoot, "src/generator/viewer/genmap-save.mjs"), // imported by the page in both builds; only the browser build uses it
+  "/save-folder.mjs": path.join(repoRoot, "src/generator/viewer/save-folder.mjs"), // the save folder as a live handle (File System Access API): unlock flags + live position, no bridge
 };
 
 // spawn reports (lib/spawn-report.mjs, built by spawn-job.mjs): one per (seed, unlock mode, ng, pw), cached

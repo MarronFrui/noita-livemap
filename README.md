@@ -74,6 +74,11 @@ whose `Origin` is not a localhost page or the project's own site. `BRIDGE_PORT` 
 adds pages; `BRIDGE_HOST` changes the address — anything but loopback prints a warning, since then any program that can reach the port
 reads your position (`bridge/security.js`).
 
+**Without the bridge (Chromium browsers).** Skip step 2: the viewer's *live: save folder…* button asks once for your `save00` folder
+(read-only) and follows the position the mod writes there. The same pick loads your unlocks (*my save*). Nothing is uploaded and no
+program listens on a port; the browser remembers the folder and asks you to allow it again on a later visit (`save-folder.mjs`).
+Firefox and Safari have no folder picker: they keep the bridge.
+
 ## Repository layout
 
 ```

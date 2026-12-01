@@ -154,13 +154,14 @@
         <button id="alchemy" title="Alchemy recipes: the seed's Healthium (Lively Concoction) and Midas (Alchemic Precursor) recipes — three materials each, in any order. Calculated with Noitool's own engine (github.com/TwoAbove/noita-tools). Press again to close.">Alchemy recipes</button>
       </div>
       <hr />
-      <div class="btns"><button id="live" title="Live tracking (EXPERIMENTAL / UNRELEASED / WIP): show the player of a running Noita on the map, through the telemetry bridge (npm run dev:bridge)">live: off</button><button id="regen" title="delete this seed's generated cache and regenerate from scratch">regen</button></div>
+      <div class="btns"><button id="live" title="Live tracking (EXPERIMENTAL / UNRELEASED / WIP): show the player of a running Noita on the map, through the telemetry bridge (npm run dev:bridge)">live: off</button><button id="livefolder" style="display:none" title="Live tracking (EXPERIMENTAL / UNRELEASED / WIP) from your Noita save folder, with no program to run: pick your save00 folder once (the page only reads it; nothing is uploaded) and the page follows the position the Noita mod writes there. The same pick also loads your unlocks. Chromium browsers only.">live: save folder…</button><button id="regen" title="delete this seed's generated cache and regenerate from scratch">regen</button></div>
       <div class="note" id="hint">drag = pan · wheel = zoom (z <span id="zlabel"></span>)</div>
       </div>
     </div>
     <div id="statusbox"><div id="status">enter a seed and hit load</div><div id="genbar" role="progressbar" aria-label="world generation"><i></i></div></div>
     <div id="telemetry">
-      <div id="tl-head" title="live tracking follows a running Noita through the telemetry bridge — not released yet. Click to fold / unfold."><span id="tl-dot">●</span><span>LIVE TRACKING</span><span class="badge">EXPERIMENTAL · UNRELEASED · WIP</span><span id="tl-fold">+</span></div>
+      <div id="tl-browser" style="display:none;margin-bottom:6px"></div>
+      <div id="tl-head" title="live tracking follows a running Noita — not released yet. Click to fold / unfold."><span id="tl-dot">●</span><span>LIVE TRACKING</span><span class="badge">EXPERIMENTAL · UNRELEASED · WIP</span><span id="tl-fold">+</span></div>
       <div id="tl-body" style="display:none">
         <div id="tl-info">live: waiting for telemetry…</div>
         <div style="display:flex;gap:8px;align-items:center;margin-top:4px">
@@ -192,6 +193,7 @@
       import { instantiateFungal, pickShifts, shiftRows, progressKey, parseProgress, toggleShift, cooldownLeft, fmtCooldown, MAX_SHIFTS } from "./genmap-fungal.mjs";
       import { instantiateAlchemy, pickAlchemy, recipeCards } from "./genmap-alchemy.mjs";
 import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, describeSave, NO_FLAGS_TEXT, SAVE_PATH_WINDOWS } from "./genmap-save.mjs";
+      import { canPickFolder, pickSaveFolder, resolveSaveDirectory, flagPathsFromDirectory, hasReadPermission, openHandleStore, createFileLink, describeFile } from "./save-folder.mjs";
       import { SPAWN_CATS, iconSize, perkIconPath, spawnIconPath, spawnIconFrame, panelCats, defaultEnabled, enabledAtZoom, visible, hit, counts, tooltip, describeSpawnLoad } from "./genmap-spawns.mjs";
 
       // canvas px = virtual-map px * 512; chunk (0,0) = biome px (0,-48) = world (-17920,-31744)
@@ -304,6 +306,7 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
       let marker = null, followMarker = false; // marker = last telemetry position (kept when live goes off)
 
       const liveBtn = document.getElementById("live");
+      const liveFolderBtn = document.getElementById("livefolder"), tlBrowser = document.getElementById("tl-browser");
       const tlInfo = document.getElementById("tl-info");
       const centerBtn = document.getElementById("center");
       const followChk = document.getElementById("follow");
@@ -326,8 +329,8 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
 
       const TONE_COLORS = { ok: "#7ce38b", warn: "#ffd479", error: "#ff8f8f", muted: "#8a9aaa" };
       function updateTelemetryBox() {
-        if (browserGen) return; // the boot wrote the browser text; keep it
-        const { text, tone } = describeLink(link.model);
+        if (browserGen && !canPickFolder()) return; // no live tracking in this browser: the boot wrote the browser text; keep it
+        const { text, tone } = (link === folderLink ? describeFile : describeLink)(link.model);
         tlDot.style.color = TONE_COLORS[tone] ?? TONE_COLORS.muted; // the folded header still shows the link's state at a glance
         tlHead.title = `${text} — live tracking is EXPERIMENTAL / UNRELEASED / WIP. Click to fold / unfold.`;
         tlInfo.textContent = "";
@@ -345,22 +348,29 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
         }
       }
 
-      // live mode = the bridge link running (off ⇄ connecting/waiting/live/stale/retrying). The bridge listens on this machine's loopback
-      // only (bridge/security.js), so the page always dials 127.0.0.1 — not its own host name, which on the Pages site is github.io.
-      const link = createLiveLink({
-        url: "ws://127.0.0.1:8080",
-        onChange: (m, prev) => {
-          if (m.telemetry && m.telemetry !== prev.telemetry) onTelemetry(m.telemetry);
-          if (m.state !== prev.state) renderLiveButton();
-          updateTelemetryBox();
-        },
-      });
+      // live mode = one telemetry link running (off ⇄ connecting/waiting/live/stale/retrying), from one of two sources:
+      //  · the bridge (bridge/, a program next to Noita): it listens on this machine's loopback only (bridge/security.js), so the page always
+      //    dials 127.0.0.1 — not its own host name, which on the Pages site is github.io;
+      //  · the save folder (save-folder.mjs, Chromium's File System Access API): the page polls <save00>/noita-live-map-telemetry.json itself.
+      const onLinkChange = (m, prev) => {
+        if (m.telemetry && m.telemetry !== prev.telemetry) onTelemetry(m.telemetry);
+        if (m.state !== prev.state) renderLiveButton();
+        updateTelemetryBox();
+      };
+      let liveFolder = null; // the save00 handle the folder link follows (remembered in IndexedDB; a new visit asks for access again with one click)
+      const folderStore = openHandleStore();
+      const bridgeLink = createLiveLink({ url: "ws://127.0.0.1:8080", onChange: onLinkChange });
+      const folderLink = createFileLink({ getFolder: async () => liveFolder, onChange: onLinkChange });
+      let link = bridgeLink; // the source in use
       const isLive = () => link.model.state !== "off";
 
       function renderLiveButton() {
         const on = isLive();
-        liveBtn.textContent = `live: ${on ? "ON" : "off"}`;
-        liveBtn.style.background = on ? "#2c5a2c" : "#1c2b3a";
+        const viaBridge = on && link === bridgeLink, viaFolder = on && link === folderLink;
+        liveBtn.textContent = `live: ${viaBridge ? "ON" : "off"}`;
+        liveBtn.style.background = viaBridge ? "#2c5a2c" : "#1c2b3a";
+        liveFolderBtn.textContent = viaFolder ? "live: save folder ON" : "live: save folder…";
+        liveFolderBtn.style.background = viaFolder ? "#2c5a2c" : "#1c2b3a";
       }
 
       function onTelemetry(t) {
@@ -376,8 +386,10 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
         draw();
       }
 
-      function setLive(on) {
+      function setLive(on, source = bridgeLink) {
         if (on) {
+          if (link !== source) link.stop(); // one source at a time
+          link = source;
           link.start();
           if (marker && marker.seed !== seed) {
             loadSeed(marker.seed);
@@ -389,7 +401,34 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
         renderLiveButton();
         updateTelemetryBox();
       }
-      liveBtn.onclick = () => setLive(!isLive());
+      liveBtn.onclick = () => setLive(!(isLive() && link === bridgeLink), bridgeLink);
+
+      // The save-folder source. The click is the user gesture the folder dialog and a re-grant of a remembered folder need. A remembered handle is
+      // asked first (one "allow" click); a refusal, or no handle, opens the dialog. In the browser build the same pick also loads the unlocks.
+      async function toggleFolderLive() {
+        if (link === folderLink && isLive()) { setLive(false); return; }
+        try {
+          let dir = liveFolder ?? (await folderStore.load());
+          if (!(dir && (await hasReadPermission(dir, { request: true })))) {
+            dir = await resolveSaveDirectory(await pickSaveFolder());
+            await folderStore.save(dir);
+            if (browserGen) {
+              const picked = flagsFromPaths(await flagPathsFromDirectory(dir));
+              if (picked.flags.length) applyPickedSave(picked); // no flags in it (a fresh save): the live link still works
+            }
+          }
+          liveFolder = dir;
+          setLive(true, folderLink);
+        } catch (e) {
+          if (e?.name !== "AbortError") setNotice(`save folder: ${e?.message ?? e} — pick your Noita save folder (…/Nolla_Games_Noita/save00)`);
+        }
+      }
+      liveFolderBtn.onclick = toggleFolderLive;
+      function forgetFolder() { // "forget save" forgets the folder too
+        liveFolder = null;
+        folderStore.clear();
+        if (link === folderLink) setLive(false);
+      }
 
       function loadSeed(s) {
         const v = parseInt(String(s), 10);
@@ -534,6 +573,7 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
         savePathBtn.onclick = () => navigator.clipboard?.writeText(SAVE_PATH_WINDOWS).then(() => setNotice("save folder path copied — paste it into the folder dialog's address bar"), () => setNotice(SAVE_PATH_WINDOWS));
         forgetSaveBtn.onclick = () => {
           useSave(null);
+          forgetFolder();
           if (unlocksSel.value === "save") { unlocksSel.value = lastUnlocks = "all"; unlocksChanged(); }
           setNotice("save forgotten");
         };
@@ -541,12 +581,16 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
           const picked = flagsFromPaths([...savePick.files].map((f) => f.webkitRelativePath || f.name));
           savePick.value = ""; // the same folder can be picked again
           if (!picked.flags.length) { setNotice(NO_FLAGS_TEXT); return; }
-          useSave({ flags: picked.flags, folder: picked.folder }, { picked: true });
-          unlocksTouched = true;
-          unlocksSel.value = lastUnlocks = "save";
-          unlocksChanged();
-          setNotice(`my save loaded: ${picked.flags.length} unlock flags${picked.others ? ` (${picked.others} other save${picked.others > 1 ? "s" : ""} in that folder left out)` : ""}`);
+          applyPickedSave(picked);
         };
+      }
+      // a save's unlock flags, from either pick (<input webkitdirectory> or the save folder's handle): use them and switch the selector to "my save"
+      function applyPickedSave(picked) {
+        useSave({ flags: picked.flags, folder: picked.folder }, { picked: true });
+        unlocksTouched = true;
+        unlocksSel.value = lastUnlocks = "save";
+        unlocksChanged();
+        setNotice(`my save loaded: ${picked.flags.length} unlock flags${picked.others ? ` (${picked.others} other save${picked.others > 1 ? "s" : ""} in that folder left out)` : ""}`);
       }
       unlocksSel.onchange = () => {
         if (browserGen && unlocksSel.value === "save" && !save) { unlocksSel.value = lastUnlocks; savePick.click(); return; } // no save yet: ask for the folder (the pick selects "my save")
@@ -949,20 +993,25 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
       resize();
       load(); // auto-load the seed from the URL
       if (browserGen) {
-        // the Pages build: no bridge (live tracking is not released), no capture layer, no save folder
-        for (const id of ["live", "center", "capture", "pwauto"]) {
+        // the Pages build: no bridge (a program next to Noita), no capture layer. Live tracking (unreleased) exists only from the save folder, in
+        // browsers that have the folder picker; elsewhere the box is the page's "runs in your browser" note, always open
+        const folderLive = canPickFolder();
+        for (const id of folderLive ? ["live", "capture", "pwauto"] : ["live", "center", "capture", "pwauto"]) {
           document.getElementById(id)?.closest("label.f")?.style.setProperty("display", "none");
           const el = document.getElementById(id);
           if (el) el.style.display = "none";
         }
-        document.getElementById("follow")?.parentElement?.style.setProperty("display", "none");
-        tlHead.style.display = "none"; setTlOpen(true); // no live-tracking box here: the box is the page's "runs in your browser" note, always open
+        if (folderLive) liveFolderBtn.style.display = "";
+        else { document.getElementById("follow")?.parentElement?.style.setProperty("display", "none"); tlHead.style.display = "none"; setTlOpen(true); }
         initSaveRow();
-        tlInfo.innerHTML =
+        (folderLive ? tlBrowser : tlInfo).style.display = "";
+        (folderLive ? tlBrowser : tlInfo).innerHTML =
           `<b style="color:#7fd97f">runs in your browser</b> — any seed, generated here<br>game data: ${browserGen.info.files} files · Noita build ${String(browserGen.info.build?.versionHash ?? "?").slice(0, 8)}` +
           `<div style="margin-top:6px"><span style="background:#a5701a;color:#fff;font-weight:bold;font-size:10px;letter-spacing:.5px;padding:1px 5px;border-radius:3px">UNRELEASED (WIP)</span> live tracking</div>` +
           `<div style="margin-top:6px;color:#8a9aaa;font-size:11px;max-width:260px">All game assets belong to Nolla Games. This project is not affiliated with Nolla Games.</div>`;
+        if (folderLive) updateTelemetryBox(); // the live box now shows the link's state ("Live: off")
       } else {
+        if (canPickFolder()) liveFolderBtn.style.display = ""; // the save folder is a second source next to the bridge
         setLive(true); // try the telemetry bridge (genmap shows the live run when Noita is open)
       }
     </script>
