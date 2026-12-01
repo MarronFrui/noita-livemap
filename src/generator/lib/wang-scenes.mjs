@@ -164,6 +164,9 @@ export class WangLuaHost {
     this.nextEntityId = 1;
     this.seen = new Set();
     this.table = new Map(engineTable);
+    // every RegisterSpawnFunction(colour, name) the script made, in call order: the engine's per-script function list is built in this
+    // order (AddScriptColor 0x7eb020), so the Work lane (lib/work-spawns.mjs) needs it, not only the colour -> name map
+    this.registered = [];
     this.errors = [];
     // PARALLEL WORLDS: the generator works in the main world's frame; a parallel world's spawn functions see the
     // same cell at x + pw·W (the engine's world x, W = the map width in px; NG+ loses 8 px per world, Telescope
@@ -201,6 +204,7 @@ export class WangLuaHost {
     reg("print_error", () => undefined);
     reg("RegisterSpawnFunction", (Ls) => {
       this.table.set(argNum(Ls, 1) & 0xffffff, argStr(Ls, 2));
+      this.registered.push([argNum(Ls, 1) & 0xffffff, argStr(Ls, 2)]);
       return undefined;
     });
     reg("SetRandomSeed", (Ls) => {

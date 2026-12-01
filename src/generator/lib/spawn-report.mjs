@@ -7,7 +7,7 @@ import { collectSpawns } from "./spawns.mjs";
 import { chestContents } from "./chests.mjs";
 import { allBossDrops } from "./boss-drops.mjs";
 import { worldHost } from "./entity-runtime.mjs";
-import { wangEntities, imageSpawnsFor } from "./world-gen.mjs";
+import { wangEntities, imageSpawnsFor, workEntities } from "./world-gen.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { loadActions } from "./actions-table.mjs";
@@ -68,6 +68,7 @@ export function buildSpawnReport(world, { flags = allUnlockFlags(world.dataDir),
     w.templeSpawns = pass.templeSpawns;
     w.imageSpawnEntities = pass.entities;
   }
+  w.workEntities = workEntities(world, flags); // the Work rows' lane (Heaven / Hell, C210): a report-time pass under the report's own unlock set
   const all = collectSpawns(w);
   onProgress(0.3);
   const host = worldHost(w, { flags });

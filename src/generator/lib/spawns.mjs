@@ -8,6 +8,9 @@
 //   - "temple" : the holy mountains (lib/temple-spawns.mjs): shop spells, the perk deck, fixtures
 //   - "static" : the fixed-scene table's entity-only entries (_pixel_scenes*.xml
 //                just_load_an_entity), at their literal (pos_x, pos_y)
+//   - "work"   : the rows above / below the biome map (Heaven / Hell): the collector re-reads the main band's spawn bytes there and
+//                runs them through the Work biome's own function list (lib/work-spawns.mjs, C210) — world.workEntities, a report-time
+//                pass (the shop picks follow the unlock set), absent on a world whose report was not built
 //   - "triggered": what a trigger entity above loads when touched (TRIGGERED: the dragon, the pit boss)
 // NOT YET covered (ISSUES I69): any template biome whose spawn colours sit in a wang_template image.
 // Entity positions are the game's WORLD px (what EntityLoad received).
@@ -66,6 +69,7 @@ export function collectSpawns(world) {
   const push = (e, source) => out.push({ path: e.path, x: e.x, y: e.y, fn: e.fn ?? null, source, category: categorize(e.path), ...(e.wand ? { wand: e.wand } : {}) });
   for (const a of world.wangSceneLog ?? []) for (const e of a.entities ?? []) push(e, "wang");
   for (const e of world.imageSpawnEntities ?? []) push(e, "scene");
+  for (const e of world.workEntities ?? []) push(e, "work");
   // the holy-mountain family is owned by the temple lane (shared perk deal); the init lane skips it
   // A full world has no `initEntities`: run the init lane in ITS canonical order (biome / area / chunk, the spawn-only world's), reusing
   // the runs the render already made. `initLaneEntities` (the runs in the order a cache was filled = the render's) is only for a bare world

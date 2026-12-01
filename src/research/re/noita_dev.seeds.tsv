@@ -138,3 +138,10 @@
 0x79ccb0	function	SlotRecord_Load
 0x790f50	function	WorldHeader_Serialize
 0x6e3560	function	SlotRecord_Copy
+0x7eace0	function	Script_CallSpawnFunction
+0x7eb180	function	Script_GetFunctionName
+0x7eb220	function	Script_ColourToIndex
+0x7ec4e0	function	SpawnManager_GetOrCreateScript
+0x7ebf60	function	SpawnManager_EnqueueSpawn
+0x8ee230	function	WangP_GetOrCreateByName
+0x9fe6b0	function	ImageU8_GetWrapped

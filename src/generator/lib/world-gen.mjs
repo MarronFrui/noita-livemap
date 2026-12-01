@@ -18,6 +18,7 @@ import { generateNgPlusMap, runBiomeMapScript } from "./ngplus-map.mjs";
 import { normalizeMode, ensureModeOverlay } from "./game-mode.mjs";
 import { buildTempleSpawns } from "./temple-spawns.mjs";
 import { WangLuaHost, areaSceneCalls, loadWangScriptsCsv, sceneImageSpawnCalls, spawnCallOrigin } from "./wang-scenes.mjs"; // the wang spawn-scene lane
+import { buildSpawnPlane, runWorkSpawns, scriptFunctionNames } from "./work-spawns.mjs"; // the Work rows' spawn lane (C210)
 import { readPng } from "./images.mjs";
 import { materialColorAt, materialRenderClass } from "./colorize.mjs"; // C185: the cell colour law
 import { warpedPoint } from "./caves-field.mjs";
@@ -772,6 +773,37 @@ export function wangEntities(world, flags) {
   }
   world.wangEntitiesByFlags.set(key, log);
   return log;
+}
+// The Work rows' spawn lane under a given unlock set (work-spawns.mjs, C210): the collector 0x909370 also runs on the rows above / below the
+// biome map, where it re-reads the MAIN band's spawn bytes (the C186 wrap) and runs them through the Work biome's own function list —
+// the tier-10 spells of Heaven and Hell. -> [{ path, x, y, fn, id, kind, wand? }] (entities the Work biome's script recorded).
+// Cached per flag set (the shop picks follow the unlocks); the per-script function lists do not, and are kept on the world.
+export function workEntities(world, flags) {
+  const key = [...flags].sort().join("|");
+  world.workEntitiesByFlags ??= new Map();
+  const hit = world.workEntitiesByFlags.get(key);
+  if (hit) return hit;
+  const csv = loadWangScriptsCsv(world.dataDir);
+  world.scriptNames ??= new Map();
+  const namesOf = (script) => {
+    let n = world.scriptNames.get(script);
+    if (!n) {
+      n = scriptFunctionNames(csv, worldHost(world, { script, table: csv, flags: new Set() }).registered);
+      world.scriptNames.set(script, n);
+    }
+    return n;
+  };
+  const hosts = new Map();
+  const hostFor = (script) => {
+    let h = hosts.get(script);
+    if (!h) { h = worldHost(world, { script, table: csv, flags }); hosts.set(script, h); }
+    return h;
+  };
+  const { plane, cw, ch } = buildSpawnPlane({ cfg: world.config, areas: world.areas, rawOf: (a) => rawAreaMap(world, a), ownerOf: (a) => (u, v) => biomeChunkDef(world.config, u >> 9, v >> 9) === a.def, namesOf });
+  runWorkSpawns({ cfg: world.config, plane, cw, ch, hostFor, namesOf, pwDx: world.pwDx ?? 0 });
+  const entities = [...hosts.values()].flatMap((h) => h.entities);
+  world.workEntitiesByFlags.set(key, entities);
+  return entities;
 }
 // The scenes spawned FROM pixel-scene images (wang-scenes.mjs
 // sceneImageSpawnCalls): the spliced scenes + the fixed _pixel_scenes table,

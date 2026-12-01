@@ -21,6 +21,8 @@ export function releaseWorld(world) {
   for (const k of ["templates", "maps", "rawMaps", "wangScenes", "workDefs", "errors"]) world[k]?.clear?.();
   world.wangSceneLog = null;
   world.wangEntitiesByFlags = null;
+  world.workEntitiesByFlags = null;
+  world.scriptNames = null;
 }
 
 // opts: { seed, ng, pw, gameMode ("nightmare" | null), flags: Set<string>, dataDir, cacheDir, onProgress?({ stage, frac }) }

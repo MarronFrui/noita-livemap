@@ -46,7 +46,7 @@ describe.skipIf(!hasNoitaData)("spawn report (data)", () => {
     expect(shops.every((s) => s.id === "shop_hitbox")).toBe(true);
     expect(shops.filter((s) => s.source === "temple").length).toBe(6); // one per holy mountain (x = -331)
     expect(shops.filter((s) => s.source === "scene").length).toBe(1);
-    expect(rep.spawns.length).toBe(3929); // 3914 before the forge + shops were reported (+1 forge, +7 shops), 3922 before the spell refreshers (+7, b:6wkz); every other category is unchanged
+    expect(rep.spawns.length).toBe(4483); // 3914 before the forge + shops were reported (+1 forge, +7 shops), 3922 before the spell refreshers (+7, b:6wkz), 3929 before the Work rows' lane (+554 = 547 tier-10 spells + 7 props, C210); every other category is unchanged
   }, 120000);
 
   test("the Spell refreshers (b:6wkz) are reported: one per holy mountain + the boss arena's, each 32 px right of a Full Health Regeneration heart (spawn_hp: heart at x-16, refresher at x+16)", async () => {
@@ -83,11 +83,11 @@ describe.skipIf(!hasNoitaData)("spawn report (data)", () => {
     expect(byId).toEqual({ egg_fire: 1, egg_slime: 10, egg_monster: 3, egg_purple: 3, egg_worm: 3 });
   });
 
-  test("the notable props are reported with the game's own ids (the capture seed: 845 explosive boxes, 602 oil barrels, 566 seamines, 496 propane tanks, …; the decorative dressing stays out)", async () => {
+  test("the notable props are reported with the game's own ids (the capture seed: 846 explosive boxes, 604 oil barrels, 567 seamines, 497 propane tanks, …; the decorative dressing stays out)", async () => {
     await load();
     const byId = {};
     for (const e of by("prop")) byId[e.id] = (byId[e.id] ?? 0) + 1;
-    expect(byId).toEqual({ physics_box_explosive: 845, physics_barrel_oil: 602, physics_seamine: 566, physics_propane_tank: 496, physics_barrel_radioactive: 281, physics_pressure_tank: 94, forcefield_generator: 25, suspended_tank_radioactive: 19, suspended_tank_acid: 18, suspended_seamine: 12, physics_crate: 9, physics_box_harmless: 8, physics_barrel_burning: 1 });
+    expect(byId).toEqual({ physics_box_explosive: 846, physics_barrel_oil: 604, physics_seamine: 567, physics_propane_tank: 497, physics_barrel_radioactive: 283, physics_pressure_tank: 94, forcefield_generator: 25, suspended_tank_radioactive: 19, suspended_tank_acid: 18, suspended_seamine: 12, physics_crate: 9, physics_box_harmless: 8, physics_barrel_burning: 1 });
     expect(rep.spawns.some((s) => /physics_(vase|skull|bone|tubelamp|fungus)/.test(s.id))).toBe(false); // the dressing stays out
   });
 
