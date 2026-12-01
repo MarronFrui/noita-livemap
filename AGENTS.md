@@ -40,7 +40,7 @@ npm run gen:server   # tile + spawn server on :8082 (GENMAP_PORT); the viewer is
 npm run gen:clear    # wipe the generated-world cache (-- --seed N scopes to one seed)
 
 # Live tracking (unreleased)
-npm run dev:bridge   # telemetry bridge, WebSocket on :8080 (BRIDGE_PORT, TELEMETRY_PATH)
+npm run dev:bridge   # telemetry bridge, WebSocket on 127.0.0.1:8080, localhost + site origins only (BRIDGE_PORT, TELEMETRY_PATH, BRIDGE_HOST, BRIDGE_ALLOWED_ORIGINS; bridge/security.js)
 
 # Tests (vitest; data-dependent suites auto-skip without extracted data)
 npm test             # everything (both lanes)
@@ -99,7 +99,7 @@ baseline only on a machine that runs its tests.
 | `src/research/tests/research-test/` | The research suite: exe byte pins, RE tooling, the commit gates, capture-artifact contracts |
 | `src/research/tests/helpers/`, `…/fixtures/` | Helpers shared by both suites; committed oracle fixtures the generator tests read |
 | `.cache/generator/` | The generator's own caches (gitignored): `gen-cache`, `tile-cache`, `spawn-cache`, `modfs`, `golden.json`. Research output lives in `src/research/out/` |
-| `bridge/index.js` | File watcher + WebSocket broadcaster (Node ESM: `ws`, `chokidar`; its own `package.json`) |
+| `bridge/index.js`, `bridge/security.js` | File watcher + WebSocket broadcaster (Node ESM: `ws`, `chokidar`; its own `package.json`); `security.js` = the loopback-only bind + the `Origin` policy (pinned by `generator-test/bridge-security.test.mjs`) |
 | `mods/noita-live-map/` | The Noita Lua telemetry mod: writes `seed`, `biome`, `x`, `y` to `save00/noita-live-map-telemetry.json` ~10×/s |
 | `dist/` | Build output — do not edit |
 | `vendor/noitamap/` | Git submodule (fork of acidflow-noita/noitamap): the research capture fetcher reads its tile sources |

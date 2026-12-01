@@ -3,8 +3,13 @@ import { WebSocketServer } from 'ws';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
+import { DEFAULT_HOST, isLoopbackHost, makeVerifyClient, parseAllowedOrigins } from './security.js';
 
 const BRIDGE_PORT = Number(process.env.BRIDGE_PORT) || 8080;
+// Loopback only by default (bridge/security.js): the telemetry is the player's seed and position. BRIDGE_HOST overrides it.
+const BRIDGE_HOST = process.env.BRIDGE_HOST || DEFAULT_HOST;
+// Pages other than localhost and the project's site that may connect (comma-separated origins).
+const { origins: ALLOWED_ORIGINS, invalid: INVALID_ORIGINS } = parseAllowedOrigins(process.env.BRIDGE_ALLOWED_ORIGINS);
 
 function getCandidatePaths() {
   if (process.env.TELEMETRY_PATH) {
@@ -107,7 +112,15 @@ function resolveTelemetryPath() {
 
 const TELEMETRY_PATH = resolveTelemetryPath();
 
-const wss = new WebSocketServer({ port: BRIDGE_PORT, host: '0.0.0.0' });
+const wss = new WebSocketServer({
+  port: BRIDGE_PORT,
+  host: BRIDGE_HOST,
+  // a browser tab is the only client and it never sends anything: refuse foreign pages, and anything but a tiny frame
+  verifyClient: makeVerifyClient(ALLOWED_ORIGINS, (origin) => {
+    console.warn(`Refused a connection from origin ${origin === undefined ? '(none)' : JSON.stringify(origin)}`);
+  }),
+  maxPayload: 1024,
+});
 
 function broadcast(data) {
   const payload = JSON.stringify(data);
@@ -173,7 +186,22 @@ wss.on('connection', (ws) => {
 });
 
 console.log(`Bridge watching: ${TELEMETRY_PATH}`);
-console.log(`WebSocket server: ws://localhost:${BRIDGE_PORT}`);
+console.log(`WebSocket server: ws://${BRIDGE_HOST}:${BRIDGE_PORT}`);
+// the address the socket really bound (a host name resolves to one): what the Origin check protects
+wss.on('listening', () => {
+  const { address, port } = wss.address();
+  console.log(`Listening on ${address}:${port}`);
+});
+console.log(`Accepting pages from: localhost, ${ALLOWED_ORIGINS.join(', ')}`);
+for (const entry of INVALID_ORIGINS) {
+  console.warn(`BRIDGE_ALLOWED_ORIGINS: ignored "${entry}" (not an http(s) origin)`);
+}
+if (!isLoopbackHost(BRIDGE_HOST)) {
+  console.warn(
+    `WARNING: BRIDGE_HOST=${BRIDGE_HOST} is not a loopback address. Anyone who can reach this machine on port ${BRIDGE_PORT} ` +
+      `can read your seed and position (the Origin check only stops web pages, not other programs).`
+  );
+}
 
 if (!fs.existsSync(TELEMETRY_PATH)) {
   console.log(`Telemetry file not found yet. If the path is wrong, set TELEMETRY_PATH.`);

@@ -69,6 +69,11 @@ Needs Noita with unsafe mods allowed (the mod writes to the save folder):
 2. `cd bridge && npm install`, then `npm run dev:bridge` — it watches the telemetry file and broadcasts over WebSocket (`:8080`).
 3. Open the viewer; the player marker follows you.
 
+The telemetry is your seed and position, so the bridge listens on the loopback address only (`127.0.0.1`) and refuses a WebSocket handshake
+whose `Origin` is not a localhost page or the project's own site. `BRIDGE_PORT` changes the port; `BRIDGE_ALLOWED_ORIGINS` (comma-separated)
+adds pages; `BRIDGE_HOST` changes the address — anything but loopback prints a warning, since then any program that can reach the port
+reads your position (`bridge/security.js`).
+
 ## Repository layout
 
 ```

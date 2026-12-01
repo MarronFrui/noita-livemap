@@ -345,9 +345,10 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
         }
       }
 
-      // live mode = the bridge link running (off ⇄ connecting/waiting/live/stale/retrying)
+      // live mode = the bridge link running (off ⇄ connecting/waiting/live/stale/retrying). The bridge listens on this machine's loopback
+      // only (bridge/security.js), so the page always dials 127.0.0.1 — not its own host name, which on the Pages site is github.io.
       const link = createLiveLink({
-        url: `ws://${location.hostname || "localhost"}:8080`,
+        url: "ws://127.0.0.1:8080",
         onChange: (m, prev) => {
           if (m.telemetry && m.telemetry !== prev.telemetry) onTelemetry(m.telemetry);
           if (m.state !== prev.state) renderLiveButton();
