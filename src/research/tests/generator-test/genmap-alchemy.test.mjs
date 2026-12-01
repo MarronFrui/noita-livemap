@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import { describe, test, expect, beforeAll } from "vitest";
 import { parseWasmMaterials } from "../../../generator/viewer/genmap-fungal.mjs";
-import { instantiateAlchemy, pickAlchemy, recipeCards, RECIPES } from "../../../generator/viewer/genmap-alchemy.mjs";
+import { instantiateAlchemy, pickAlchemy, recipeCards, RECIPES, roleOf, ROLE_TEXT } from "../../../generator/viewer/genmap-alchemy.mjs";
 import { fungalAssetPaths, loadFungalMaterials } from "../../../generator/server/fungal-assets.mjs";
 import { repoRoot } from "../helpers/data.mjs";
 
@@ -60,21 +60,30 @@ describe.skipIf(!vendored)("Noitool's alchemy engine, as shipped", () => {
     for (let s = 1; s <= 20000; s++) expect(pickAlchemy(alchemy, wasmIds, s).stable).toBe(true);
   }, 60000);
 
-  test("the panel cards: Healthium <- LC, Midas <- AP, ingredients named + coloured", () => {
+  test("the panel cards: Lively Concoction <- LC (NOT Healthium), Draught of Midas <- AP, ingredients named + coloured + given a role", () => {
     expect(RECIPES.map((r) => [r.key, r.title, r.mat])).toEqual([
-      ["LC", "Healthium", "magic_liquid_hp_regeneration_unstable"],
-      ["AP", "Midas", "midas_precursor"],
+      ["LC", "Lively Concoction", "magic_liquid_hp_regeneration_unstable"],
+      ["AP", "Draught of Midas", "midas_precursor"],
     ]);
     const cards = recipeCards(pickAlchemy(alchemy, wasmIds, 123), table);
-    expect(cards.map((c) => c.title)).toEqual(["Healthium", "Midas"]);
+    expect(cards.map((c) => c.title)).toEqual(["Lively Concoction", "Draught of Midas"]);
+    expect(cards.map((c) => c.title).join()).not.toMatch(/healthium|^midas|,midas$/i); // Healthium is a different material; the card is the Draught of Midas
+    expect(cards[0].sub).toMatch(/not Healthium/);
     expect(cards[0].ingredients.map((m) => m.id)).toEqual(["lava", "magic_liquid_invisibility", "diamond"]);
     expect(cards[1].ingredients.map((m) => m.id)).toEqual(["swamp", "magic_liquid_movement_faster", "wax"]);
     for (const c of cards) for (const m of c.ingredients) { expect(m.name.length).toBeGreaterThan(0); expect(m.color).toMatch(/^#[0-9a-f]{8}$/); }
   });
 
+  test("the middle ingredient is the converted one, the other two need only a little (players' report; the recipe is in the game's C++)", () => {
+    expect([0, 1, 2].map(roleOf)).toEqual(["catalyst", "main", "catalyst"]);
+    const cards = recipeCards(pickAlchemy(alchemy, wasmIds, 123), table);
+    for (const c of cards) expect(c.ingredients.map((m) => m.role)).toEqual(["catalyst", "main", "catalyst"]);
+    expect(ROLE_TEXT.main).toMatch(/turns into/);
+  });
+
   test("recipeCards: an id missing from the table falls back to its humanized id", () => {
     const c = recipeCards({ LC: ["a_b", "lava", "x"], AP: ["y", "z", "w"] }, [{ id: "lava", name: "lava", color: "#ff0000ff" }]);
-    expect(c[0].ingredients[0]).toEqual({ id: "a_b", name: "a b", color: null });
+    expect(c[0].ingredients[0]).toEqual({ id: "a_b", name: "a b", color: null, role: "catalyst" });
     expect(c[0].ingredients[1].color).toBe("#ff0000ff");
   });
 });

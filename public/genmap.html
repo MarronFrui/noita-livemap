@@ -95,6 +95,9 @@
       #alchpanel .card { margin: 0 0 8px; padding: 5px 7px; border-radius: 4px; background: rgba(255,255,255,.05); }
       #alchpanel .card .m { display: flex; align-items: center; gap: 5px; white-space: nowrap; padding: 1px 0; }
       #alchpanel .sw { width: 10px; height: 10px; flex: 0 0 10px; border: 1px solid #8899aa88; border-radius: 2px; }
+      #alchpanel .m .role { margin-left: auto; font-size: 10px; opacity: .55; }
+      #alchpanel .m.main { color: #ffe9a8; }
+      #alchpanel .m.main .role { opacity: .9; color: #ffd479; }
       #alchpanel .foot { opacity: .55; font-size: 11px; margin-top: 6px; }
       #alchpanel .foot a { color: #9bd; }
       #alchpanel .err { color: #f88; }
@@ -151,7 +154,7 @@
       <h3 id="tools-h">TOOLS</h3>
       <div class="btns">
         <button id="fungal" title="Fungal shifts: the seed's 20 shifts, each with its source and target materials and the 5-minute cooldown timer. Calculated with Noitool's own engine (github.com/TwoAbove/noita-tools). Press again to close.">Fungal shifts</button>
-        <button id="alchemy" title="Alchemy recipes: the seed's Healthium (Lively Concoction) and Midas (Alchemic Precursor) recipes — three materials each, in any order. Calculated with Noitool's own engine (github.com/TwoAbove/noita-tools). Press again to close.">Alchemy recipes</button>
+        <button id="alchemy" title="Alchemy recipes: the seed's Lively Concoction and Draught of Midas (Alchemic Precursor) recipes — three materials each; the middle one is converted, a little of the other two is enough. Calculated with Noitool's own engine (github.com/TwoAbove/noita-tools). Press again to close.">Alchemy recipes</button>
       </div>
       <hr />
       <div class="btns"><button id="live" title="Live tracking (EXPERIMENTAL / UNRELEASED / WIP): show the player of a running Noita on the map, through the telemetry bridge (npm run dev:bridge)">live: off</button><button id="livefolder" style="display:none" title="Live tracking (EXPERIMENTAL / UNRELEASED / WIP) from your Noita save folder, with no program to run: pick your save00 folder once (the page only reads it; nothing is uploaded) and the page follows the position the Noita mod writes there. The same pick also loads your unlocks. Chromium browsers only.">live: save folder…</button><button id="regen" title="delete this seed's generated cache and regenerate from scratch">regen</button></div>
@@ -191,7 +194,7 @@
       import { createTileCache, createStatusPoller, composeStatus, genProgress, notice as makeNotice } from "./genmap-viewer.mjs";
       import { tooltipHtml, TOOLTIP_CSS, setAssetUrl } from "./genmap-tooltip.mjs";
       import { instantiateFungal, pickShifts, shiftRows, progressKey, parseProgress, toggleShift, cooldownLeft, fmtCooldown, MAX_SHIFTS } from "./genmap-fungal.mjs";
-      import { instantiateAlchemy, pickAlchemy, recipeCards } from "./genmap-alchemy.mjs";
+      import { instantiateAlchemy, pickAlchemy, recipeCards, ROLE_TEXT } from "./genmap-alchemy.mjs";
 import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, describeSave, NO_FLAGS_TEXT, SAVE_PATH_WINDOWS } from "./genmap-save.mjs";
       import { canPickFolder, pickSaveFolder, resolveSaveDirectory, flagPathsFromDirectory, hasReadPermission, openHandleStore, createFileLink, describeFile } from "./save-folder.mjs";
       import { SPAWN_CATS, iconSize, perkIconPath, spawnIconPath, spawnIconFrame, panelCats, defaultEnabled, enabledAtZoom, visible, hit, counts, tooltip, describeSpawnLoad } from "./genmap-spawns.mjs";
@@ -915,8 +918,8 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
         const rec = pickAlchemy(eng.wasm, eng.ids, forSeed), cards = recipeCards(rec, eng.table);
         alchPanel.innerHTML = head + (rec.stable ? "" : `<div class="warn" title="Noitool's engine answers differently from call to call for seeds this close to the top of the 32-bit range (an engine bug). Treat these recipes as unreliable.">⚠ unreliable seed: the engine is not deterministic here</div>`) + cards.map((c) =>
           `<div class="card"><h4>${esc(c.title)}</h4><div class="sub">${esc(c.sub)}</div>` +
-          c.ingredients.map((g) => `<div class="m" title="${esc(g.id)}">${swatch(g)}${esc(cap(g.name))}</div>`).join("") + `</div>`).join("") +
-          `<div class="foot">Any order, all three together. Recipes calculated by <a href="https://github.com/TwoAbove/noita-tools" target="_blank" rel="noopener">Noitool</a>'s engine.</div>`;
+          c.ingredients.map((g) => `<div class="m ${g.role}" title="${esc(g.id)} — ${ROLE_TEXT[g.role]}">${swatch(g)}${esc(cap(g.name))}<span class="role">${g.role === "main" ? "★ converted" : "a little"}</span></div>`).join("") + `</div>`).join("") +
+          `<div class="foot">Mix all three. The middle (★) ingredient is the one that turns into the result — only a small amount of the other two is needed (players' report: the recipe lives in the game's code, not its data files). Recipes calculated by <a href="https://github.com/TwoAbove/noita-tools" target="_blank" rel="noopener">Noitool</a>'s engine.</div>`;
         wire();
       }
       function setAlchOpen(on) {

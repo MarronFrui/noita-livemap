@@ -6,17 +6,25 @@
 // (wasm/materials.ts + materials.json + locales). The genmap server serves them (/fungal/*); this module only
 // calls the engine and shapes rows. src/research/tests/generator-test/genmap-alchemy.test.mjs replays Noitool's own spec vector (seed 123).
 //
-// Two seed-fixed recipes, each = 3 materials (any order, thrown into one pool of liquid together):
-//  - LC "Lively Concoction" (material magic_liquid_hp_regeneration_unstable, ui name "lively concoction"; its parent
-//    magic_liquid_hp_regeneration is HEALTHIUM),
-//  - AP "Alchemic Precursor" (material midas_precursor; it turns into MIDAS on touching meat or Midas —
-//    materials.xml reactions midas_precursor + [meat] / + midas).
-// The recipe itself lives in the game's C++ (not in data/), so the engine is the only source here.
+// Two seed-fixed recipes, each = 3 materials mixed together in one pool:
+//  - LC "Lively Concoction" (material magic_liquid_hp_regeneration_unstable, ui name "lively concoction"). It is NOT Healthium:
+//    Healthium is the separate material magic_liquid_hp_regeneration (ui name "healthium"; the Lively Concoction page of the wiki
+//    says "Unlike Healthium …"),
+//  - AP "Alchemic Precursor" (material midas_precursor, ui name "alchemic precursor"). The potion it leads to is "Draught of Midas"
+//    (material midas, ui name "draught of midas"): materials.xml reactions midas_precursor + [meat] / + midas -> midas.
+// The recipe itself lives in the game's C++ (not in data/), so the engine is the only source of the three materials.
+// WHICH of the three is converted is NOT in the data either: it is the players' report that the MIDDLE one (the engine's second
+// material) is the one that turns into the result, and that a small amount of each of the other two is enough (the wiki's
+// Unstable Polymorphine, Blood + Oil + Flummoxium, behaves the same way: only the Blood converts). The panel says so as a hint.
 
 export const RECIPES = [
-  { key: "LC", title: "Healthium", sub: "Lively Concoction recipe", mat: "magic_liquid_hp_regeneration_unstable", index: 0 },
-  { key: "AP", title: "Midas", sub: "Alchemic Precursor recipe — becomes Midas on touching meat or Midas", mat: "midas_precursor", index: 3 },
+  { key: "LC", title: "Lively Concoction", sub: "a healing liquid — not Healthium, which is a different material", mat: "magic_liquid_hp_regeneration_unstable", index: 0 },
+  { key: "AP", title: "Draught of Midas", sub: "Alchemic Precursor recipe — the precursor becomes Draught of Midas on touching meat or Draught of Midas", mat: "midas_precursor", index: 3 },
 ];
+
+// the role of the n-th material of a recipe (reported by players, see above): the middle one is converted, the others only need a little
+export const roleOf = (i) => (i === 1 ? "main" : "catalyst");
+export const ROLE_TEXT = { main: "turns into the result", catalyst: "a little is enough" };
 
 // the WebAssembly exports of Alchemy.wasm, from its bytes
 export async function instantiateAlchemy(bytes) {
@@ -39,12 +47,12 @@ export function pickAlchemy(alchemy, wasmIds, seed) {
   return { ...a, stable: JSON.stringify(a) === JSON.stringify(b) };
 }
 
-// panel cards: [{ key, title, sub, product, ingredients: [{ id, name, color }] }]
+// panel cards: [{ key, title, sub, product, ingredients: [{ id, name, color, role }] }]
 export function recipeCards(recipes, table) {
   const byId = new Map(table.map((m) => [m.id, m]));
   const one = (id) => byId.get(id) ?? { id, name: String(id).replace(/_/g, " "), color: null };
   return RECIPES.map((r) => ({
     key: r.key, title: r.title, sub: r.sub, product: one(r.mat),
-    ingredients: recipes[r.key].map(one),
+    ingredients: recipes[r.key].map((id, i) => ({ ...one(id), role: roleOf(i) })),
   }));
 }
