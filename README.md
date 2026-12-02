@@ -103,6 +103,12 @@ the game data). Contributor and agent guidance: `AGENTS.md`; the research method
 - Map viewer foundation: [noitamap](https://github.com/acidflow-noita/noitamap) by acidflow / WUOTE (GPL-3.0).
 - Fungal shift and Alchemy engines, material tables: [Noitool](https://github.com/TwoAbove/noita-tools) by Seva Maltsev
   (MIT); the coalmine overlay in the data pack comes from the same clone.
+- Cross-checking: [Lymm's Telescope](https://github.com/Lymm37/noita-telescope) by Lymm37 (MIT). The spawn overlay is built by running the
+  game's own scripts, not from Telescope's code, but Telescope was the independent reference it was checked against: wands, perks, shop
+  spells, chests, potions, boss spell drops and the New Game+ map agree on the seeds compared (figures in `src/research/VERIFIED.md`; chests
+  1,191 of 1,200, the rest being Telescope's merging of duplicates). Early on three engine functions (the Lua `Random` rounding,
+  `RandomDistribution`, `GetRandomActionWithType`) were modelled on Telescope's; they were later replaced by versions read from the game's
+  executable, with the same results (`src/research/ISSUES.md` A26). The game-assets disclaimer below uses Telescope's wording.
 - Libraries: [fengari](https://github.com/fengari-lua/fengari) (Lua 5.3 in JavaScript, MIT) runs the game's own scripts;
   [pngjs](https://github.com/pngjs/pngjs) (MIT); [sharp](https://github.com/lovell/sharp) (Apache-2.0, dev tooling).
 - All game assets (biome maps, Wang tiles, pixel scenes, sprites, images, icons, and translations) belong to Nolla Games.
