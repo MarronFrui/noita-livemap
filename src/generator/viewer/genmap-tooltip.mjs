@@ -2,7 +2,7 @@
 // stat rows, spell slots with the game's type frames and icons), like Lymm's Telescope. Pure string builders,
 // tested in src/research/tests/generator-test/genmap-tooltip.test.mjs; served at /genmap-tooltip.mjs. `meta` = /gen/spellmeta
 // ({ ID: { icon, frame } }); assets come from /gen/asset/<path under data/>.
-import { catOf, perkIconPath, spawnIconPath, itemName, itemHint, humanize, perkMeta, BOSS_NOTES, PUZZLE_NOTES, BYPOS_NOTE, dropFrom } from "./genmap-spawns.mjs";
+import { catOf, perkIconPath, spawnIconPath, itemName, itemHint, priceLine, humanize, perkMeta, BOSS_NOTES, PUZZLE_NOTES, BYPOS_NOTE, dropFrom } from "./genmap-spawns.mjs";
 
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 export const prettyId = (id) => humanize(id); // kept for imports (spell-slot titles); spawn titles use itemName now
@@ -70,6 +70,7 @@ export function tooltipHtml(s, meta) {
   // a spell spawn's title = the game's own name (b:y425), the humanized id stays the fallback
   const title = s.k === "spell" ? (meta?.[s.id]?.name ?? itemName(s)) : itemName(s);
   let h = `<div class="ttl" style="color:${cat?.color ?? "#cde"}">${esc(title)}</div><div class="pos">${hint ? `${esc(hint)} · ` : ""}(${s.x}, ${s.y})</div>`;
+  if (priceLine(s)) h += `<div class="price">${esc(priceLine(s))}</div>`;
   if (s.wand) h += wandHtml(s.wand, meta);
   if (s.contents) h += lootHtml("Contents", s.contents, meta);
   else if (s.k === "chest") h += '<div class="item dim">no on-open script</div>';
@@ -94,5 +95,6 @@ export const TOOLTIP_CSS = `
 .sp.unk{background:#222;color:#999;font-size:9px;text-align:center;line-height:20px}
 .ttl{font-weight:bold}.pos{opacity:.55;font-size:11px}.sec{margin-top:6px;color:#ffd479;border-bottom:1px solid #4a3e22}
 .pk{width:14px;height:14px;image-rendering:pixelated;vertical-align:middle}
+.price{margin:2px 0;color:#ffd24a}
 .item{margin:2px 0}.iname{color:#ffd479}.dim{opacity:.6}.bypos{color:#ffb35c;font-weight:bold}.bynote{font-size:11px;margin-top:4px}
 `;

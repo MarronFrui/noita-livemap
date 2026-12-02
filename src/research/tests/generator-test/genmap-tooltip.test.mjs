@@ -1,6 +1,6 @@
 // The spawn tooltips as game-style HTML (src/generator/viewer/genmap-tooltip.mjs). METER-CLASS: E1 (laws).
 import { describe, test, expect } from "vitest";
-import { wandHtml, tooltipHtml, spellSlot, esc } from "../../../generator/viewer/genmap-tooltip.mjs";
+import { wandHtml, tooltipHtml, spellSlot, esc, TOOLTIP_CSS } from "../../../generator/viewer/genmap-tooltip.mjs";
 import { setPerkMeta } from "../../../generator/viewer/genmap-spawns.mjs";
 import { parseSpellMeta, loadSpellMeta, readAsset } from "../../../generator/server/ui-assets.mjs";
 import { dataDir, hasNoitaData } from "../helpers/data.mjs";
@@ -96,6 +96,18 @@ describe("tooltipHtml", () => {
     const h = tooltipHtml({ k: "potion", x: 1, y: 2, id: "potion", materials: ["slime"] }, meta);
     expect(h).toContain("Potion of Slime");
     expect(h).not.toContain("contains slime");
+  });
+  test("a shop item's price is its own gold line under the title (a priced wand drops 'for sale' from the hint); the sale item is marked; an unpriced spawn has none", () => {
+    const spell = tooltipHtml({ k: "spell", x: -331, y: 1395, id: "BOMB", fn: "spawn_all_shopitems", price: 40 }, meta);
+    expect(spell).toContain('<div class="price">for sale: 40 gold</div>');
+    expect(spell.indexOf('class="price"')).toBeGreaterThan(spell.indexOf('class="pos"')); // right under the title / position line
+    expect(tooltipHtml({ k: "spell", x: 1, y: 2, id: "BOMB", fn: "spawn_shopitem", price: 25, sale: true }, meta)).toContain("for sale: 25 gold (on sale: half price)");
+    const w = tooltipHtml({ k: "wand", x: 1, y: 2, id: "wand_level_02", shop: true, price: 580, wand }, meta);
+    expect(w).toContain("for sale: 580 gold");
+    expect(w.match(/for sale/g).length).toBe(1);
+    expect(w.indexOf('class="price"')).toBeLessThan(w.indexOf('class="wand"')); // before the wand panel
+    expect(tooltipHtml({ k: "spell", x: 1, y: 2, id: "BOMB" }, meta)).not.toContain("price");
+    expect(TOOLTIP_CSS).toContain(".price{");
   });
   test("a shop wand's for-sale flag rides the hint, not a separate <i>", () => {
     const h = tooltipHtml({ k: "wand", x: 1, y: 2, id: "wand_level_02", shop: true }, meta);

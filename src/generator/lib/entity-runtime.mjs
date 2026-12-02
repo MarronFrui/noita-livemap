@@ -491,6 +491,20 @@ export class EntityHost extends WangLuaHost {
       if (c.type === "VariableStorageComponent" && attrs.get("name") === "perk_id") {
         this.entities.push({ fn: this.current, path: `perk:${attrs.get("value_string")}`, x: e.x, y: e.y, id: e.id, kind: "perk" });
       }
+      // The price tag (generate_shop_item / generate_shop_wand: EntityAddComponent(eid, "ItemCostComponent", { cost = cardcost })): the shop
+      // item's own record carries what the game charges — its Lua already folded in the level, the 5x of the late tiers and the sale halving.
+      // `sale` = generate_shop_item / generate_shop_wand loaded data/entities/misc/sale_indicator.xml at its position (the cheap_item branch):
+      // the record right after the item's (the spell: CreateItemActionEntity, then the indicator) or right before it (the wand: indicator, then EntityLoad)
+      if (c.type === "ItemCostComponent" && attrs.has("cost")) {
+        const i = this.entities.findLastIndex((r) => r.id === e.id);
+        if (i >= 0) {
+          const rec = this.entities[i];
+          rec.price = Number(attrs.get("cost"));
+          // the indicator sits at the integer position EntityLoad rounds to; the spell's own is the unrounded (x + (i-1)*item_width, y)
+          const sale = (r) => /\/sale_indicator\.xml$/.test(r?.path ?? "") && Math.abs(r.x - rec.x) <= 0.5 && Math.abs(r.y - rec.y) <= 0.5;
+          if (sale(this.entities[i + 1]) || sale(this.entities[i - 1])) rec.sale = true;
+        }
+      }
       pushNum(c.id);
       return 1;
     });

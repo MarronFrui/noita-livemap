@@ -3,7 +3,7 @@
 // hearts, spell refreshers, essences, books, curios, shops, the Forge, the puzzle structures + the perk deck), flat JSON ready for the overlay (src/generator/viewer/genmap-spawns.mjs). Everything is the game's own Lua
 // (lib/spawns.mjs lanes + lib/entity-runtime.mjs); `flags` = the unlocked-spell set (A29: the player's own
 // persistent flags decide it; the default of a report is "all unlocks", like Telescope's).
-import { collectSpawns } from "./spawns.mjs";
+import { collectSpawns, priceOf } from "./spawns.mjs";
 import { chestContents } from "./chests.mjs";
 import { allBossDrops } from "./boss-drops.mjs";
 import { worldHost } from "./entity-runtime.mjs";
@@ -105,13 +105,14 @@ export function buildSpawnReport(world, { flags = allUnlockFlags(world.dataDir),
         if (++wandsSeen % 16 === 0) onProgress(0.45 + 0.5 * (wandsSeen / wandsTotal));
         if (!WAND_RE.test(e.path)) break;
         const d = e.wand ?? host.describeWand(host.loadEntity(e.path, e.x, e.y).id);
-        push("wand", e, { ...(d ? { wand: fmtWand(d) } : {}), ...(e.source === "temple" ? { shop: true } : {}), ...(e.place ? { place: e.place } : {}) });
+        push("wand", e, { ...(d ? { wand: fmtWand(d) } : {}), ...(e.source === "temple" || e.price !== undefined ? { shop: true } : {}), ...(e.place ? { place: e.place } : {}), ...priceOf(e) });
         break;
       }
       case "perk": if (e.path.startsWith("perk:")) push("perk", e, { id: e.path.slice(5) }); break;
       // `fn` = the spawn function that placed it (spawn_all_shopitems = a holy mountain's shop, spawn_shopitem = another shop, spawn_specialshop
       // = Heaven / Hell's, spawn_ocarina = the Kantele room's …); `place` = a secret chamber (the Eye Room's spells)
-      case "spell": if (e.path.startsWith("spell:")) push("spell", e, { id: e.path.slice(6), ...(e.fn ? { fn: e.fn } : {}), ...(e.place ? { place: e.place } : {}) }); break;
+      // `price` / `sale` = a shop item's price in gold (the game's own ItemCostComponent `cost`: generate_shop_item.lua) and whether it is the shop's half-price sale item
+      case "spell": if (e.path.startsWith("spell:")) push("spell", e, { id: e.path.slice(6), ...(e.fn ? { fn: e.fn } : {}), ...(e.place ? { place: e.place } : {}), ...priceOf(e) }); break;
       case "potion": if (e.materials) push("potion", e, { materials: e.materials.map((m) => m.material) }); break;
       case "egg": push("egg", e); break;
       case "stone": push("stone", e); break;

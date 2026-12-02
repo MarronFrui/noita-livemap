@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, test, expect } from "vitest";
-import { iconSize, panelCats, SPAWN_CATS, catOf, defaultEnabled, enabledAtZoom, tooltip, visible, hit, counts, itemName, itemHint, MATERIAL_NAMES, setPerkMeta, BOSS_NAMES, BOSS_NOTES, PUZZLE_NAMES, PUZZLE_NOTES, CHAMBER_NAMES, EGG_NAMES, EGG_ICONS, STONE_NAMES, STONE_ICONS, ESSENCE_NAMES, ESSENCE_ICONS, ITEM_NAMES, ITEM_ICONS, BOOK_NAMES, BOOK_ICONS, PERK_ICON_FILES, perkIconPath, PROP_NAMES, PROP_ICONS, titleCase, humanize, spawnIconPath, spawnIconFrame, HEART_ICONS, describeSpawnLoad } from "../../../generator/viewer/genmap-spawns.mjs";
+import { iconSize, panelCats, SPAWN_CATS, catOf, defaultEnabled, enabledAtZoom, tooltip, priceLine, visible, hit, counts, itemName, itemHint, MATERIAL_NAMES, setPerkMeta, BOSS_NAMES, BOSS_NOTES, PUZZLE_NAMES, PUZZLE_NOTES, CHAMBER_NAMES, EGG_NAMES, EGG_ICONS, STONE_NAMES, STONE_ICONS, ESSENCE_NAMES, ESSENCE_ICONS, ITEM_NAMES, ITEM_ICONS, BOOK_NAMES, BOOK_ICONS, PERK_ICON_FILES, perkIconPath, PROP_NAMES, PROP_ICONS, titleCase, humanize, spawnIconPath, spawnIconFrame, HEART_ICONS, describeSpawnLoad } from "../../../generator/viewer/genmap-spawns.mjs";
 import { findNoitaInstallDir } from "../../../generator/lib/game-mode.mjs";
 import { dataDir } from "../helpers/data.mjs";
 
@@ -153,6 +153,21 @@ describe("tooltip", () => {
 describe("teleporters + shops", () => {
   test("a temple wand is marked for sale (in the hint, not a FOR SALE suffix)", () => {
     expect(tooltip({ k: "wand", x: 0, y: 0, id: "wand_level_02", shop: true, wand: { shuffle: false, perCast: 1, delay: 6, recharge: 6, mana: 1, charge: 1, capacity: 1, spells: [], alwaysCast: [] } })[0]).toContain("for sale");
+  });
+  test("a shop item's tooltip carries its price in gold on its own line (the report's `price` = the game's own ItemCostComponent cost); the sale item says so; the wand's hint then leaves 'for sale' to that line", () => {
+    const spell = { k: "spell", x: -331, y: 1395, id: "GRENADE_LARGE", fn: "spawn_all_shopitems", price: 40 };
+    expect(tooltip(spell)).toEqual(["Grenade Large · holy mountain shop (-331, 1395)", "for sale: 40 gold"]);
+    expect(tooltip({ ...spell, price: 20, sale: true })[1]).toBe("for sale: 20 gold (on sale: half price)");
+    expect(tooltip({ ...spell, fn: "spawn_specialshop", price: 35150 })[1]).toBe("for sale: 35150 gold"); // the game's own price sprite is plain digits
+    const w = { shuffle: false, perCast: 1, delay: 6, recharge: 6, mana: 1, charge: 1, capacity: 1, spells: [], alwaysCast: [] };
+    const wand = tooltip({ k: "wand", x: 0, y: 0, id: "wand_level_02", shop: true, price: 580, wand: w });
+    expect(wand[0]).toBe("Wand · tier 2 (0, 0)"); // no 'for sale' twice
+    expect(wand[1]).toBe("for sale: 580 gold");
+    expect(itemHint({ k: "wand", id: "wand_level_02", shop: true, price: 580 })).toBe("tier 2");
+    // nothing priced = no price line (a spell on the floor, a wand in a chest; a NaN is not a price)
+    expect(tooltip({ k: "spell", x: 5, y: 5, id: "BOMB" })).toEqual(["Bomb · spell (5, 5)"]);
+    expect(priceLine({ k: "spell" })).toBeNull();
+    expect(priceLine({ price: NaN })).toBeNull();
   });
   test("teleporters are always drawn, not listed in the panel; the shop rooms' markers are not a category any more (backlog g4tk: a useless legend row — the goods are the spells / wands 'for sale')", () => {
     expect(panelCats().some((c) => c.k === "teleporter")).toBe(false);

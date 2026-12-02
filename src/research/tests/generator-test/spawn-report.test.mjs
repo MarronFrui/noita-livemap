@@ -129,6 +129,44 @@ describe.skipIf(!hasNoitaData)("spawn report (data)", () => {
     expect(by("spell").every((s) => s.id !== "spell_refresh")).toBe(true); // shop spells stay spells
   }, 120000);
 
+  test("shop prices (b:0wn7): every shop spell and shop wand carries the gold the game charges (generate_shop_item.lua's ItemCostComponent cost, read off the entity the Lua priced); nothing else is priced; each shop has exactly one half-price item", async () => {
+    await load();
+    const priced = rep.spawns.filter((s) => s.price !== undefined);
+    expect(priced.length).toBe(644); // 629 spells + 15 wands (the capture seed)
+    expect(priced.every((s) => s.k === "spell" || s.k === "wand")).toBe(true); // no chest content / boss drop / floor item has a price
+    expect(priced.every((s) => Number.isInteger(s.price) && s.price >= 5 && s.price % 5 === 0)).toBe(true); // the game's floor of 10, halved to 5 on sale
+    expect(priced.filter((s) => !s.sale).every((s) => s.price % 10 === 0)).toBe(true);
+    expect(priced.every((s) => s.sale === undefined || s.sale === true)).toBe(true);
+    // the spells: exactly the ones the three shop functions placed (spawn_all_shopitems = a holy mountain, spawn_shopitem = another shop, spawn_specialshop = Heaven / Hell's)
+    const SHOP_FNS = ["spawn_all_shopitems", "spawn_shopitem", "spawn_specialshop"];
+    const shopSpells = by("spell").filter((s) => SHOP_FNS.includes(s.fn));
+    expect(shopSpells.length).toBe(629);
+    expect(shopSpells.every((s) => s.price !== undefined)).toBe(true);
+    expect(by("spell").filter((s) => !SHOP_FNS.includes(s.fn)).every((s) => s.price === undefined)).toBe(true); // the Kantele room's, the Eye Room's, the special altar's: free
+    // Heaven / Hell (the Work rows) and the late scene shops sell tier-10 spells: level 10 -> level^2 = 100 >= 10, so 5 x (70 x 100 + 0.3 x the spell's price, floored to tens) >= 35000;
+    // a holy mountain's own spells stay far below (the deepest mountain is level 4: 5 x (70 x 16 + ...) ~ 5700)
+    const tier10 = shopSpells.filter((s) => s.fn === "spawn_specialshop" || s.source === "work");
+    expect(tier10.length).toBe(559);
+    expect(tier10.every((s) => s.price >= 35000)).toBe(true);
+    expect(Math.max(...shopSpells.filter((s) => s.source === "temple").map((s) => s.price))).toBeLessThan(35000);
+    // a shop wand's cost: 50 + 210 x (b + b^2) / 2 +- 150 in tens (b = its level), half on sale (generate_shop_wand)
+    const wands = by("wand").filter((w) => w.price !== undefined);
+    expect(wands.length).toBe(15);
+    expect(wands.every((w) => w.shop === true)).toBe(true); // the flag follows the price now (the seventh holy mountain's scene shop was unflagged)
+    expect(by("wand").filter((w) => w.shop).every((w) => w.price !== undefined)).toBe(true);
+    for (const w of wands) {
+      const b = Number(/_0(\d)(?:_better)?$/.exec(w.id)[1]), mid = 50 + 210 * (b + b * b) / 2, full = w.sale ? w.price * 2 : w.price;
+      expect(full >= mid - 150 && full <= mid + 150 && full % 10 === 0, `${w.id} at (${w.x}, ${w.y}): ${w.price}`).toBe(true);
+    }
+    // each shop room (its hitbox marker): a spell shop = 5 slots x 2 rows of spells, a wand shop = 5 wands; ONE of them is the sale item (spawn_all_shopitems: sale_item_i)
+    for (const shop of by("shop")) {
+      const items = priced.filter((s) => s.source === shop.source && s.y <= shop.y && s.y >= shop.y - 30 && s.x >= shop.x && s.x < shop.x + 132);
+      expect([5, 10], `the shop at (${shop.x}, ${shop.y})`).toContain(items.length);
+      expect(items.filter((s) => s.sale).length, `the shop at (${shop.x}, ${shop.y})`).toBe(1);
+    }
+    expect(priced.filter((s) => s.sale).length).toBe(7); // one per shop room: 6 holy mountains + the scene's wand shop
+  }, 120000);
+
   test("chest contents and potion materials ride along; 'all unlocks' = every flag of the spell table", async () => {
     await load();
     expect(by("chest").some((c) => c.contents?.some((x) => x.wand || /goldnugget/.test(x.id)))).toBe(true);

@@ -13,6 +13,8 @@ import { EntityHost, roundHalfEven, loadEntityFile } from "../../../generator/li
 import { NollaPrng, GAME_K } from "../../../generator/lib/wang-js.mjs";
 import { dataDir, hasNoitaData } from "../helpers/data.mjs";
 import fengari from "fengari";
+import fs from "node:fs";
+import path from "node:path";
 
 const SEED = 78633191;
 
@@ -287,5 +289,73 @@ describe.skipIf(!hasNoitaData)("EntityHost.runSourceInEnv + callInEnvList: helpe
     expect(a.includes("")).toBe(false);
     expect(h.runSourceInEnv(PERK, "this is not lua", "bad")).toBe(false);
     expect(h.errors.some((e) => e.startsWith("bad:"))).toBe(true);
+  });
+});
+
+// The shop price tag (data/scripts/items/generate_shop_item.lua): generate_shop_item / generate_shop_wand add an ItemCostComponent whose `cost` is what the
+// game charges; the runtime copies it onto the item's entity record as `price` (+ `sale` for the cheap_item branch, which loads sale_indicator.xml).
+// The expected numbers below are computed from the game's own gun_actions.lua `price` with the formula READ in that file (spell:
+// max(floor((price * 0.3 + 70 * level^2) / 10) * 10, 10); half for the sale item; x5 once level^2 >= 10), never from the runtime's own output.
+describe.skipIf(!hasNoitaData)("shop prices: the ItemCostComponent cost of generate_shop_item / generate_shop_wand rides the entity record (data)", () => {
+  const flags = hasNoitaData ? new Set(loadActions(dataDir).map((a) => a.requiresFlag).filter(Boolean)) : new Set();
+  const SHOP = "data/scripts/biomes/shop_room.lua"; // spawn_shopitem(x, y) = generate_shop_item(x, y, false), spawn_cheap_shopitem = (x, y, true); the level comes from y / 512
+  const gunActions = hasNoitaData ? fs.readFileSync(path.join(dataDir, "scripts/gun/gun_actions.lua"), "utf-8") : "";
+  const actionPrice = (id) => Number(new RegExp(`id\\s*=\\s*"${id}",[\\s\\S]*?\\bprice\\s*=\\s*(\\d+)`).exec(gunActions)[1]);
+  const spellPrice = (price, level, sale) => {
+    const sq = level * level;
+    let c = Math.max(Math.floor((price * 0.3 + 70 * sq) / 10) * 10, 10);
+    if (sale) c *= 0.5;
+    return sq >= 10 ? c * 5 : c;
+  };
+  // y -> the game's biomes[] table of generate_shop_item.lua (chunk y / 512 -> level): 0 for chunks 1-3, 1 for 4-6, 2 for 7-12, 3 for 13-16, 4 for 17-20, 5 for 21-24, 6 for 25-33
+  const LEVELS = [[1000, 0], [1700, 0], [3000, 1], [5000, 2], [7000, 3], [9000, 4], [11000, 5], [13000, 6]];
+
+  test("a shop spell's price = the game's formula on its gun_actions price, at every depth level (the x5 of the late tiers from level 4); the sale item is half", () => {
+    const h = new EntityHost(dataDir, SEED, { script: SHOP, flags });
+    let n = 0;
+    for (const [y, level] of LEVELS) {
+      for (const x of [100, 126, 153, 179, 206]) {
+        for (const [fn, sale] of [["spawn_shopitem", false], ["spawn_cheap_shopitem", true]]) {
+          const e0 = h.entities.length;
+          h.call(fn, x, y);
+          const spell = h.entities.slice(e0).find((r) => r.kind === "CreateItemActionEntity");
+          const id = spell.path.slice(6);
+          expect(spell.price, `${fn} (${x}, ${y}) ${id}`).toBe(spellPrice(actionPrice(id), level, sale));
+          expect(!!spell.sale).toBe(sale);
+          n++;
+        }
+      }
+    }
+    expect(n).toBe(80);
+    expect(h.errors).toEqual([]);
+  });
+
+  test("a shop wand's cost = 50 + 210 * (b + b^2) / 2 +- 150 in tens (b = the wand's level, 1..6), half for the sale wand (its sale_indicator is loaded BEFORE the wand: the record before it)", () => {
+    const h = new EntityHost(dataDir, SEED, { script: SHOP, flags });
+    // the level is an integer literal in the Lua source: a number pushed from JS is a float there, and tostring(3.0) = "3.0" builds a wrong path
+    h.runSourceInEnv(SHOP, [1, 2, 3, 4, 5, 6].map((b) => `function __w${b}(x, y) generate_shop_wand(x, y, false, ${b}) end function __wc${b}(x, y) generate_shop_wand(x, y, true, ${b}) end`).join(" "), "t");
+    for (const b of [1, 2, 3, 4, 5, 6]) {
+      const mid = 50 + 210 * (b + b * b) / 2;
+      for (const x of [10, 36, 63, 89, 116]) {
+        for (const [fn, sale] of [[`__w${b}`, false], [`__wc${b}`, true]]) {
+          const e0 = h.entities.length;
+          h.callInEnv(SHOP, fn, x, 2000);
+          const wand = h.entities.slice(e0).find((r) => /\/items\/wand_(level|unshuffle)_0\d\.xml$/.test(r.path));
+          expect(wand.path).toMatch(new RegExp(`wand_(level|unshuffle)_0${b}\\.xml$`));
+          const full = sale ? wand.price * 2 : wand.price;
+          expect(full >= mid - 150 && full <= mid + 150 && full % 10 === 0, `${fn} b=${b} x=${x}: ${wand.price}`).toBe(true);
+          expect(!!wand.sale).toBe(sale);
+        }
+      }
+    }
+    expect(h.errors).toEqual([]);
+  });
+
+  test("an item the shop did not price carries no price: a plain EntityLoad, and a spell given with CreateItemActionEntity", () => {
+    const h = new EntityHost(dataDir, SEED, { script: SHOP, flags });
+    h.runSourceInEnv(SHOP, 'function __plain(x, y) EntityLoad("data/entities/items/pickup/heart.xml", x, y) CreateItemActionEntity("BOMB", x, y) end', "t");
+    h.callInEnv(SHOP, "__plain", 5, 6);
+    expect(h.entities.length).toBe(2);
+    expect(h.entities.every((r) => r.price === undefined && r.sale === undefined)).toBe(true);
   });
 });

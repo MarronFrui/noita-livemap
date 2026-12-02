@@ -259,6 +259,11 @@ export function itemName(e) {
   return humanize(id);
 }
 
+// The price line of a shop item, or null: the report's `price` = the gold the game charges (the ItemCostComponent `cost` that generate_shop_item.lua /
+// generate_shop_wand sets: the spell's price, the shop's depth, the 5x of the late tiers, the wand cost, all done by the game's own Lua); `sale` = the
+// shop's one half-price item (its sale_indicator), whose `price` is already the halved one.
+export const priceLine = (s) => (Number.isFinite(s?.price) ? `for sale: ${s.price} gold${s.sale ? " (on sale: half price)" : ""}` : null);
+
 // a short dim qualifier for a SPAWN, or null; never repeats the name
 export function itemHint(s) {
   let h = null;
@@ -267,7 +272,7 @@ export function itemHint(s) {
     const uns = /^wand_unshuffle_(\d+)$/.exec(s.id);
     if (lvl) h = `tier ${Number(lvl[1])}${lvl[2] ? " · better" : ""}`;
     else if (uns) h = `tier ${Number(uns[1])} · no shuffle`;
-    if (s.shop) h = `${h ? `${h} · ` : ""}for sale`;
+    if (s.shop && s.price === undefined) h = `${h ? `${h} · ` : ""}for sale`; // a priced one says it in its price line instead
     if (s.place && CHAMBER_NAMES[s.place]) h = `${h ? `${h} · ` : ""}${CHAMBER_NAMES[s.place]}`;
     return h;
   }
@@ -298,6 +303,7 @@ const dropWhat = (d) => `${dropFrom(d)}${what(d)}${d.byPos ? " (*)" : ""}`;
 export function tooltip(s) {
   const name = itemName(s), hint = itemHint(s);
   const t = [`${name}${hint ? ` · ${hint}` : ""} (${s.x}, ${s.y})`];
+  if (priceLine(s)) t.push(priceLine(s));
   if (s.wand) t.push(wandLine(s.wand), spellsLine(s.wand));
   if (s.materials && !/^(Potion|Pouch) of /.test(name)) t.push(`contains ${s.materials.join(", ")}`); // a potion/pouch spawn's name already says it
   if (s.contents) {

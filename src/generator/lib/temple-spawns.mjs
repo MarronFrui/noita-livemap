@@ -17,7 +17,7 @@ export const TEMPLE_FILES = /(?:^|\/)temple_(?:wall|wall_ending|altar|altar_left
 // world = loadWangWorld/ensureWorld result ({ config, dataDir, seed }); opts.flags = the persistent flag Set.
 // The run state (globalsMap, runFlags) is returned so a LATER lane (the placed scenes' triggers: the
 // seventh holy mountain is a fixed scene) continues the same perk deal.
-// Returns { chunks: [{ file, tx, ty, x, y }], entities: [{ path, x, y, fn, id, kind, chunk }], errors }.
+// Returns { chunks: [{ file, tx, ty, x, y }], entities: [{ path, x, y, fn, id, kind, chunk, wand, price?, sale? }], errors } (price = the shop item's ItemCostComponent cost).
 export function buildTempleSpawns(world, { flags = new Set() } = {}) {
   const { config, dataDir, seed } = world;
   const chunks = [];
@@ -49,7 +49,7 @@ export function buildTempleSpawns(world, { flags = new Set() } = {}) {
     sceneTriggerCalls(host, loaded, readImage);
     for (const e of host.entities.slice(e0)) {
       const wand = /\/items\/wand|\/wands\//.test(e.path) ? host.describeWand(e.id) : null; // the generated stats + spells
-      entities.push({ path: e.path, x: e.x, y: e.y, fn: e.fn, id: e.id, kind: e.kind, chunk: `${ch.file}@${ch.tx},${ch.ty}`, wand });
+      entities.push({ path: e.path, x: e.x, y: e.y, fn: e.fn, id: e.id, kind: e.kind, chunk: `${ch.file}@${ch.tx},${ch.ty}`, wand, ...(e.price !== undefined ? { price: e.price, ...(e.sale ? { sale: true } : {}) } : {}) });
     }
   }
   for (const h of hosts.values()) errors.push(...h.errors);

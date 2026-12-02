@@ -84,10 +84,13 @@ export const TRIGGERED = [
 // "$item_chest_treasure_pacifist"). A synthetic chest record at each marker, so the chest lane opens it like any other chest.
 export const PACIFIST = { from: /\/buildings\/workshop_trigger_check_stats_reference\.xml$/, to: "data/entities/items/pickup/chest_random.xml", via: "data/scripts/buildings/workshop_trigger_check_stats.lua" };
 
-// world = an ensureWorld() result (awaited). Returns [{ path, x, y, fn, source, category }].
+// the price tag the game's own shop Lua put on an entity (ItemCostComponent `cost`, entity-runtime.mjs) + whether it is the shop's sale item
+export const priceOf = (e) => (e.price !== undefined ? { price: e.price, ...(e.sale ? { sale: true } : {}) } : {});
+
+// world = an ensureWorld() result (awaited). Returns [{ path, x, y, fn, source, category, price?, sale? }].
 export function collectSpawns(world) {
   const out = [];
-  const push = (e, source) => out.push({ path: e.path, x: e.x, y: e.y, fn: e.fn ?? null, source, category: categorize(e.path), ...(e.wand ? { wand: e.wand } : {}), ...(e.place ? { place: e.place } : {}) });
+  const push = (e, source) => out.push({ path: e.path, x: e.x, y: e.y, fn: e.fn ?? null, source, category: categorize(e.path), ...(e.wand ? { wand: e.wand } : {}), ...(e.place ? { place: e.place } : {}), ...priceOf(e) });
   for (const a of world.wangSceneLog ?? []) for (const e of a.entities ?? []) push(e, "wang");
   for (const e of world.imageSpawnEntities ?? []) push(e, "scene");
   for (const e of world.workEntities ?? []) push(e, "work");
