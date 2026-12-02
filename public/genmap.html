@@ -6,67 +6,142 @@
     <title>noita livemap — generated world</title>
     <!-- "server": talks to the genmap server (src/generator/server). The Pages build rewrites this to "browser" (vite.config.ts): the generator then runs in a Web Worker. -->
     <meta name="genmap-backend" content="server">
+    <link rel="preload" href="fonts/montserrat-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
     <style>
-      html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: monospace; }
-      #ui {
-        position: fixed; top: 8px; left: 8px; z-index: 10; color: #cde; background: rgba(10,14,20,.9); width: 250px;
-        padding: 10px 12px; border-radius: 6px; font-size: 13px; display: flex; flex-direction: column; gap: 7px;
+      /* Montserrat (SIL OFL 1.1, public/fonts/OFL-Montserrat.txt): self-hosted, no request leaves the site. The relative url works on the Pages
+         base path and from the genmap server alike; the latin subset covers the page's text (− · — … ‹ …), the few symbols fall back. */
+      @font-face {
+        font-family: "Montserrat"; font-style: normal; font-weight: 100 900; font-display: swap;
+        src: url("fonts/montserrat-latin-wght-normal.woff2") format("woff2");
+        unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
       }
-      #ui h3 { margin: 0; font-size: 13px; color: #ffd479; letter-spacing: .5px; }
-      #ui #uititle { cursor: pointer; display: flex; justify-content: space-between; align-items: center; user-select: none; }
-      #ui #uititle:hover { color: #ffe9a8; }
-      #ui #uifold { font-weight: normal; opacity: .65; }
-      #ui label.f { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+      :root {
+        --font: "Montserrat", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        --ink: #d3deec; --ink-dim: #8c9db0; --gold: #ffd479; --gold-hi: #ffe9a8; --link: #9bd; --err: #f88;
+        --card: rgba(11,16,24,.97); --card-solid: #0b1018; --card-edge: rgba(255,255,255,.09);
+        --shadow: 0 8px 28px rgba(0,0,0,.5);
+        --field: #09101a; --field-edge: #2a3a4c; --field-hi: #40566e;
+        --btn: #1b2a3b; --btn-hi: #243a50; --btn-edge: #30445a;
+        --on: #2c5a2c; --on-hi: #347034; --on-edge: #4a8a4a;
+        --r-card: 10px; --r-ctl: 6px; --ease: .14s ease;
+        color-scheme: dark;
+      }
+      html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: var(--font); }
+      button, input, select { font: inherit; }
+
+      /* ---- the cards: WORLD, Wand / Items, Fungal, Alchemy, Perks, the info box (genmap-panels.mjs drags, docks and folds them) ---- */
+      .panel {
+        position: fixed; z-index: 10; box-sizing: border-box; padding: 10px 12px 12px; color: var(--ink); background: var(--card);
+        border: 1px solid var(--card-edge); border-radius: var(--r-card); box-shadow: var(--shadow);
+        font-size: 12px; line-height: 1.5; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
+      }
+      /* the scroll bar belongs to the card: thin, gold-tinted, no arrows (Firefox: the standard properties) */
+      .panel::-webkit-scrollbar { width: 8px; height: 8px; }
+      .panel::-webkit-scrollbar-track, .panel::-webkit-scrollbar-corner { background: transparent; }
+      .panel::-webkit-scrollbar-button { display: none; }
+      .panel::-webkit-scrollbar-thumb { background: rgba(255,212,121,.2); border: 2px solid transparent; border-radius: 8px; background-clip: padding-box; }
+      .panel::-webkit-scrollbar-thumb:hover { background: rgba(255,212,121,.42); background-clip: padding-box; border: 2px solid transparent; }
+      @supports (-moz-appearance: none) { .panel { scrollbar-width: thin; scrollbar-color: rgba(255,212,121,.3) transparent; } }
+      .panel.dragging { z-index: 19 !important; box-shadow: 0 14px 40px rgba(0,0,0,.65); transition: none !important; }
+      .panel.settle { transition: left .18s ease, top .18s ease; }
+      .panel.folded { overflow: hidden; padding-bottom: 0; }
+      .panel.folded > :not(.head) { display: none !important; }
+      /* the header = the drag handle; it stays on top while the card scrolls */
+      .panel .head {
+        position: sticky; top: -10px; z-index: 2; display: flex; align-items: center; gap: 8px; margin: -10px -12px 8px; padding: 8px 8px 6px 12px;
+        background: var(--card-solid); cursor: grab; user-select: none; touch-action: none;
+      }
+      .panel.dragging .head, .panel.dragging.grab { cursor: grabbing; }
+      .panel.folded .head { margin-bottom: 0; }
+      .panel h3 { margin: 0; margin-right: auto; white-space: nowrap; font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--gold); }
+      .panel .pbtn, .panel .x {
+        flex: 0 0 auto; width: 22px; height: 22px; padding: 0; display: grid; place-items: center; border: 0; border-radius: var(--r-ctl);
+        background: transparent; color: var(--ink-dim); font-size: 12px; line-height: 1; cursor: pointer; transition: background var(--ease), color var(--ease);
+      }
+      .panel .pbtn:hover, .panel .x:hover { background: rgba(255,255,255,.09); color: var(--ink); }
+      .panel .pfold::before { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform var(--ease); }
+      .panel.folded .pfold::before { transform: translateX(-1px) rotate(-45deg); }
+      .panel.grab { cursor: grab; }
+      #panel-snap {
+        position: fixed; z-index: 18; display: none; box-sizing: border-box; pointer-events: none; border: 2px dashed rgba(255,212,121,.75); border-radius: var(--r-card);
+        background: rgba(255,212,121,.13); transition: left .12s ease, top .12s ease, width .12s ease, height .12s ease;
+      }
+      /* buttons, links and fields shared by the cards */
+      .panel button {
+        color: var(--ink); background: var(--btn); border: 1px solid var(--btn-edge); border-radius: var(--r-ctl); padding: 5px 10px; font-weight: 500; cursor: pointer;
+        transition: background var(--ease), border-color var(--ease), transform var(--ease);
+      }
+      .panel button:hover { background: var(--btn-hi); border-color: #4a6584; }
+      .panel button:active { transform: translateY(1px); }
+      .panel button:disabled { opacity: .4; cursor: default; transform: none; }
+      .panel button.primary, .panel button.on { background: var(--on); border-color: var(--on-edge); }
+      .panel button.primary:hover, .panel button.on:hover { background: var(--on-hi); }
+      .panel .lnk { padding: 0; border: 0; border-radius: 3px; background: none; color: var(--link); font-size: 11px; font-weight: 500; cursor: pointer; transition: color var(--ease); }
+      .panel .lnk:hover { background: none; color: var(--gold-hi); text-decoration: underline; }
+      .panel button:focus-visible, .panel input:focus-visible, .panel select:focus-visible, .panel summary:focus-visible { outline: 2px solid rgba(255,212,121,.6); outline-offset: 1px; }
+      .panel input[type="checkbox"] { accent-color: var(--gold); }
+      .panel .sub { opacity: .65; font-size: 11px; margin: 2px 0 6px; }
+      .panel .foot { opacity: .55; font-size: 11px; margin-top: 8px; }
+      .panel .foot a { color: var(--link); }
+      .panel .err { color: var(--err); }
+
+      /* WORLD */
+      #ui { top: 8px; left: 8px; width: 276px; padding-bottom: 12px; }
+      #ui #uibody { display: flex; flex-direction: column; gap: 8px; }
+      #ui #uibody > h3 { margin: 2px 0 -2px; font-size: 10px; letter-spacing: .14em; color: var(--ink-dim); }
+      #ui label.f { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+      #ui label.f:has(> input[type="checkbox"]) { justify-content: flex-start; gap: 8px; }
       #ui .btns { display: flex; flex-wrap: wrap; gap: 6px; }
-      #ui .btns button { flex: 1 1 auto; }
-      #ui input, #ui select { width: 110px; box-sizing: border-box; background: #0a0f16; color: #cde; border: 1px solid #345; border-radius: 4px; padding: 3px 6px; }
-      #ui button { background: #1c2b3a; color: #cde; border: 1px solid #345; border-radius: 4px; padding: 4px 10px; cursor: pointer; }
-      #ui button.primary { background: #2c5a2c; }
-      #ui button.on { background: #2c5a2c; }
-      #ui hr { border: 0; border-top: 1px solid #2a3a4a; width: 100%; margin: 2px 0; }
-      #ui .note { font-size: 11px; opacity: .65; line-height: 1.35; }
-      #ui #saverow { display: none; flex-direction: column; gap: 5px; margin-top: -2px; }
-      #ui #saverow .btns button { font-size: 12px; padding: 3px 8px; }
-      #ui #saverow .lnk { border: 0; background: none; padding: 0; font: inherit; font-size: 11px; color: #9bd; cursor: pointer; text-align: left; }
-      #ui #saverow .lnk:hover { text-decoration: underline; }
-      #tip .wand, #tip .item, #tip .ttl, #tip .iname { font-size: 12px; }
-      #tip { min-width: 180px; }
-      #spawnpanel {
-        position: fixed; top: 118px; right: 8px; z-index: 10; color: #cde; background: rgba(10,14,20,.9);
-        width: 210px; padding: 8px 10px; border-radius: 6px; font-size: 12px; font-family: monospace; line-height: 1.6;
+      #ui .btns button { flex: 1 1 calc(50% - 3px); min-width: 0; padding: 5px 6px; text-align: center; line-height: 1.3; }
+      #ui input:not([type="checkbox"]):not([type="file"]), #ui select {
+        width: 118px; height: 28px; box-sizing: border-box; padding: 0 8px; color: var(--ink); background: var(--field); border: 1px solid var(--field-edge); border-radius: var(--r-ctl);
+        transition: border-color var(--ease), box-shadow var(--ease);
       }
-      #spawnpanel .head { display: flex; justify-content: space-between; align-items: center; }
-      #spawnpanel h3 { margin: 0; font-size: 13px; color: #ffd479; letter-spacing: .5px; }
+      #ui input:not([type="checkbox"]):not([type="file"]):hover, #ui select:hover { border-color: var(--field-hi); }
+      #ui input:not([type="checkbox"]):not([type="file"]):focus, #ui select:focus { outline: none; border-color: rgba(255,212,121,.65); box-shadow: 0 0 0 3px rgba(255,212,121,.12); }
+      #ui select {
+        appearance: none; padding-right: 24px; cursor: pointer;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%238c9db0' stroke-width='1.6'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E");
+        background-repeat: no-repeat; background-position: right 8px center;
+      }
+      #ui input[type="checkbox"] { width: 14px; height: 14px; margin: 0; }
+      #ui hr { border: 0; border-top: 1px solid rgba(255,255,255,.08); width: 100%; margin: 2px 0; }
+      #ui .note { font-size: 11px; color: var(--ink-dim); line-height: 1.4; }
+      #ui #saverow { display: none; flex-direction: column; gap: 6px; margin-top: -2px; }
+      #ui #saverow .btns button { font-size: 12px; }
+      #ui #saverow .lnk { text-align: left; }
+      #ui #resetlayout { align-self: flex-start; }
+      #tip .wand, #tip .item, #tip .ttl, #tip .iname { font-size: 12px; }
+      #tip {
+        position: fixed; z-index: 20; display: none; pointer-events: none; min-width: 180px; width: max-content; max-width: min(420px, calc(100vw - 24px)); max-height: calc(100vh - 24px);
+        box-sizing: border-box; padding: 7px 10px; overflow: hidden; word-break: break-word; color: #eef; background: rgba(8,11,17,.96); border: 1px solid #3a475b; border-radius: 8px;
+        box-shadow: var(--shadow); font-size: 12px; line-height: 1.45;
+      }
+
+      /* Wand / Items */
+      #spawnpanel { top: 8px; right: 8px; width: 224px; }
+      #spawnpanel .head .total { opacity: .6; font-size: 11px; font-variant-numeric: tabular-nums; }
       #spawnpanel .bar { height: 4px; margin: 3px 4px 2px; border-radius: 2px; background: rgba(255,255,255,.12); overflow: hidden; }
-      #spawnpanel .bar i { display: block; height: 100%; background: #ffd479; transition: width .6s linear; }
-      #spawnpanel .total { opacity: .6; font-variant-numeric: tabular-nums; }
-      #spawnpanel .lnks { display: flex; gap: 8px; margin: 2px 0 4px; }
-      #spawnpanel .lnk { border: 0; background: none; padding: 0; font: inherit; font-size: 12px; color: #9bd; cursor: pointer; }
-      #spawnpanel .lnk:hover { text-decoration: underline; }
-      #spawnpanel label.row { display: flex; align-items: center; gap: 8px; padding: 2px 4px; border-radius: 4px; cursor: pointer; }
-      #spawnpanel label.row:hover { background: rgba(255,255,255,.06); }
+      #spawnpanel .bar i { display: block; height: 100%; background: var(--gold); transition: width .6s linear; }
+      #spawnpanel .lnks { display: flex; gap: 10px; margin: 0 4px 4px; }
+      #spawnpanel label.row { display: flex; align-items: center; gap: 8px; padding: 3px 6px; border-radius: var(--r-ctl); cursor: pointer; transition: background var(--ease), opacity var(--ease); }
+      #spawnpanel label.row:hover { background: rgba(255,255,255,.07); }
       #spawnpanel label.row.off { opacity: .4; }
       #spawnpanel label.row.off .ic { filter: grayscale(1); }
       #spawnpanel label.row.zero { opacity: .3; }
       #spawnpanel .chk { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+      #spawnpanel label.row:has(.chk:focus-visible) { outline: 2px solid rgba(255,212,121,.6); outline-offset: -2px; }
       #spawnpanel .ic { width: 20px; height: 20px; flex: 0 0 20px; display: inline-flex; align-items: center; justify-content: center; }
       #spawnpanel .cnt { margin-left: auto; opacity: .6; font-variant-numeric: tabular-nums; }
       #spawnpanel .dimline { opacity: .6; }
-      #spawnpanel .err { color: #f88; }
-      #fungalpanel {
-        position: fixed; top: 8px; right: 8px; z-index: 11; color: #cde; background: rgba(10,14,20,.94);
-        width: 360px; max-height: calc(100vh - 64px); overflow-y: auto; padding: 8px 10px; border-radius: 6px;
-        font-size: 12px; font-family: monospace; line-height: 1.45; box-sizing: border-box;
-      }
-      #fungalpanel .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-      #fungalpanel h3 { margin: 0; font-size: 13px; color: #ffd479; letter-spacing: .5px; }
-      #fungalpanel .x { border: 0; background: none; color: #9bd; font: inherit; font-size: 14px; cursor: pointer; padding: 0 2px; }
-      #fungalpanel .sub { opacity: .65; font-size: 11px; margin: 2px 0 6px; }
-      #fungalpanel .cd { margin: 0 0 6px; padding: 3px 6px; border-radius: 4px; background: rgba(255,255,255,.05); }
+
+      /* Fungal shifts */
+      #fungalpanel { top: 8px; right: 8px; z-index: 11; width: 360px; line-height: 1.45; }
+      #fungalpanel .cd { margin: 0 0 6px; padding: 4px 8px; border-radius: var(--r-ctl); background: rgba(255,255,255,.05); }
       #fungalpanel .cd.ready { color: #7ce38b; }
-      #fungalpanel .cd.wait { color: #ffd479; }
+      #fungalpanel .cd.wait { color: var(--gold); }
       #fungalpanel table { border-collapse: collapse; width: 100%; }
-      #fungalpanel td { vertical-align: top; padding: 4px 3px; border-top: 1px solid #1f2c3a; }
+      #fungalpanel td { vertical-align: top; padding: 5px 3px; border-top: 1px solid #1c2937; }
       #fungalpanel td.n { width: 34px; white-space: nowrap; opacity: .8; }
       #fungalpanel td.n input { margin: 0 3px 0 0; vertical-align: -2px; cursor: pointer; }
       #fungalpanel td.arr { width: 14px; opacity: .55; text-align: center; }
@@ -79,85 +154,65 @@
       #fungalpanel .or { opacity: .5; font-size: 11px; }
       #fungalpanel .alt { opacity: .7; font-size: 11px; }
       #fungalpanel .warn { color: #f0a030; font-size: 11px; cursor: help; }
-      #fungalpanel .foot { opacity: .55; font-size: 11px; margin-top: 6px; }
-      #fungalpanel .foot a { color: #9bd; }
-      #fungalpanel .err { color: #f88; }
-      #alchpanel {
-        position: fixed; top: 8px; right: 8px; z-index: 11; color: #cde; background: rgba(10,14,20,.94);
-        width: 300px; max-height: calc(100vh - 64px); overflow-y: auto; padding: 8px 10px; border-radius: 6px;
-        font-size: 12px; font-family: monospace; line-height: 1.45; box-sizing: border-box;
-      }
-      #alchpanel .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-      #alchpanel h3 { margin: 0; font-size: 13px; color: #ffd479; letter-spacing: .5px; }
-      #alchpanel h4 { margin: 0; font-size: 13px; color: #cde; }
-      #alchpanel .x { border: 0; background: none; color: #9bd; font: inherit; font-size: 14px; cursor: pointer; padding: 0 2px; }
-      #alchpanel .sub { opacity: .65; font-size: 11px; margin: 2px 0 6px; }
-      #alchpanel .card { margin: 0 0 8px; padding: 5px 7px; border-radius: 4px; background: rgba(255,255,255,.05); }
+
+      /* Alchemy recipes */
+      #alchpanel { top: 8px; right: 8px; z-index: 11; width: 300px; line-height: 1.45; }
+      #alchpanel h4 { margin: 0; font-size: 13px; font-weight: 600; color: var(--ink); }
+      #alchpanel .card { margin: 0 0 8px; padding: 6px 9px; border-radius: 8px; background: rgba(255,255,255,.05); }
       #alchpanel .card .m { display: flex; align-items: center; gap: 5px; white-space: nowrap; padding: 1px 0; }
       #alchpanel .sw { width: 10px; height: 10px; flex: 0 0 10px; border: 1px solid #8899aa88; border-radius: 2px; }
       #alchpanel .m .role { margin-left: auto; font-size: 10px; opacity: .55; }
-      #alchpanel .m.main { color: #ffe9a8; }
-      #alchpanel .m.main .role { opacity: .9; color: #ffd479; }
-      #alchpanel .foot { opacity: .55; font-size: 11px; margin-top: 6px; }
-      #alchpanel .foot a { color: #9bd; }
-      #alchpanel .err { color: #f88; }
+      #alchpanel .m.main { color: var(--gold-hi); }
+      #alchpanel .m.main .role { opacity: .9; color: var(--gold); }
       #alchpanel .warn { color: #f0a030; font-size: 11px; cursor: help; margin: 0 0 6px; }
-      #perkpanel {
-        position: fixed; top: 8px; right: 8px; z-index: 11; color: #cde; background: rgba(10,14,20,.94);
-        width: 400px; max-height: calc(100vh - 64px); overflow-y: auto; padding: 8px 10px; border-radius: 6px;
-        font-size: 12px; font-family: monospace; line-height: 1.45; box-sizing: border-box;
-      }
-      #perkpanel .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-      #perkpanel h3 { margin: 0; font-size: 13px; color: #ffd479; letter-spacing: .5px; }
-      #perkpanel .x { border: 0; background: none; color: #9bd; font: inherit; font-size: 14px; cursor: pointer; padding: 0 2px; }
-      #perkpanel .sub { opacity: .65; font-size: 11px; margin: 2px 0 6px; }
-      #perkpanel .lnk { border: 0; background: none; padding: 0; font: inherit; font-size: 11px; color: #9bd; cursor: pointer; }
-      #perkpanel .lnk:hover { text-decoration: underline; }
-      #perkpanel .mount { margin: 0 0 8px; padding: 5px 7px; border-radius: 4px; background: rgba(255,255,255,.05); }
+
+      /* Perks & rerolls */
+      #perkpanel { top: 8px; right: 8px; z-index: 11; width: 392px; line-height: 1.45; }
+      #perkpanel .mount { margin: 0 0 8px; padding: 6px 9px; border-radius: 8px; background: rgba(255,255,255,.05); }
       #perkpanel .mh { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-      #perkpanel .mh b { color: #ffd479; }
-      #perkpanel .perks { display: flex; flex-direction: column; gap: 3px; margin: 5px 0; }
-      #perkpanel button.pk { display: flex; align-items: center; gap: 7px; width: 100%; padding: 3px 8px 3px 5px; border: 1px solid #345; border-radius: 4px; background: #101820; color: #cde; font: inherit; font-size: 12px; cursor: pointer; text-align: left; }
-      #perkpanel button.pk:hover { border-color: #678; }
+      #perkpanel .mh b { color: var(--gold); font-weight: 600; }
+      #perkpanel .perks { display: flex; flex-direction: column; gap: 3px; margin: 6px 0; }
+      #perkpanel button.pk { display: flex; align-items: center; gap: 7px; width: 100%; padding: 3px 8px 3px 5px; border: 1px solid #2b3b4d; border-radius: var(--r-ctl); background: #101a24; color: var(--ink); font-size: 12px; text-align: left; }
+      #perkpanel button.pk:hover { background: #142130; border-color: #5a7088; }
       #perkpanel button.pk img { width: 22px; height: 22px; image-rendering: pixelated; flex: 0 0 22px; }
       #perkpanel button.pk.picked { border-color: #7dff7d; background: #17301c; color: #bff5c4; }
       #perkpanel button.pk.picked::after { content: "✓ picked"; color: #7dff7d; margin-left: auto; font-size: 10px; }
       #perkpanel button.pk.gamble::after { content: "Gamble"; }
       #perkpanel button.pk.gamble { border-style: dashed; cursor: default; }
       #perkpanel .rr { display: flex; align-items: center; gap: 6px; font-size: 11px; }
-      #perkpanel .rr button { background: #1c2b3a; color: #cde; border: 1px solid #345; border-radius: 4px; padding: 1px 8px; cursor: pointer; font: inherit; }
-      #perkpanel .rr button:disabled { opacity: .35; cursor: default; }
-      #perkpanel .rr .n { min-width: 14px; text-align: center; }
+      #perkpanel .rr button { padding: 1px 8px; }
+      #perkpanel .rr .n { min-width: 14px; text-align: center; font-variant-numeric: tabular-nums; }
       #perkpanel .dim { opacity: .6; }
       #perkpanel details { margin-top: 6px; }
-      #perkpanel summary { cursor: pointer; color: #ffd479; }
+      #perkpanel summary { cursor: pointer; color: var(--gold); border-radius: 3px; }
       #perkpanel ol.deck { margin: 4px 0 0; padding: 0 0 0 30px; font-size: 11px; }
       #perkpanel ol.deck li { padding: 1px 0; }
       #perkpanel ol.deck li img { width: 14px; height: 14px; image-rendering: pixelated; vertical-align: -3px; margin-right: 4px; }
       #perkpanel ol.deck li.dealt { opacity: .55; }
       #perkpanel ol.deck li.gone { text-decoration: line-through; opacity: .35; }
       #perkpanel ol.deck .tag { font-size: 10px; margin-left: 6px; padding: 0 4px; border-radius: 3px; background: rgba(255,255,255,.1); }
-      #perkpanel .foot { opacity: .55; font-size: 11px; margin-top: 6px; }
-      #statusbox { position: fixed; bottom: 8px; left: 8px; z-index: 10; background: rgba(10,14,20,.7); border-radius: 4px; overflow: hidden; max-width: calc(100vw - 16px); }
-      #status { color: #9bd; font-size: 12px; padding: 4px 8px; }
+
+      #statusbox { position: fixed; bottom: 8px; left: 8px; z-index: 10; background: rgba(11,16,24,.82); border: 1px solid var(--card-edge); border-radius: 8px; overflow: hidden; max-width: calc(100vw - 16px); }
+      #status { color: #9bd; font-size: 12px; padding: 5px 10px; }
       /* the generation progress bar: under the status line while a world is generated; indeterminate (a sliding block) until the world has counted its areas */
       #genbar { display: none; height: 5px; background: rgba(255,255,255,.12); }
-      #genbar i { display: block; height: 100%; width: 0; background: #ffd479; transition: width .4s linear; }
+      #genbar i { display: block; height: 100%; width: 0; background: var(--gold); transition: width .4s linear; }
       #genbar.indet i { width: 35%; transition: none; animation: genslide 1.1s ease-in-out infinite alternate; }
       @keyframes genslide { from { margin-left: 0; } to { margin-left: 65%; } }
-      #telemetry {
-        position: fixed; bottom: 40px; left: 8px; z-index: 10; color: #cde; background: rgba(10,14,20,.85);
-        padding: 6px 10px; border-radius: 6px; font-size: 12px; line-height: 1.6;
-      }
-      #telemetry button { background: #1c2b3a; color: #cde; border: 1px solid #345; border-radius: 4px; padding: 3px 8px; cursor: pointer; font-size: 12px; }
+
+      /* the info box: what runs where, the game-data line, the Nolla disclaimer and the (unreleased) live tracking. It folds onto its header line. */
+      #telemetry { bottom: 40px; left: 8px; width: 320px; padding-top: 10px; }
+      #telemetry button { padding: 4px 9px; }
       #telemetry label { cursor: pointer; }
+      #telemetry #tl-browser { margin-bottom: 8px; }
       /* live tracking is not released: its box is labelled as such and folded onto its header until the user opens it */
-      #telemetry #tl-head { cursor: pointer; user-select: none; display: flex; align-items: center; gap: 8px; }
-      #telemetry #tl-head:hover { color: #ffe9a8; }
+      #telemetry #tl-head { cursor: pointer; user-select: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; border-radius: var(--r-ctl); }
+      #telemetry #tl-head:hover { color: var(--gold-hi); }
       #telemetry #tl-dot { font-size: 10px; color: #8a9aaa; }
       #telemetry #tl-fold { margin-left: auto; opacity: .65; }
-      #telemetry .badge { background: #a5701a; color: #fff; font-weight: bold; font-size: 10px; letter-spacing: .5px; padding: 1px 5px; border-radius: 3px; }
-      #telemetry #tl-body { margin-top: 4px; }
+      #telemetry .badge { background: #a5701a; color: #fff; font-weight: 700; font-size: 10px; letter-spacing: .5px; padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
+      #telemetry #tl-body { margin-top: 6px; }
+      #legend { display: none; padding: 8px 12px; line-height: 1.7; top: 8px; left: 284px; }
       canvas { display: block; cursor: grab; }
       canvas.dragging { cursor: grabbing; }
       /* SEARCH — the search bar, top centre (everything under #searchbox; the logic is src/generator/viewer/genmap-search.mjs) */
@@ -185,8 +240,8 @@
     </style>
   </head>
   <body>
-    <div id="ui">
-      <h3 id="uititle" title="fold / unfold the menu">WORLD<span id="uifold">−</span></h3>
+    <div id="ui" class="panel">
+      <div class="head" id="uititle"><h3>WORLD</h3></div>
       <div id="uibody">
       <label class="f">seed <input id="seed" /></label>
       <label class="f">NG+ count <input id="ngn" type="number" min="0" max="28" value="0" title="New Game+ count (0 = the base world). The NG+ world (biome map, terrain, spawns) is generated for it." /></label>
@@ -204,13 +259,13 @@
       <hr />
       <h3>LAYERS</h3>
       <div class="btns">
-        <button id="spawns" title="wand / items overlay: orbs, bosses (+ drops), wands, chests (+ contents), perks, spells (shops, Eye Room …), potions, eggs, stones (Ukkoskivi …), hearts, puzzle structures, props (barrels, boxes, tanks — dense, shown only zoomed in) — all from the game's own scripts (built once per seed, usually in the background before you press this). Press again to fold the panel (the marks stay on the map), once more to turn the overlay off">Wand / Items</button>
         <button id="zones" title="chunk classification overlay">zones</button>
         <button id="capture" title="capture-composite layer: at the captured seed (78633191) show the game's own capture pixels where the generator's runtime-computed lanes are still partial (ISSUES A10). Default OFF.">capture: off</button>
       </div>
       <hr />
       <h3 id="tools-h">TOOLS</h3>
       <div class="btns">
+        <button id="spawns" title="wand / items overlay: orbs, bosses (+ drops), wands, chests (+ contents), perks, spells (shops, Eye Room …), potions, eggs, stones (Ukkoskivi …), hearts, puzzle structures, props (barrels, boxes, tanks — dense, shown only zoomed in) — all from the game's own scripts (built once per seed, usually in the background before you press this). Press again to close the panel; the marks of the checked lines stay on the map">Wand / Items</button>
         <button id="fungal" title="Fungal shifts: the seed's 20 shifts, each with its source and target materials and the 5-minute cooldown timer. Calculated with Noitool's own engine (github.com/TwoAbove/noita-tools). Press again to close.">Fungal shifts</button>
         <button id="alchemy" title="Alchemy recipes: the seed's Lively Concoction and Draught of Midas (Alchemic Precursor) recipes — three materials each; the middle one is converted, a little of the other two is enough. Calculated with Noitool's own engine (github.com/TwoAbove/noita-tools). Press again to close.">Alchemy recipes</button>
         <button id="perks" title="Perk deck &amp; rerolls: the 7 holy mountains' perks, the whole shuffled perk deck, and what each reroll would give. Click a perk to mark it as picked (Extra Perk, Gamble and the perks that remove others change the later mountains), ↻ to reroll a row — the marks on the map follow. Your choices are saved per seed in this browser. The deck is the game's own (perk.lua), run on the generator. Press again to close.">Perks &amp; rerolls</button>
@@ -218,10 +273,11 @@
       <hr />
       <div class="btns"><button id="live" title="Live tracking (EXPERIMENTAL / UNRELEASED / WIP): show the player of a running Noita on the map, through the telemetry bridge (npm run dev:bridge)">live: off</button><button id="livefolder" style="display:none" title="Live tracking (EXPERIMENTAL / UNRELEASED / WIP) from your Noita save folder, with no program to run: pick your save00 folder once (the page only reads it; nothing is uploaded) and the page follows the position the Noita mod writes there. The same pick also loads your unlocks. Chromium browsers only.">live: save folder…</button><button id="regen" title="delete this seed's generated cache and regenerate from scratch">regen</button></div>
       <div class="note" id="hint">drag = pan · wheel = zoom (z <span id="zlabel"></span>)</div>
+      <button class="lnk" id="resetlayout" title="drag a card by its header to move it; drop it at a window edge to dock it there. This puts every card back where it starts (the layout is remembered in this browser)">reset layout</button>
       </div>
     </div>
     <div id="statusbox"><div id="status">enter a seed and hit load</div><div id="genbar" role="progressbar" aria-label="world generation"><i></i></div></div>
-    <div id="telemetry">
+    <div id="telemetry" class="panel">
       <div id="tl-browser" style="display:none;margin-bottom:6px"></div>
       <div id="tl-head" title="live tracking follows a running Noita — not released yet. Click to fold / unfold."><span id="tl-dot">●</span><span>LIVE TRACKING</span><span class="badge">EXPERIMENTAL · UNRELEASED · WIP</span><span id="tl-fold">+</span></div>
       <div id="tl-body" style="display:none">
@@ -232,7 +288,7 @@
         </div>
       </div>
     </div>
-    <div id="legend" style="position:fixed;top:8px;left:274px;z-index:10;color:#cde;background:rgba(10,14,20,.85);padding:6px 10px;border-radius:6px;font-size:12px;display:none;line-height:1.6">
+    <div id="legend" class="panel">
       <b style="color:#7fd97f">▪</b> wang generated&nbsp;&nbsp;
       <b style="color:#e05b5b">▪</b> unsupported atlas&nbsp;&nbsp;
       <b style="color:#f0a030">▪</b> no attempt accepted<br/>
@@ -240,10 +296,10 @@
       <b style="color:#ff5bd8">▪</b> Holy Mountain band&nbsp;&nbsp;
       <b style="color:#ffffff66">▯</b> chunk grid
     </div>
-    <div id="spawnpanel" style="display:none"></div>
-    <div id="fungalpanel" style="display:none"></div>
-    <div id="alchpanel" style="display:none"></div>
-    <div id="perkpanel" style="display:none"></div>
+    <div id="spawnpanel" class="panel" style="display:none"></div>
+    <div id="fungalpanel" class="panel" style="display:none"></div>
+    <div id="alchpanel" class="panel" style="display:none"></div>
+    <div id="perkpanel" class="panel" style="display:none"></div>
     <div id="searchbox" role="search">
       <div class="bar">
         <span class="mag">⌕</span>
@@ -256,7 +312,7 @@
       <div class="list" id="searchlist" role="listbox" hidden></div>
       <div class="note" id="searchnote" hidden></div>
     </div>
-    <div id="tip" style="position:fixed;z-index:20;pointer-events:none;color:#eef;background:rgba(8,10,16,.94);border:1px solid #456;padding:5px 8px;border-radius:5px;font-size:12px;line-height:1.45;word-break:break-word;overflow:hidden;display:none;width:max-content;max-width:min(420px,calc(100vw - 24px));max-height:calc(100vh - 24px)"></div>
+    <div id="tip"></div>
     <canvas id="cv"></canvas>
     <script type="module">
       // State machines: the bridge link = /live-link.mjs (src/generator/viewer/live-link.mjs);
@@ -268,6 +324,7 @@
       import { instantiateFungal, pickShifts, shiftRows, progressKey, parseProgress, toggleShift, cooldownLeft, fmtCooldown, MAX_SHIFTS } from "./genmap-fungal.mjs";
       import { instantiateAlchemy, pickAlchemy, recipeCards, ROLE_TEXT } from "./genmap-alchemy.mjs";
       import { simulate, deckView, rerollRow, undoReroll, togglePick, emptyState, perkSpawns, parseState, stateKey } from "./genmap-perks.mjs";
+      import { createPanels } from "./genmap-panels.mjs";
 import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, describeSave, NO_FLAGS_TEXT, SAVE_PATH_WINDOWS } from "./genmap-save.mjs";
       import { canPickFolder, pickSaveFolder, resolveSaveDirectory, flagPathsFromDirectory, hasReadPermission, openHandleStore, createFileLink, describeFile } from "./save-folder.mjs";
       import { SPAWN_CATS, MAX_ZF, setPerkMeta, iconSize, perkIconPath, spawnIconPath, spawnIconFrame, panelCats, defaultEnabled, enabledAtZoom, visible, hit, counts, tooltip, describeSpawnLoad } from "./genmap-spawns.mjs";
@@ -374,10 +431,10 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
         else genBar.removeAttribute("aria-valuenow");
       }
       let zones = null, showZones = false; // per-chunk tags
-      let hoverSpawn = null, spawnData = null, spawnOn = false, spawnPanelOpen = false, spawnEnabled = defaultEnabled(), spawnAsk = 0;
-      // the spawn overlay: spawnOn = the marks are drawn; spawnPanelOpen = the side panel is unfolded.
-      // The Wand / Items button walks open → fold (the marks STAY on the map) → off (item 11: open the
-      // panel, pick the items, fold it, keep watching the map).
+      let hoverSpawn = null, spawnData = null, spawnOn = false, spawnPanelOpen = false, spawnEnabled = defaultEnabled(), spawnAsk = 0, spawnLoading = null; // spawnLoading = the world (spawnKey) whose report is being built
+      // the spawn overlay: spawnOn = the marks are drawn; spawnPanelOpen = the Wand / Items panel (the category list) is shown.
+      // The Wand / Items button only toggles the PANEL. Its checked lines decide which marks are drawn: the first opening turns the overlay on
+      // (and loads the report); closing the panel never turns it off — the marks of the checked lines stay on the map.
       let epoch = 0; // server cache epoch (/gen/status) — busts the browser's immutable tile cache after a /gen/clear
       let captureOn = false; // capture-composite display layer (A10) — default OFF (user call 2026-10-21); the tile URL carries an explicit ?c=1/0 either way
       let marker = null, followMarker = false; // marker = last telemetry position (kept when live goes off)
@@ -445,9 +502,9 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
         const on = isLive();
         const viaBridge = on && link === bridgeLink, viaFolder = on && link === folderLink;
         liveBtn.textContent = `live: ${viaBridge ? "ON" : "off"}`;
-        liveBtn.style.background = viaBridge ? "#2c5a2c" : "#1c2b3a";
+        liveBtn.classList.toggle("on", viaBridge);
         liveFolderBtn.textContent = viaFolder ? "live: save folder ON" : "live: save folder…";
-        liveFolderBtn.style.background = viaFolder ? "#2c5a2c" : "#1c2b3a";
+        liveFolderBtn.classList.toggle("on", viaFolder);
       }
 
       function onTelemetry(t) {
@@ -579,7 +636,7 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
           k.k === "perk" ? `<img src="${assetUrl(perkIconPath("EXTRA_HP"))}" style="width:14px;height:14px;image-rendering:pixelated">`
           : k.k === "orb" ? `<span style="display:inline-block;width:16px;height:20px;image-rendering:pixelated;background:url(${assetUrl("items_gfx/orbs/orb_00.png")}) 0 0/112px 20px"></span>`
           : `<span style="color:${k.color};font-size:14px">${k.glyph}</span>`;
-        spawnPanel.innerHTML = `<div class="head"><h3>WAND / ITEMS</h3><span class="total">${total ?? "…"}</span></div>` +
+        spawnPanel.innerHTML = `<div class="head"><h3>WAND / ITEMS</h3><span class="total">${total ?? "…"}</span><button class="x" title="close">✕</button></div>` +
           `<div class="lnks"><button class="lnk" data-all="1">all</button><button class="lnk" data-none="1">none</button></div>` +
           panelCats().map((k) => {
             const on = spawnEnabled.has(k.k), n = spawnData ? c[k.k] ?? 0 : null;
@@ -587,6 +644,7 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
           }).join("") +
           (spawnData ? "" : `<div class="dimline">${spawnProg ? `${spawnProg.text}</div><div class="bar"><i style="width:${spawnProg.pct}%"></i>` : "loading…"}</div>`) +
           (spawnData?.errors?.length ? `<div class="err">${spawnData.errors.length} script errors</div>` : "");
+        spawnPanel.querySelector(".x").onclick = () => setSpawnPanelOpen(false);
         const setAll = (on) => { spawnEnabled = new Set([...(on ? panelCats() : []).map((k) => k.k), "teleporter"]); renderSpawnPanel(); draw(); };
         for (const b of spawnPanel.querySelectorAll("button.lnk")) b.onclick = () => setAll(b.dataset.all === "1");
         for (const cb of spawnPanel.querySelectorAll("input")) cb.onchange = () => {
@@ -613,26 +671,27 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
       function loadSpawns() {
         const asked = ++spawnAsk, forSeed = seed;
         spawnData = null;
+        spawnLoading = spawnKey();
         spawnProg = null;
         renderSpawnPanel();
         setNotice("loading wands / items…");
         const query = `?unlocks=${unlocksSel.value}&ng=${ngValue()}&pw=${pwValue()}${modeQ()}`;
         pollSpawnProgress(asked, forSeed, query);
         apiFetch(`/gen/spawns/${forSeed}${query}`).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
-          .then((d) => { if (asked === spawnAsk && forSeed === seed) { spawnData = d; spawnProg = null; setPerkMeta(d.perkDeck?.perks); loadPerkState(); if (perkOpen) renderPerks(); setNotice(`${d.gameMode ? `${d.gameMode} · ` : ""}${d.ng ? `NG+${d.ng} · ` : ""}${d.pw ? `${pwName(d.pw)} · ` : ""}${d.count} wands / items loaded`); renderSpawnPanel(); draw(); } })
-          .catch((e) => { if (asked === spawnAsk) setNotice(`wands / items overlay failed: ${e.message}`); });
+          .then((d) => { if (asked === spawnAsk && forSeed === seed) { spawnData = d; spawnLoading = null; spawnProg = null; setPerkMeta(d.perkDeck?.perks); loadPerkState(); if (perkOpen) renderPerks(); setNotice(`${d.gameMode ? `${d.gameMode} · ` : ""}${d.ng ? `NG+${d.ng} · ` : ""}${d.pw ? `${pwName(d.pw)} · ` : ""}${d.count} wands / items loaded`); renderSpawnPanel(); draw(); } })
+          .catch((e) => { if (asked === spawnAsk) { spawnLoading = null; setNotice(`wands / items overlay failed: ${e.message}`); } });
       }
-      spawnsBtn.onclick = () => {
-        if (!spawnOn) { spawnOn = true; spawnPanelOpen = true; } // 1st press: on + panel open
-        else if (spawnPanelOpen) spawnPanelOpen = false; // 2nd press: fold the panel, the marks stay
-        else spawnOn = false; // 3rd press: the overlay off entirely
-        spawnPanel.style.display = spawnOn && spawnPanelOpen ? "block" : "none";
-        placeFungalPanel(); placeAlchPanel();
-        spawnsBtn.classList.toggle("on", spawnOn);
-        if (!spawnPanelOpen) tip.style.display = "none";
-        if (spawnOn && !spawnData) loadSpawns();
+      const spawnKey = () => `${seed}|${unlocksSel.value}|${ngValue()}|${pwValue()}|${modeValue()}`;
+      const ensureSpawns = () => { if (!spawnData && spawnLoading !== spawnKey()) loadSpawns(); }; // the report of THIS world being built is not asked for again by a second opener (the panel, the perks)
+      function setSpawnPanelOpen(open) {
+        spawnPanelOpen = open;
+        if (open) spawnOn = true; // the first opening turns the overlay on; it stays on when the panel closes
+        spawnPanel.style.display = open ? "block" : "none";
+        spawnsBtn.classList.toggle("on", open);
+        if (open) ensureSpawns();
         draw();
-      };
+      }
+      spawnsBtn.onclick = () => setSpawnPanelOpen(!spawnPanelOpen);
       // MY SAVE in the browser: no save folder to read, so the visitor picks one (<input webkitdirectory>); only the file names of its
       // persistent/flags are read (genmap-save.mjs) and handed to the in-page generator (browserGen.setSaveFlags). Kept in localStorage.
       const saveRow = document.getElementById("saverow"), savePick = document.getElementById("savepick"), loadSaveBtn = document.getElementById("loadsave");
@@ -933,13 +992,6 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
         apiFetch("/fungal/materials").then((r) => { if (!r.ok) throw new Error(`materials: HTTP ${r.status}`); return r.json(); }),
       ]).then(([wasm, table]) => ({ wasm, table, ids: table.map((m) => m.id) })).catch((e) => { fungalEngine = null; throw e; }));
       const fungalProgress = () => parseProgress(localStorage.getItem(progressKey(seed)));
-      // the panel sits at the top right; with the Wand / Items panel open it moves to that panel's left
-      function placeFungalPanel() { fungalPanel.style.right = spawnOn && spawnPanelOpen ? "246px" : "8px"; placeAlchPanel(); }
-      // the alchemy panel takes the same slot; with the Fungal panel open too it moves to that panel's left
-      function placeAlchPanel() {
-        alchPanel.style.right = (spawnOn && spawnPanelOpen ? 246 : 8) + (fungalOpen ? 368 : 0) + "px";
-        perkPanel.style.right = (spawnOn && spawnPanelOpen ? 246 : 8) + (fungalOpen ? 368 : 0) + (alchOpen ? 308 : 0) + "px";
-      }
       const swatch = (g) => `<span class="sw" style="background:${g.color ?? "transparent"}"></span>`;
       const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1); // Noitool's names mix cases ("water", "Peat")
       const mat = (g) => `<div class="m" title="${esc(g.ids.join(", "))}">${swatch(g)}${esc(cap(g.name))}</div>`;
@@ -991,8 +1043,7 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
         fungalOpen = on;
         fungalBtn.classList.toggle("on", on);
         fungalPanel.style.display = on ? "block" : "none";
-        placeAlchPanel();
-        if (on) { placeFungalPanel(); renderFungal(); } else { clearInterval(fungalTimer); fungalTimer = null; }
+        if (on) renderFungal(); else { clearInterval(fungalTimer); fungalTimer = null; }
       }
       fungalBtn.onclick = () => setFungalOpen(!fungalOpen);
 
@@ -1028,7 +1079,7 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
         alchOpen = on;
         alchBtn.classList.toggle("on", on);
         alchPanel.style.display = on ? "block" : "none";
-        if (on) { placeAlchPanel(); renderAlchemy(); }
+        if (on) renderAlchemy();
       }
       alchBtn.onclick = () => setAlchOpen(!alchOpen);
 
@@ -1043,7 +1094,7 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
         perkState = next;
         try { localStorage.setItem(perkKey(), JSON.stringify(next)); } catch { /* storage off: the choices last for this visit */ }
         renderPerks();
-        if (spawnOn && spawnPanelOpen) renderSpawnPanel(); // Extra Perk changes the perk count
+        if (spawnPanelOpen) renderSpawnPanel(); // Extra Perk changes the perk count
         draw();
       }
       function renderPerks() {
@@ -1074,7 +1125,7 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
         const deck = deckView(pd, perkState).map((d, i) => `<li class="${d.gone ? "gone" : d.dealt || d.rerolled ? "dealt" : ""}">${icon(d.id)}${esc(nm(d.id))}${d.dealt ? `<span class="tag">dealt</span>` : ""}${d.rerolled ? `<span class="tag">reroll</span>` : ""}${d.gone ? `<span class="tag">picked</span>` : ""}</li>`).join("");
         perkPanel.innerHTML = head + `<div class="sub">seed ${seed} · click a perk to mark it picked · ↻ rerolls the row · <button class="lnk" data-reset="1">reset</button></div>` + mounts +
           `<details><summary>Perk deck (${pd.deck.length})</summary><div class="sub">dealt from the top, three a mountain; a reroll takes from the bottom. "picked" perks are skipped from then on.</div><ol class="deck">${deck}</ol></details>` +
-          `<div class="foot">${spawnOn ? "" : "Turn on <b>Wand / Items</b> to see these perks on the map. "}The deck is the game's own (perk.lua, run here); picks and rerolls are replayed the way the game's scripts do. Saved per seed in this browser.</div>`;
+          `<div class="foot">${spawnOn ? "" : "Open <b>Wand / Items</b> to see these perks on the map. "}The deck is the game's own (perk.lua, run here); picks and rerolls are replayed the way the game's scripts do. Saved per seed in this browser.</div>`;
         wire();
         for (const b of perkPanel.querySelectorAll("button.pk")) b.onclick = () => { if (!b.classList.contains("gamble")) setPerkState(togglePick(perkState, +b.dataset.r, +b.dataset.i)); };
         for (const b of perkPanel.querySelectorAll("button[data-reroll]")) b.onclick = () => setPerkState(rerollRow(perkState, +b.dataset.reroll));
@@ -1086,8 +1137,7 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
         perkOpen = on;
         perkBtn.classList.toggle("on", on);
         perkPanel.style.display = on ? "block" : "none";
-        placeAlchPanel();
-        if (on) { if (!spawnData) loadSpawns(); renderPerks(); }
+        if (on) { ensureSpawns(); renderPerks(); }
       }
       perkBtn.onclick = () => setPerkOpen(!perkOpen);
 
@@ -1100,13 +1150,13 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
       document.getElementById("load").onclick = load;
       seedInput.addEventListener("keydown", (e) => e.key === "Enter" && load());
 
-      // the WORLD menu folds onto its header (click the title)
-      const uiTitle = document.getElementById("uititle"), uiBody = document.getElementById("uibody"), uiFold = document.getElementById("uifold");
-      uiTitle.onclick = () => {
-        const folded = uiBody.style.display !== "none";
-        uiBody.style.display = folded ? "none" : "";
-        uiFold.textContent = folded ? "+" : "−";
-      };
+      // THE CARDS (genmap-panels.mjs): WORLD, Wand / Items, Fungal, Alchemy, Perks, the zones key — each drags by its header, docks to a window
+      // edge, folds onto its header and is remembered. The page shows / hides / re-renders a card as ever (style.display, innerHTML); the module
+      // watches that and re-stacks the docked ones (the right-hand cards used to sit in fixed slots, placeFungalPanel / placeAlchPanel).
+      const panels = createPanels({ window, document, storage: (() => { try { return localStorage; } catch { return null; } })() });
+      for (const id of ["ui", "spawnpanel", "fungalpanel", "alchpanel", "perkpanel"]) panels.register(id, document.getElementById(id));
+      panels.register("legend", legend, { handle: null });
+      document.getElementById("resetlayout").onclick = () => panels.reset();
 
       let dragging = false, last = null;
       cv.addEventListener("mousedown", (e) => { dragging = true; setFollow(false); zAnchor = null; last = [e.clientX, e.clientY]; cv.classList.add("dragging"); });
@@ -1135,6 +1185,7 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
         last = [e.clientX, e.clientY];
         draw();
       });
+      cv.addEventListener("mouseleave", () => { tip.style.display = "none"; });
       cv.addEventListener("wheel", (e) => {
         e.preventDefault();
         // the wheel deltas: the line-mode multiply, the trackpad pixel-mode = tiny —

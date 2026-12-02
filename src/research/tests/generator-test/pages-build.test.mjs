@@ -28,8 +28,8 @@ describe("the built Pages site", () => {
     expect(exists("static-tiles")).toBe(false);
     expect(exists("noitamap")).toBe(false);
   });
-  test("the page's modules sit next to it: the 10 viewer modules + the two generator entries, with stable names", () => {
-    for (const f of ["live-link.mjs", "genmap-viewer.mjs", "genmap-spawns.mjs", "genmap-tooltip.mjs", "genmap-fungal.mjs", "genmap-alchemy.mjs", "genmap-perks.mjs", "genmap-save.mjs", "genmap-search.mjs", "save-folder.mjs", "generator-client.js", "generator-worker.js"]) expect(exists(f), f).toBe(true);
+  test("the page's modules sit next to it: the 11 viewer modules + the two generator entries, with stable names", () => {
+    for (const f of ["live-link.mjs", "genmap-viewer.mjs", "genmap-spawns.mjs", "genmap-tooltip.mjs", "genmap-fungal.mjs", "genmap-alchemy.mjs", "genmap-perks.mjs", "genmap-panels.mjs", "genmap-save.mjs", "genmap-search.mjs", "save-folder.mjs", "generator-client.js", "generator-worker.js"]) expect(exists(f), f).toBe(true);
     expect(read("generator-client.js")).toContain("createBrowserGenerator");
   });
   test("every chunk the two entries import exists (relative to them)", () => {
@@ -53,6 +53,20 @@ describe("the built Pages site", () => {
     for (const f of ["game-data/noita-data.pack", "game-data/manifest.json", "game-data/LICENSE-noita-tools.txt", "fungal/FungalShift.wasm", "fungal/Alchemy.wasm", "fungal/materials", "fungal/LICENSE-noita-tools.txt"]) expect(exists(f), f).toBe(true);
     expect(fs.readFileSync(path.join(out, "game-data/noita-data.pack")).equals(fs.readFileSync(path.join(repoRoot, "public/game-data/noita-data.pack")))).toBe(true);
     expect(JSON.parse(read("fungal/materials")).length).toBeGreaterThan(50);
+  });
+  test("Montserrat is self-hosted: the woff2 + its OFL notice ship, the page's @font-face points at them (relative, so the Pages base path works), no font CDN is asked", () => {
+    for (const f of ["fonts/montserrat-latin-wght-normal.woff2", "fonts/OFL-Montserrat.txt"]) expect(exists(f), f).toBe(true);
+    const woff2 = fs.readFileSync(path.join(out, "fonts/montserrat-latin-wght-normal.woff2"));
+    expect(woff2.subarray(0, 4).toString("latin1")).toBe("wOF2"); // a real woff2, not an HTML error page saved under its name
+    expect(woff2.length).toBeGreaterThan(20_000);
+    expect(read("fonts/OFL-Montserrat.txt")).toMatch(/SIL OPEN FONT LICENSE Version 1\.1/);
+    const html = read("genmap.html");
+    const face = html.match(/@font-face\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(face).toContain('font-family: "Montserrat"');
+    expect(face).toContain('url("fonts/montserrat-latin-wght-normal.woff2")'); // relative: under /noita-livemap/ on Pages, at the root from the genmap server
+    expect(face).toMatch(/font-display:\s*swap/);
+    expect(html).not.toMatch(/fonts\.googleapis|fonts\.gstatic|use\.typekit|cdn\.jsdelivr|unpkg\.com/);
+    expect(html).not.toMatch(/(?:src|href)\s*=\s*["']https?:\/\/(?!github\.com)/); // no external asset at all (the Noitool link in the panels is an <a>, built at run time)
   });
   test("the page does not ask the server for anything in the browser build: its fetches go through apiFetch / the generator client", () => {
     const html = read("genmap.html");

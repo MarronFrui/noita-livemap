@@ -197,6 +197,12 @@ const VIEWER_MODULES = {
   "/save-folder.mjs": path.join(repoRoot, "src/generator/viewer/save-folder.mjs"), // the save folder as a live handle (File System Access API): unlock flags + live position, no bridge
 };
 
+// the files of public/ the page asks for next to its modules: Montserrat (SIL OFL 1.1, self-hosted — no request leaves the site) + its licence
+const STATIC_FILES = {
+  "/fonts/montserrat-latin-wght-normal.woff2": { file: path.join(repoRoot, "public/fonts/montserrat-latin-wght-normal.woff2"), type: "font/woff2" },
+  "/fonts/OFL-Montserrat.txt": { file: path.join(repoRoot, "public/fonts/OFL-Montserrat.txt"), type: "text/plain; charset=utf-8" },
+};
+
 // spawn reports (lib/spawn-report.mjs, built by spawn-job.mjs): one per (seed, unlock mode, ng, pw), cached
 let spellMeta = null;
 let fungalMaterials = null; // the fungal shift panel's material table (Noitool's data, fungal-assets.mjs)
@@ -371,6 +377,12 @@ const server = http.createServer(async (req, res) => {
       if (!a) { res.writeHead(404).end("no such asset"); return; }
       res.writeHead(200, { "Content-Type": a.type, "Cache-Control": "public, max-age=86400" });
       res.end(a.body);
+      return;
+    }
+    if (STATIC_FILES[url.pathname]) { // the page's font (OFL notice beside it)
+      const f = STATIC_FILES[url.pathname];
+      res.writeHead(200, { "Content-Type": f.type, "Cache-Control": "public, max-age=86400" });
+      res.end(fs.readFileSync(f.file));
       return;
     }
     if (VIEWER_MODULES[url.pathname]) {

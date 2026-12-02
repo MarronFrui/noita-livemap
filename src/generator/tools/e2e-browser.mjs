@@ -63,7 +63,7 @@ const scenarios = {
     await until(page, "the game data + the world", IDLE);
     const s = await canvasStats(page);
     assert(s.lit / s.samples > 0.15 && s.colours > 12, `the canvas looks empty: ${JSON.stringify(s)}`);
-    const panel = await page.evaluate(() => document.getElementById("tl-info")?.textContent ?? "");
+    const panel = await page.evaluate(() => document.getElementById("telemetry")?.textContent ?? ""); // the whole box: its text is in the DOM folded or not
     assert(/runs in your browser/.test(panel) && /belong to Nolla Games/.test(panel) && /not affiliated with Nolla Games/.test(panel), `browser panel / disclaimer missing: ${panel.slice(0, 200)}`);
     await shot(page, "01-map");
     return page;
@@ -84,6 +84,20 @@ const scenarios = {
     assert(info.total > 1000 && info.orbs === 11 && info.wands > 100 && info.chests > 20 && info.perks > 5, `the report looks wrong: ${JSON.stringify(info)}`); // seed 8675309: 4010 spawns, 11 orbs
     assert(info.imgs >= 1 && info.loaded === info.imgs && info.blob === info.imgs, `panel icons are not all served from the pack: ${JSON.stringify(info)}`);
     await shot(page, "02-spawns");
+    // the button only toggles the PANEL: closing it keeps the marks of the checked lines on the map (a redraw is forced by a resize event)
+    const panelShown = () => page.evaluate(() => getComputedStyle(document.getElementById("spawnpanel")).display !== "none");
+    const marks = () => page.evaluate(() => { window.dispatchEvent(new Event("resize")); return document.getElementById("cv").toDataURL(); });
+    for (let i = 0; i < 3; i++) { await page.mouse.move(640, 400); await page.mouse.wheel(0, -240); await sleep(150); } // wheel up = zoom in: marks are large and dense enough to be in view
+    await until(page, "the zoom to settle", IDLE, { timeout: 120_000 });
+    const withPanel = await marks();
+    await page.click("#spawns");
+    assert(!(await panelShown()), "the second press of Wand / Items did not close the panel");
+    assert((await marks()) === withPanel, "closing the Wand / Items panel changed the map: the marks of the checked lines must stay");
+    await page.click("#spawns");
+    assert(await panelShown(), "the third press did not reopen the panel");
+    await page.click('#spawnpanel button[data-none="1"]');
+    assert((await marks()) !== withPanel, "unchecking every line left the marks on the map (or none were in view to begin with)");
+    await page.click('#spawnpanel button[data-all="1"]');
     return page;
   },
 
@@ -161,6 +175,47 @@ const scenarios = {
     assert(await page.evaluate(() => document.querySelector('#perkpanel button.pk[data-r="0"][data-i="0"]').classList.contains("picked")), "the pick was not remembered");
     await page.click("[data-reset]"); // reset: back to the game's own rows
     assert(JSON.stringify(await rows()) === JSON.stringify(before), "reset did not restore the game's rows");
+    return page;
+  },
+
+  async "cards: drag one by its header, dock it to the left / top edge, fold it, keep the layout across a reload, reset it"() {
+    const page = await openPage("?seed=8675309");
+    await until(page, "the cards to be wired", () => !!document.querySelector("#ui .pfold"), { timeout: 120_000 });
+    const rect = (id) => page.evaluate((i) => { const el = document.getElementById(i), cs = getComputedStyle(el); if (cs.display === "none") return null; const b = el.getBoundingClientRect(); return { x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height), folded: el.classList.contains("folded") }; }, id);
+    const rects = async () => Object.fromEntries(await Promise.all(["ui", "telemetry", "fungalpanel", "alchpanel"].map(async (id) => [id, await rect(id)])));
+    const overlapping = (r) => { const v = Object.entries(r).filter(([, b]) => b), out = []; for (let i = 0; i < v.length; i++) for (let j = i + 1; j < v.length; j++) { const [a, A] = v[i], [b, B] = v[j]; if (A.x < B.x + B.w && B.x < A.x + A.w && A.y < B.y + B.h && B.y < A.y + A.h) out.push(`${a} / ${b}`); } return out; };
+    const head = async (id) => page.evaluate((i) => { const r = document.querySelector(`#${i} .head`).getBoundingClientRect(); return { x: r.left + 24, y: r.top + r.height / 2 }; }, id);
+    const drag = async (id, to) => { const h = await head(id); await page.mouse.move(h.x, h.y); await page.mouse.down(); await page.mouse.move(h.x + 12, h.y + 12, { steps: 3 }); await page.mouse.move(to.x, to.y, { steps: 10 }); await sleep(300); const duringPan = await page.evaluate(() => document.getElementById("cv").classList.contains("dragging")); await page.mouse.up(); await sleep(450); assert(!duringPan, "dragging a card panned the map"); };
+    await page.click("#fungal"); await page.click("#alchemy");
+    await until(page, "the two panels", () => document.querySelectorAll("#fungalpanel tr").length >= 10 && /lively|midas|precursor/i.test(document.getElementById("alchpanel")?.textContent ?? ""));
+    await sleep(500);
+    let r = await rects();
+    assert(r.ui.x === 8 && r.ui.y === 8, `WORLD is not top-left by default: ${JSON.stringify(r.ui)}`);
+    assert(r.fungalpanel.x + r.fungalpanel.w <= 1280 - 8 + 1 && r.fungalpanel.x > 640, `Fungal shifts is not docked on the right by default: ${JSON.stringify(r.fungalpanel)}`);
+    assert(overlapping(r).length === 0, `cards overlap by default: ${overlapping(r)}`);
+    await drag("ui", { x: 640, y: 380 }); // free floating
+    r = await rects();
+    assert(r.ui.x > 300 && r.ui.y > 100, `WORLD did not move to where it was dropped: ${JSON.stringify(r.ui)}`);
+    await drag("fungalpanel", { x: 6, y: 300 }); // the left edge
+    await drag("alchpanel", { x: 700, y: 4 }); // the top edge
+    r = await rects();
+    assert(r.fungalpanel.x === 8 && r.alchpanel.y === 8, `the cards did not dock to the left / top edge: ${JSON.stringify([r.fungalpanel, r.alchpanel])}`);
+    assert(overlapping({ fungalpanel: r.fungalpanel, alchpanel: r.alchpanel, telemetry: r.telemetry }).length === 0, `docked cards overlap: ${overlapping(r)}`);
+    await shot(page, "03c-cards");
+    await page.click("#alchpanel .pfold"); await sleep(400); // fold it onto its header
+    const folded = await rect("alchpanel");
+    assert(folded.folded && folded.h < 60, `the card did not fold onto its header: ${JSON.stringify(folded)}`);
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("noita-livemap:panels")).panels);
+    assert(saved.fungalpanel.dock === "left" && saved.alchpanel.dock === "top" && saved.alchpanel.folded === true && saved.ui.dock === null, `the layout was not saved: ${JSON.stringify(saved).slice(0, 300)}`);
+    const before = await rects();
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await until(page, "the cards to be wired", () => !!document.querySelector("#ui .pfold"), { timeout: 120_000 });
+    await page.click("#fungal"); await page.click("#alchemy"); await sleep(800);
+    const after = await rects();
+    assert(JSON.stringify([after.ui, after.fungalpanel, after.alchpanel]) === JSON.stringify([before.ui, before.fungalpanel, before.alchpanel]), `the layout was not remembered across a reload: ${JSON.stringify(before)} vs ${JSON.stringify(after)}`);
+    await page.click("#resetlayout"); await sleep(500);
+    r = await rects();
+    assert(r.ui.x === 8 && r.ui.y === 8 && r.fungalpanel.x > 640 && !r.alchpanel.folded, `reset layout did not restore the first-visit layout: ${JSON.stringify(r)}`);
     return page;
   },
 

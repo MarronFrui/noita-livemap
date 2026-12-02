@@ -109,6 +109,8 @@ the game data). Contributor and agent guidance: `AGENTS.md`; the research method
   1,191 of 1,200, the rest being Telescope's merging of duplicates). Early on three engine functions (the Lua `Random` rounding,
   `RandomDistribution`, `GetRandomActionWithType`) were modelled on Telescope's; they were later replaced by versions read from the game's
   executable, with the same results (`src/research/ISSUES.md` A26). The game-assets disclaimer below uses Telescope's wording.
+- Font: [Montserrat](https://github.com/JulietaUla/Montserrat) by The Montserrat Project Authors (SIL Open Font License 1.1), self-hosted
+  in `public/fonts/` with its licence (`OFL-Montserrat.txt`); the page asks no font CDN.
 - Libraries: [fengari](https://github.com/fengari-lua/fengari) (Lua 5.3 in JavaScript, MIT) runs the game's own scripts;
   [pngjs](https://github.com/pngjs/pngjs) (MIT); [sharp](https://github.com/lovell/sharp) (Apache-2.0, dev tooling).
 - All game assets (biome maps, Wang tiles, pixel scenes, sprites, images, icons, and translations) belong to Nolla Games.
