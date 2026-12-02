@@ -66,6 +66,16 @@ const scenarios = {
     const panel = await page.evaluate(() => document.getElementById("telemetry")?.textContent ?? ""); // the whole box: its text is in the DOM folded or not
     assert(/runs in your browser/.test(panel) && /belong to Nolla Games/.test(panel) && /not affiliated with Nolla Games/.test(panel), `browser panel / disclaimer missing: ${panel.slice(0, 200)}`);
     await shot(page, "01-map");
+    // the whole info box folds onto its header line (its text stays in the DOM: the disclaimer is read from there)
+    const boxH = () => page.evaluate(() => Math.round(document.getElementById("telemetry").getBoundingClientRect().height));
+    const open = await boxH();
+    await page.click("#tl-top .pfold"); await sleep(300);
+    const folded = await boxH();
+    assert(folded < 60 && folded < open, `the info box did not fold onto one line: ${open} px -> ${folded} px`);
+    assert(/belong to Nolla Games/.test(await page.evaluate(() => document.getElementById("telemetry").textContent)), "the disclaimer left the DOM when the box folded");
+    await shot(page, "01b-map-box-folded");
+    await page.click("#tl-top .pfold"); await sleep(300);
+    assert((await boxH()) === open, "the info box did not unfold again");
     return page;
   },
 
@@ -87,8 +97,7 @@ const scenarios = {
     // the button only toggles the PANEL: closing it keeps the marks of the checked lines on the map (a redraw is forced by a resize event)
     const panelShown = () => page.evaluate(() => getComputedStyle(document.getElementById("spawnpanel")).display !== "none");
     const marks = () => page.evaluate(() => { window.dispatchEvent(new Event("resize")); return document.getElementById("cv").toDataURL(); });
-    for (let i = 0; i < 3; i++) { await page.mouse.move(640, 400); await page.mouse.wheel(0, -240); await sleep(150); } // wheel up = zoom in: marks are large and dense enough to be in view
-    await until(page, "the zoom to settle", IDLE, { timeout: 120_000 });
+    await until(page, "the map to settle", IDLE, { timeout: 120_000 }); // the start view of seed 8675309 has marks in it (the screenshot above)
     const withPanel = await marks();
     await page.click("#spawns");
     assert(!(await panelShown()), "the second press of Wand / Items did not close the panel");

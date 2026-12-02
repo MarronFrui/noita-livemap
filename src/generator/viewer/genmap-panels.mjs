@@ -32,7 +32,7 @@ export const DEFAULT_PANELS = [
   { id: "fungalpanel", dock: "right", order: 1 },
   { id: "alchpanel", dock: "right", order: 2 },
   { id: "perkpanel", dock: "right", order: 3 },
-  { id: "legend", dock: null, x: 284, y: MARGIN },
+  { id: "legend", dock: null, x: 292, y: MARGIN },
 ];
 
 const cardState = (d) => ({ dock: d.dock ?? null, order: d.order ?? 0, x: d.dock ? null : d.x ?? MARGIN, y: d.dock ? null : d.y ?? MARGIN, folded: !!d.folded });
@@ -60,6 +60,15 @@ export function parseLayout(text) {
     };
   }
   return layout;
+}
+
+/** The ids a stored layout names. A card not among them was never touched by this visitor: its first-visit state is the page's to refine
+ *  (`register(…, { folded })`), a stored choice always wins. */
+export function storedPanelIds(text) {
+  try {
+    const raw = JSON.parse(text ?? "null");
+    return raw && typeof raw === "object" && raw.panels && typeof raw.panels === "object" ? Object.keys(raw.panels) : [];
+  } catch { return []; }
 }
 
 export function serializeLayout(layout) {
@@ -209,14 +218,16 @@ const INTERACTIVE = "button, a, input, select, textarea, label, summary";
 
 /**
  * Drive the cards of one page. `env` = { window, document, storage } (the page's own; a test passes fakes).
- *   panels.register(id, el, { handle = ".head", foldOnClick = true, dock, order, x, y }) — a card: `handle` is the header selector (a direct child of
- *     `el`; null = the whole card drags, no fold); the page's own show / hide (`el.style.display`) and re-render (`el.innerHTML = …`) are watched;
- *     the options are the layout of a card the module does not know yet.
+ *   panels.register(id, el, { handle = ".head", foldOnClick = true, folded, dock, order, x, y }) — a card: `handle` is the header selector (a direct
+ *     child of `el`; null = the whole card drags, no fold); the page's own show / hide (`el.style.display`) and re-render (`el.innerHTML = …`) are
+ *     watched; `folded` is the page's first-visit state of the card (a stored choice wins; reset() returns to it); dock / order / x / y are the
+ *     layout of a card the module does not know yet.
  *   panels.reflow(), .reset(), .setFolded(id, on), .isFolded(id), .layout()
  */
 export function createPanels({ window: win, document: doc, storage = null, key = PANELS_STORAGE_KEY } = {}) {
   let layout = defaultLayout();
-  try { layout = parseLayout(storage?.getItem(key)); } catch { /* storage off: this visit only */ }
+  let touched = new Set(); // the cards the stored layout names
+  try { const text = storage?.getItem(key); layout = parseLayout(text); touched = new Set(storedPanelIds(text)); } catch { /* storage off: this visit only */ }
   const entries = new Map();
   const stack = []; // ids, the front-most last
   let raf = 0, drag = null, press = null, snapEl = null;
@@ -345,9 +356,10 @@ export function createPanels({ window: win, document: doc, storage = null, key =
     else if (!cancelled && e.foldOnClick && e.handle) setFolded(e.id, !isFolded(e.id)); // a plain click on the header
   }
 
-  function register(id, el, { handle = ".head", foldOnClick = true, ...dflt } = {}) {
+  function register(id, el, { handle = ".head", foldOnClick = true, folded, ...dflt } = {}) {
     if (!layout.panels[id]) layout = { ...layout, panels: { ...layout.panels, [id]: cardState(dflt.dock !== undefined || dflt.x !== undefined ? dflt : { dock: "right", order: 99 }) } };
-    const e = { id, el, handle, foldOnClick, placed: null, settled: false, wasVisible: false, fold: null };
+    if (folded !== undefined && !touched.has(id)) layout = foldPanel(layout, id, folded);
+    const e = { id, el, handle, foldOnClick, foldedDefault: folded, placed: null, settled: false, wasVisible: false, fold: null };
     entries.set(id, e);
     stack.push(id);
     decorate(e);
@@ -375,6 +387,15 @@ export function createPanels({ window: win, document: doc, storage = null, key =
     layout: () => layout,
     isFolded,
     setFolded,
-    reset() { layout = defaultLayout(); for (const e of entries.values()) e.el.classList.toggle("folded", false); save(); schedule(); },
+    reset() {
+      layout = defaultLayout();
+      for (const e of entries.values()) {
+        if (e.foldedDefault !== undefined) layout = foldPanel(layout, e.id, e.foldedDefault);
+        e.el.classList.toggle("folded", isFolded(e.id));
+        e.fold?.setAttribute("aria-expanded", String(!isFolded(e.id)));
+      }
+      save();
+      schedule();
+    },
   };
 }

@@ -5,7 +5,7 @@
 import { describe, test, expect } from "vitest";
 import {
   PANELS_STORAGE_KEY, EDGES, MARGIN, INSETS, SNAP_DISTANCE, DRAG_SLOP, DEFAULT_PANELS,
-  defaultLayout, parseLayout, serializeLayout, foldPanel, moveToFloat, moveToDock, dockedIds,
+  defaultLayout, parseLayout, serializeLayout, storedPanelIds, foldPanel, moveToFloat, moveToDock, dockedIds,
   floatRect, flowDocks, placePanels, snapEdge, dropTarget, dockedRects, createPanels,
 } from "../../../generator/viewer/genmap-panels.mjs";
 
@@ -20,7 +20,7 @@ describe("the first-visit layout: the page as it always looked", () => {
     expect(l.panels.ui).toMatchObject({ dock: "left", order: 0, folded: false });
     expect(l.panels.telemetry).toMatchObject({ dock: "bottom" });
     expect(dockedIds(l, "right")).toEqual(["spawnpanel", "fungalpanel", "alchpanel", "perkpanel"]);
-    expect(l.panels.legend).toMatchObject({ dock: null, x: 284, y: MARGIN });
+    expect(l.panels.legend).toMatchObject({ dock: null, x: 292, y: MARGIN }); // right of WORLD (8 + 276 wide + a gap)
     expect(Object.keys(l.panels)).toEqual(DEFAULT_PANELS.map((d) => d.id));
   });
   test("placed in a normal window: WORLD top-left, the first right card top-right, nothing overlaps, everything is on-screen", () => {
@@ -388,7 +388,7 @@ describe("createPanels: dragging", () => {
     expect(keep.el.cls.has("folded")).toBe(false);
     const legend = w.mk("legend", { w: 200, h: 100 }, { head: false });
     press(legend, 300, 30, legend.el); mv(legend, 500, 300); rel(legend, 500, 300);
-    expect(stored(w).panels.legend).toMatchObject({ dock: null, x: 500 - (300 - 284), y: 300 - 22 });
+    expect(stored(w).panels.legend).toMatchObject({ dock: null, x: 500 - (300 - 292), y: 300 - 22 });
   });
 });
 
@@ -413,6 +413,28 @@ describe("createPanels: it remembers", () => {
     expect(w2.panels.layout()).toEqual(defaultLayout());
     expect(spawn2.el.cls.has("folded")).toBe(false);
     expect(stored(w2).panels.ui).toEqual({ dock: "left", order: 0, folded: false });
+  });
+  test("a card's first-visit fold is the page's to set (register `folded`): a stored choice wins, reset returns to the page's default", () => {
+    const w1 = world();
+    const box = w1.mk("telemetry", { w: 320, h: 120 }, { folded: true }); // e.g. the server build: its box starts on its header
+    expect(box.el.cls.has("folded")).toBe(true);
+    expect(w1.store.has(PANELS_STORAGE_KEY)).toBe(false); // a default is not a choice: nothing saved yet
+    w1.panels.setFolded("telemetry", false); // the visitor opens it
+    const saved = w1.store.get(PANELS_STORAGE_KEY);
+    expect(storedPanelIds(saved)).toContain("telemetry");
+    const w2 = world({ stored: saved });
+    const again = w2.mk("telemetry", { w: 320, h: 120 }, { folded: true });
+    expect(again.el.cls.has("folded")).toBe(false); // the stored (unfolded) choice beats the page's default
+    w2.panels.setFolded("telemetry", true); w2.panels.reset();
+    expect(again.el.cls.has("folded")).toBe(true); // reset = the first visit: the page's default fold
+    expect(w2.panels.layout().panels.telemetry).toMatchObject({ dock: "bottom", folded: true });
+    expect(w2.panels.layout().panels.ui.folded).toBe(false);
+  });
+  test("storedPanelIds: the cards a stored layout names (nothing for missing / corrupt storage)", () => {
+    expect(storedPanelIds(null)).toEqual([]);
+    expect(storedPanelIds("{")).toEqual([]);
+    expect(storedPanelIds('{"panels":[1]}').length).toBe(1); // an array is an object: its keys — harmless, parseLayout ignores non-card shapes
+    expect(storedPanelIds(serializeLayout(defaultLayout()))).toEqual(DEFAULT_PANELS.map((d) => d.id));
   });
   test("storage that throws (private mode) never breaks the page", () => {
     const store = { getItem() { throw new Error("denied"); }, setItem() { throw new Error("denied"); } };

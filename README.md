@@ -13,6 +13,9 @@ the game's world generation — not from pre-captured tiles. Enter a seed and ge
 - **Tools** — Fungal shift predictions and Alchemy recipes (Lively Concoction / Draught of Midas), via
   [Noitool](https://github.com/TwoAbove/noita-tools)'s engines; **Perks & rerolls**: the seven holy mountains' perks, the whole perk
   deck, and what each reroll gives — pick a perk or reroll a row and the later mountains (and the map) follow, as in the game.
+- **Your layout** — every panel (WORLD, Wand / Items, the tools, the info box) drags by its header, docks to a window edge like a browser's
+  side panels, folds onto its header line, and is remembered in your browser (*reset layout* in WORLD). Wand / Items is a TOOLS button
+  that shows or hides its panel; the marks of the lines checked in it stay on the map either way.
 - **Variants** — New Game+ count, Parallel Worlds (experimental), the Nightmare game mode (unmeasured against a capture).
 - **Live player marker** — a Noita mod writes your position; a small bridge relays it to the map. *Unreleased.*
 
@@ -86,7 +89,7 @@ Firefox and Safari have no folder picker: they keep the bridge.
 ```
 src/generator/lib/     the generator: world generation
 src/generator/server/  the tile + spawn server, worker pools, caches
-src/generator/viewer/  the viewer's browser modules (spawn overlay, tooltips, fungal / alchemy panels, live-link)
+src/generator/viewer/  the viewer's browser modules (spawn overlay, tooltips, fungal / alchemy panels, movable panels, live-link)
 src/generator/browser/ the browser build of the generator: worker, page client, in-memory filesystem, Node-module shims
 src/research/          how the generator was derived: reverse-engineering of the game binary, captures, experiments, the
                        registries (start at src/research/VERIFIED.md) — and all the tests (src/research/tests/)

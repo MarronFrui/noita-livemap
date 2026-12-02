@@ -48,7 +48,7 @@
       .panel.folded > :not(.head) { display: none !important; }
       /* the header = the drag handle; it stays on top while the card scrolls */
       .panel .head {
-        position: sticky; top: -10px; z-index: 2; display: flex; align-items: center; gap: 8px; margin: -10px -12px 8px; padding: 8px 8px 6px 12px;
+        position: sticky; top: -10px; z-index: 2; display: flex; align-items: center; gap: 8px; margin: -10px -12px 6px; padding: 7px 8px 5px 12px;
         background: var(--card-solid); cursor: grab; user-select: none; touch-action: none;
       }
       .panel.dragging .head, .panel.dragging.grab { cursor: grabbing; }
@@ -87,14 +87,14 @@
 
       /* WORLD */
       #ui { top: 8px; left: 8px; width: 276px; padding-bottom: 12px; }
-      #ui #uibody { display: flex; flex-direction: column; gap: 8px; }
+      #ui #uibody { display: flex; flex-direction: column; gap: 6px; }
       #ui #uibody > h3 { margin: 2px 0 -2px; font-size: 10px; letter-spacing: .14em; color: var(--ink-dim); }
       #ui label.f { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
       #ui label.f:has(> input[type="checkbox"]) { justify-content: flex-start; gap: 8px; }
       #ui .btns { display: flex; flex-wrap: wrap; gap: 6px; }
-      #ui .btns button { flex: 1 1 calc(50% - 3px); min-width: 0; padding: 5px 6px; text-align: center; line-height: 1.3; }
+      #ui .btns button { flex: 1 1 calc(50% - 3px); min-width: 0; padding: 4px 6px; text-align: center; line-height: 1.3; }
       #ui input:not([type="checkbox"]):not([type="file"]), #ui select {
-        width: 118px; height: 28px; box-sizing: border-box; padding: 0 8px; color: var(--ink); background: var(--field); border: 1px solid var(--field-edge); border-radius: var(--r-ctl);
+        width: 118px; height: 26px; box-sizing: border-box; padding: 0 8px; color: var(--ink); background: var(--field); border: 1px solid var(--field-edge); border-radius: var(--r-ctl);
         transition: border-color var(--ease), box-shadow var(--ease);
       }
       #ui input:not([type="checkbox"]):not([type="file"]):hover, #ui select:hover { border-color: var(--field-hi); }
@@ -105,12 +105,12 @@
         background-repeat: no-repeat; background-position: right 8px center;
       }
       #ui input[type="checkbox"] { width: 14px; height: 14px; margin: 0; }
-      #ui hr { border: 0; border-top: 1px solid rgba(255,255,255,.08); width: 100%; margin: 2px 0; }
+      #ui hr { border: 0; border-top: 1px solid rgba(255,255,255,.08); width: 100%; margin: 1px 0; }
       #ui .note { font-size: 11px; color: var(--ink-dim); line-height: 1.4; }
       #ui #saverow { display: none; flex-direction: column; gap: 6px; margin-top: -2px; }
       #ui #saverow .btns button { font-size: 12px; }
       #ui #saverow .lnk { text-align: left; }
-      #ui #resetlayout { align-self: flex-start; }
+      #ui .hintrow { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; }
       #tip .wand, #tip .item, #tip .ttl, #tip .iname { font-size: 12px; }
       #tip {
         position: fixed; z-index: 20; display: none; pointer-events: none; min-width: 180px; width: max-content; max-width: min(420px, calc(100vw - 24px)); max-height: calc(100vh - 24px);
@@ -201,17 +201,25 @@
       @keyframes genslide { from { margin-left: 0; } to { margin-left: 65%; } }
 
       /* the info box: what runs where, the game-data line, the Nolla disclaimer and the (unreleased) live tracking. It folds onto its header line. */
-      #telemetry { bottom: 40px; left: 8px; width: 320px; padding-top: 10px; }
+      #telemetry { bottom: 40px; left: 8px; width: 352px; padding-top: 8px; line-height: 1.45; }
+      #telemetry.folded { width: auto; }
+      #telemetry #tl-top { padding-top: 7px; }
+      #telemetry #tl-top .ico { width: 14px; height: 14px; display: grid; place-items: center; border: 1.5px solid var(--gold); border-radius: 50%; color: var(--gold); font-size: 9px; font-weight: 700; line-height: 1; }
+      #telemetry #tl-top .state { display: flex; align-items: center; gap: 6px; font-size: 10px; letter-spacing: .06em; color: var(--ink-dim); }
       #telemetry button { padding: 4px 9px; }
       #telemetry label { cursor: pointer; }
-      #telemetry #tl-browser { margin-bottom: 8px; }
+      #telemetry #tl-browser { margin-bottom: 6px; }
+      #telemetry .ok { color: #7fd97f; font-weight: 600; }
+      #telemetry .wip { margin-top: 6px; }
+      #telemetry .nolla { margin-top: 6px; color: var(--ink-dim); font-size: 11px; line-height: 1.4; }
       /* live tracking is not released: its box is labelled as such and folded onto its header until the user opens it */
-      #telemetry #tl-head { cursor: pointer; user-select: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; border-radius: var(--r-ctl); }
+      #telemetry #tl-head { cursor: pointer; user-select: none; display: flex; align-items: center; gap: 6px; font-size: 11px; letter-spacing: .04em; border-radius: var(--r-ctl); }
       #telemetry #tl-head:hover { color: var(--gold-hi); }
       #telemetry #tl-dot { font-size: 10px; color: #8a9aaa; }
-      #telemetry #tl-fold { margin-left: auto; opacity: .65; }
-      #telemetry .badge { background: #a5701a; color: #fff; font-weight: 700; font-size: 10px; letter-spacing: .5px; padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
+      #telemetry #tl-fold { margin-left: auto; font-size: 14px; line-height: 1; opacity: .75; }
+      #telemetry .badge { background: #a5701a; color: #fff; font-weight: 700; font-size: 9px; letter-spacing: .3px; padding: 1px 5px; border-radius: 4px; white-space: nowrap; }
       #telemetry #tl-body { margin-top: 6px; }
+      #telemetry #tl-actions { display: flex; gap: 10px; align-items: center; margin-top: 6px; }
       #legend { display: none; padding: 8px 12px; line-height: 1.7; top: 8px; left: 284px; }
       canvas { display: block; cursor: grab; }
       canvas.dragging { cursor: grabbing; }
@@ -272,17 +280,20 @@
       </div>
       <hr />
       <div class="btns"><button id="live" title="Live tracking (EXPERIMENTAL / UNRELEASED / WIP): show the player of a running Noita on the map, through the telemetry bridge (npm run dev:bridge)">live: off</button><button id="livefolder" style="display:none" title="Live tracking (EXPERIMENTAL / UNRELEASED / WIP) from your Noita save folder, with no program to run: pick your save00 folder once (the page only reads it; nothing is uploaded) and the page follows the position the Noita mod writes there. The same pick also loads your unlocks. Chromium browsers only.">live: save folder…</button><button id="regen" title="delete this seed's generated cache and regenerate from scratch">regen</button></div>
-      <div class="note" id="hint">drag = pan · wheel = zoom (z <span id="zlabel"></span>)</div>
-      <button class="lnk" id="resetlayout" title="drag a card by its header to move it; drop it at a window edge to dock it there. This puts every card back where it starts (the layout is remembered in this browser)">reset layout</button>
+      <div class="hintrow">
+        <div class="note" id="hint">drag = pan · wheel = zoom (z <span id="zlabel"></span>)</div>
+        <button class="lnk" id="resetlayout" title="drag a card by its header to move it; drop it at a window edge to dock it there. This puts every card back where it starts (the layout is remembered in this browser)">reset layout</button>
+      </div>
       </div>
     </div>
     <div id="statusbox"><div id="status">enter a seed and hit load</div><div id="genbar" role="progressbar" aria-label="world generation"><i></i></div></div>
     <div id="telemetry" class="panel">
-      <div id="tl-browser" style="display:none;margin-bottom:6px"></div>
+      <div class="head" id="tl-top" title="about this page and live tracking (experimental, unreleased) · drag to move · click to fold / unfold"><span class="ico">i</span><h3 id="tl-title">About</h3><span class="state" id="tl-state"><span id="tl-dot2">●</span>live tracking · WIP</span></div>
+      <div id="tl-browser" style="display:none"></div>
       <div id="tl-head" title="live tracking follows a running Noita — not released yet. Click to fold / unfold."><span id="tl-dot">●</span><span>LIVE TRACKING</span><span class="badge">EXPERIMENTAL · UNRELEASED · WIP</span><span id="tl-fold">+</span></div>
       <div id="tl-body" style="display:none">
         <div id="tl-info">live: waiting for telemetry…</div>
-        <div style="display:flex;gap:8px;align-items:center;margin-top:4px">
+        <div id="tl-actions">
           <button id="center" title="pan the map to the live player position">Center on player</button>
           <label title="re-center on every telemetry update (drag disables it)"><input type="checkbox" id="follow"> follow</label>
         </div>
@@ -446,6 +457,7 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
       const followChk = document.getElementById("follow");
       // the live-tracking box folds onto its header (click it); folded by default — it is not released
       const tlHead = document.getElementById("tl-head"), tlBody = document.getElementById("tl-body"), tlFold = document.getElementById("tl-fold"), tlDot = document.getElementById("tl-dot");
+      const tlDot2 = document.getElementById("tl-dot2"), tlState = document.getElementById("tl-state"), tlTitle = document.getElementById("tl-title"); // the box's own header line (folds everything)
       const setTlOpen = (open) => { tlBody.style.display = open ? "" : "none"; tlFold.textContent = open ? "−" : "+"; };
       tlHead.onclick = () => setTlOpen(tlBody.style.display === "none");
 
@@ -465,7 +477,7 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
       function updateTelemetryBox() {
         if (browserGen && !canPickFolder()) return; // no live tracking in this browser: the boot wrote the browser text; keep it
         const { text, tone } = (link === folderLink ? describeFile : describeLink)(link.model);
-        tlDot.style.color = TONE_COLORS[tone] ?? TONE_COLORS.muted; // the folded header still shows the link's state at a glance
+        for (const d of [tlDot, tlDot2]) d.style.color = TONE_COLORS[tone] ?? TONE_COLORS.muted; // the folded header still shows the link's state at a glance
         tlHead.title = `${text} — live tracking is EXPERIMENTAL / UNRELEASED / WIP. Click to fold / unfold.`;
         tlInfo.textContent = "";
         const head = document.createElement("div");
@@ -1156,6 +1168,7 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
       const panels = createPanels({ window, document, storage: (() => { try { return localStorage; } catch { return null; } })() });
       for (const id of ["ui", "spawnpanel", "fungalpanel", "alchpanel", "perkpanel"]) panels.register(id, document.getElementById(id));
       panels.register("legend", legend, { handle: null });
+      panels.register("telemetry", document.getElementById("telemetry"), { folded: !BROWSER }); // the server build shows live tracking only: its box starts folded, as the live part always did
       document.getElementById("resetlayout").onclick = () => panels.reset();
 
       let dragging = false, last = null;
@@ -1377,16 +1390,17 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
           if (el) el.style.display = "none";
         }
         if (folderLive) liveFolderBtn.style.display = "";
-        else { document.getElementById("follow")?.parentElement?.style.setProperty("display", "none"); tlHead.style.display = "none"; setTlOpen(true); }
+        else { document.getElementById("follow")?.parentElement?.style.setProperty("display", "none"); tlHead.style.display = "none"; tlState.style.display = "none"; } // no live tracking here: the box is the note alone
         initSaveRow();
-        (folderLive ? tlBrowser : tlInfo).style.display = "";
-        (folderLive ? tlBrowser : tlInfo).innerHTML =
-          `<b style="color:#7fd97f">runs in your browser</b> — any seed, generated here<br>game data: ${browserGen.info.files} files · Noita build ${String(browserGen.info.build?.versionHash ?? "?").slice(0, 8)}` +
-          `<div style="margin-top:6px"><span style="background:#a5701a;color:#fff;font-weight:bold;font-size:10px;letter-spacing:.5px;padding:1px 5px;border-radius:3px">UNRELEASED (WIP)</span> live tracking</div>` +
-          `<div style="margin-top:6px;color:#8a9aaa;font-size:11px;max-width:260px">All game assets belong to Nolla Games. This project is not affiliated with Nolla Games.</div>`;
+        tlBrowser.style.display = "";
+        tlBrowser.innerHTML =
+          `<b class="ok">runs in your browser</b> — any seed, generated here<br>game data: ${browserGen.info.files} files · Noita build ${String(browserGen.info.build?.versionHash ?? "?").slice(0, 8)}` +
+          `<div class="wip"><span class="badge">UNRELEASED (WIP)</span> live tracking</div>` +
+          `<div class="nolla">All game assets belong to Nolla Games. This project is not affiliated with Nolla Games.</div>`;
         if (folderLive) updateTelemetryBox(); // the live box now shows the link's state ("Live: off")
       } else {
         if (canPickFolder()) liveFolderBtn.style.display = ""; // the save folder is a second source next to the bridge
+        tlHead.style.display = "none"; setTlOpen(true); tlTitle.textContent = "Live tracking"; tlState.lastChild.textContent = "unreleased · WIP"; // live tracking is all this box holds: its header line is the box's
         setLive(true); // try the telemetry bridge (genmap shows the live run when Noita is open)
       }
     </script>
