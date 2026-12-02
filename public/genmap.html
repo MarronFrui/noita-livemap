@@ -29,7 +29,9 @@
       html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: var(--font); }
       button, input, select { font: inherit; }
 
-      /* ---- the cards: WORLD, Wand / Items, Fungal, Alchemy, Perks, the info box (genmap-panels.mjs drags, docks and folds them) ---- */
+      /* ---- the cards: WORLD, Wand / Items, Fungal, Alchemy, Perks, the info box, the search bar, the zones key. genmap-panels.mjs makes them tabs of free windows:
+              drag a tab onto another window's strip to stack it there, out of a strip to make it a window; drag the empty strip to move, an edge or corner to resize,
+              click the shown tab to fold; a closed card is forgotten (reopened = default window, place and size) ---- */
       .panel {
         position: fixed; z-index: 10; box-sizing: border-box; padding: 10px 12px 12px; color: var(--ink); background: var(--card);
         border: 1px solid var(--card-edge); border-radius: var(--r-card); box-shadow: var(--shadow);
@@ -42,8 +44,8 @@
       .panel::-webkit-scrollbar-thumb { background: rgba(255,212,121,.2); border: 2px solid transparent; border-radius: 8px; background-clip: padding-box; }
       .panel::-webkit-scrollbar-thumb:hover { background: rgba(255,212,121,.42); background-clip: padding-box; border: 2px solid transparent; }
       @supports (-moz-appearance: none) { .panel { scrollbar-width: thin; scrollbar-color: rgba(255,212,121,.3) transparent; } }
-      .panel.dragging { z-index: 19 !important; box-shadow: 0 14px 40px rgba(0,0,0,.65); transition: none !important; }
-      .panel.settle { transition: left .18s ease, top .18s ease; }
+      .panel.dragging { box-shadow: 0 14px 40px rgba(0,0,0,.65); }
+      .panel.stash { visibility: hidden; pointer-events: none; } /* a tab that is not the shown one of its window: laid out where the window is, not seen */
       .panel.folded { overflow: hidden; padding-bottom: 0; }
       .panel.folded > :not(.head) { display: none !important; }
       /* the header = the drag handle; it stays on top while the card scrolls */
@@ -62,10 +64,22 @@
       .panel .pfold::before { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform var(--ease); }
       .panel.folded .pfold::before { transform: translateX(-1px) rotate(-45deg); }
       .panel.grab { cursor: grab; }
-      #panel-snap {
-        position: fixed; z-index: 18; display: none; box-sizing: border-box; pointer-events: none; border: 2px dashed rgba(255,212,121,.75); border-radius: var(--r-card);
-        background: rgba(255,212,121,.13); transition: left .12s ease, top .12s ease, width .12s ease, height .12s ease;
+      /* the tab strip: replaces the title in the head of a window that holds several cards */
+      .panel.stacked .head > h3 { display: none; }
+      .panel .ptabs { display: flex; align-items: center; gap: 2px; flex: 1 1 auto; min-width: 0; overflow: hidden; }
+      .panel .ptab {
+        flex: 0 1 auto; min-width: 0; padding: 3px 10px; border-radius: var(--r-ctl); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: grab;
+        font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-dim); transition: background var(--ease), color var(--ease);
       }
+      .panel .ptab:hover { color: var(--ink); background: rgba(255,255,255,.07); }
+      .panel .ptab.on { color: var(--gold); background: rgba(255,212,121,.13); }
+      .panel .ptab:focus-visible { outline: 2px solid rgba(255,212,121,.6); outline-offset: -2px; }
+      /* the drop hint while a tab is dragged over a strip: the strip lit, a line where the tab would go */
+      #panel-snap { position: fixed; z-index: 50; display: none; box-sizing: border-box; pointer-events: none; border: 2px dashed rgba(255,212,121,.75); border-radius: var(--r-card); background: rgba(255,212,121,.13); }
+      #panel-ins { position: fixed; z-index: 51; display: none; width: 3px; pointer-events: none; border-radius: 2px; background: var(--gold); box-shadow: 0 0 8px rgba(255,212,121,.7); }
+      /* the resize handles of a window (placed by genmap-panels.mjs, thin strips on its edges and corners) and the shield that takes the pointer during a gesture */
+      .prz { position: fixed; display: none; touch-action: none; }
+      #panel-shield { position: fixed; inset: 0; z-index: 100; display: none; touch-action: none; }
       /* buttons, links and fields shared by the cards */
       .panel button {
         color: var(--ink); background: var(--btn); border: 1px solid var(--btn-edge); border-radius: var(--r-ctl); padding: 5px 10px; font-weight: 500; cursor: pointer;
@@ -113,7 +127,7 @@
       #ui .hintrow { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; }
       #tip .wand, #tip .item, #tip .ttl, #tip .iname { font-size: 12px; }
       #tip {
-        position: fixed; z-index: 20; display: none; pointer-events: none; min-width: 180px; width: max-content; max-width: min(420px, calc(100vw - 24px)); max-height: calc(100vh - 24px);
+        position: fixed; z-index: 60; display: none; pointer-events: none; min-width: 180px; width: max-content; max-width: min(420px, calc(100vw - 24px)); max-height: calc(100vh - 24px);
         box-sizing: border-box; padding: 7px 10px; overflow: hidden; word-break: break-word; color: #eef; background: rgba(8,11,17,.96); border: 1px solid #3a475b; border-radius: 8px;
         box-shadow: var(--shadow); font-size: 12px; line-height: 1.45;
       }
@@ -136,7 +150,7 @@
       #spawnpanel .dimline { opacity: .6; }
 
       /* Fungal shifts */
-      #fungalpanel { top: 8px; right: 8px; z-index: 11; width: 360px; line-height: 1.45; }
+      #fungalpanel { top: 8px; right: 8px; width: 360px; line-height: 1.45; }
       #fungalpanel .cd { margin: 0 0 6px; padding: 4px 8px; border-radius: var(--r-ctl); background: rgba(255,255,255,.05); }
       #fungalpanel .cd.ready { color: #7ce38b; }
       #fungalpanel .cd.wait { color: var(--gold); }
@@ -156,7 +170,7 @@
       #fungalpanel .warn { color: #f0a030; font-size: 11px; cursor: help; }
 
       /* Alchemy recipes */
-      #alchpanel { top: 8px; right: 8px; z-index: 11; width: 300px; line-height: 1.45; }
+      #alchpanel { top: 8px; right: 8px; width: 300px; line-height: 1.45; }
       #alchpanel h4 { margin: 0; font-size: 13px; font-weight: 600; color: var(--ink); }
       #alchpanel .card { margin: 0 0 8px; padding: 6px 9px; border-radius: 8px; background: rgba(255,255,255,.05); }
       #alchpanel .card .m { display: flex; align-items: center; gap: 5px; white-space: nowrap; padding: 1px 0; }
@@ -167,7 +181,7 @@
       #alchpanel .warn { color: #f0a030; font-size: 11px; cursor: help; margin: 0 0 6px; }
 
       /* Perks & rerolls */
-      #perkpanel { top: 8px; right: 8px; z-index: 11; width: 392px; line-height: 1.45; }
+      #perkpanel { top: 8px; right: 8px; width: 392px; line-height: 1.45; }
       #perkpanel .mount { margin: 0 0 8px; padding: 6px 9px; border-radius: 8px; background: rgba(255,255,255,.05); }
       #perkpanel .mh { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
       #perkpanel .mh b { color: var(--gold); font-weight: 600; }
@@ -202,7 +216,7 @@
 
       /* the info box: what runs where, the game-data line, the Nolla disclaimer and the (unreleased) live tracking. It folds onto its header line. */
       #telemetry { bottom: 40px; left: 8px; width: 352px; padding-top: 8px; line-height: 1.45; }
-      #telemetry.folded { width: auto; }
+      #telemetry.folded { width: auto !important; } /* the window's inline width yields: a folded box is its header line */
       #telemetry #tl-top { padding-top: 7px; }
       #telemetry #tl-top .ico { width: 14px; height: 14px; display: grid; place-items: center; border: 1.5px solid var(--gold); border-radius: 50%; color: var(--gold); font-size: 9px; font-weight: 700; line-height: 1; }
       #telemetry #tl-top .state { display: flex; align-items: center; gap: 6px; font-size: 10px; letter-spacing: .06em; color: var(--ink-dim); }
@@ -223,7 +237,7 @@
       #legend { display: none; padding: 8px 12px; line-height: 1.7; top: 8px; left: 284px; }
       canvas { display: block; cursor: grab; }
       canvas.dragging { cursor: grabbing; }
-      /* SEARCH — the search bar: a floating card like the others (movable / dockable, genmap-panels.mjs), everything under #searchbox; the logic is src/generator/viewer/genmap-search.mjs */
+      /* SEARCH — the search bar: a floating card like the others (movable, genmap-panels.mjs), everything under #searchbox; the logic is src/generator/viewer/genmap-search.mjs */
       #searchbox { width: min(360px, calc(100vw - 580px)); min-width: 240px; padding: 6px 10px; font-size: 12px; }
       #searchbox [hidden] { display: none !important; }
       #searchbox .bar { display: flex; align-items: center; gap: 8px; min-height: 26px; }
@@ -281,7 +295,7 @@
       <div class="btns"><button id="live" title="Live tracking (EXPERIMENTAL / UNRELEASED / WIP): show the player of a running Noita on the map, through the telemetry bridge (npm run dev:bridge)">live: off</button><button id="livefolder" style="display:none" title="Live tracking (EXPERIMENTAL / UNRELEASED / WIP) from your Noita save folder, with no program to run: pick your save00 folder once (the page only reads it; nothing is uploaded) and the page follows the position the Noita mod writes there. The same pick also loads your unlocks. Chromium browsers only.">live: save folder…</button><button id="regen" title="delete this seed's generated cache and regenerate from scratch">regen</button></div>
       <div class="hintrow">
         <div class="note" id="hint">drag = pan · wheel = zoom (z <span id="zlabel"></span>)</div>
-        <button class="lnk" id="resetlayout" title="drag a card by its header to move it; drop it at a window edge to dock it there. This puts every card back where it starts (the layout is remembered in this browser)">reset layout</button>
+        <button class="lnk" id="resetlayout" title="Every card is a tab: drag its title onto another card's tabs to stack them in one window, out of the tabs to make it a window again; drag a window's empty strip to move it, its edges or corners to resize it. A card you close forgets its place and size. This puts every open card back where it starts (WORLD, the search bar and the info box are remembered in this browser)">reset layout</button>
       </div>
       </div>
     </div>
@@ -702,7 +716,7 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
         if (open) ensureSpawns();
         draw();
       }
-      spawnsBtn.onclick = () => setSpawnPanelOpen(!spawnPanelOpen);
+      spawnsBtn.onclick = () => { if (spawnPanelOpen && panels.focus("spawnpanel")) return; setSpawnPanelOpen(!spawnPanelOpen); }; // open but behind another tab: the press shows it; shown: it closes
       // MY SAVE in the browser: no save folder to read, so the visitor picks one (<input webkitdirectory>); only the file names of its
       // persistent/flags are read (genmap-save.mjs) and handed to the in-page generator (browserGen.setSaveFlags). Kept in localStorage.
       const saveRow = document.getElementById("saverow"), savePick = document.getElementById("savepick"), loadSaveBtn = document.getElementById("loadsave");
@@ -1056,7 +1070,7 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
         fungalPanel.style.display = on ? "block" : "none";
         if (on) renderFungal(); else { clearInterval(fungalTimer); fungalTimer = null; }
       }
-      fungalBtn.onclick = () => setFungalOpen(!fungalOpen);
+      fungalBtn.onclick = () => { if (fungalOpen && panels.focus("fungalpanel")) return; setFungalOpen(!fungalOpen); };
 
       // ALCHEMY RECIPES — its own panel (TOOLS button). The two recipes come from Noitool's engine (Alchemy.wasm +
       // the fungal panel's material table); shaping = /genmap-alchemy.mjs (src/research/tests/generator-test/genmap-alchemy.test.mjs).
@@ -1092,7 +1106,7 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
         alchPanel.style.display = on ? "block" : "none";
         if (on) renderAlchemy();
       }
-      alchBtn.onclick = () => setAlchOpen(!alchOpen);
+      alchBtn.onclick = () => { if (alchOpen && panels.focus("alchpanel")) return; setAlchOpen(!alchOpen); };
 
       // PERKS & REROLLS — its own panel (TOOLS button). The deck, the names and the rows come from the spawn report (the game's own perk.lua run on
       // the generator: lib/perk-deck.mjs); the replay with the player's picks and rerolls = /genmap-perks.mjs (src/research/tests/generator-test/genmap-perks.test.mjs).
@@ -1150,7 +1164,7 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
         perkPanel.style.display = on ? "block" : "none";
         if (on) { ensureSpawns(); renderPerks(); }
       }
-      perkBtn.onclick = () => setPerkOpen(!perkOpen);
+      perkBtn.onclick = () => { if (perkOpen && panels.focus("perkpanel")) return; setPerkOpen(!perkOpen); };
 
       function load() {
         const v = parseInt(seedInput.value, 10);
@@ -1161,14 +1175,19 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
       document.getElementById("load").onclick = load;
       seedInput.addEventListener("keydown", (e) => e.key === "Enter" && load());
 
-      // THE CARDS (genmap-panels.mjs): WORLD, Wand / Items, Fungal, Alchemy, Perks, the zones key — each drags by its header, docks to a window
-      // edge, folds onto its header and is remembered. The page shows / hides / re-renders a card as ever (style.display, innerHTML); the module
-      // watches that and re-stacks the docked ones (the right-hand cards used to sit in fixed slots, placeFungalPanel / placeAlchPanel).
+      // THE CARDS (genmap-panels.mjs): every card is a tab of a free window — WORLD has its own, the four tools share one ("tools": opened, they stack as
+      // tabs), the info box, the search bar and the zones key are windows by themselves. Drag a tab onto another window's strip to stack it, out of a
+      // strip to make it a window, an edge or corner to resize, click the shown tab to fold. The page shows / hides / re-renders a card as ever
+      // (style.display, innerHTML); the module watches that: a card closed forgets its window, opened again it is back in its default one.
       const panels = createPanels({ window, document, storage: (() => { try { return localStorage; } catch { return null; } })() });
-      for (const id of ["ui", "spawnpanel", "fungalpanel", "alchpanel", "perkpanel"]) panels.register(id, document.getElementById(id));
-      panels.register("legend", legend, { handle: null });
-      { const sbEl = document.getElementById("searchbox"), w = Math.max(240, Math.min(360, innerWidth - 580)); panels.register("searchbox", sbEl, { handle: null, dock: null, x: Math.max(8, Math.round((innerWidth - w) / 2)), y: 8 }); } // the search card: floating at the top centre, movable like the rest
-      panels.register("telemetry", document.getElementById("telemetry"), { folded: !BROWSER }); // the server build shows live tracking only: its box starts folded, as the live part always did
+      panels.register("ui", document.getElementById("ui"), { home: "world", tab: "World" });
+      panels.register("spawnpanel", spawnPanel, { home: "tools", tab: "Items" });
+      panels.register("fungalpanel", fungalPanel, { home: "tools", tab: "Fungal" });
+      panels.register("alchpanel", alchPanel, { home: "tools", tab: "Alchemy" });
+      panels.register("perkpanel", perkPanel, { home: "tools", tab: "Perks" });
+      panels.register("legend", legend, { handle: null, home: "legend" });
+      panels.register("searchbox", document.getElementById("searchbox"), { handle: null, home: "search" }); // the search card: the top centre, movable like the rest
+      panels.register("telemetry", document.getElementById("telemetry"), { home: "about", tabbable: false, foldedWidth: "auto", folded: !BROWSER }); // the server build shows live tracking only: its box starts folded, as the live part always did
       document.getElementById("resetlayout").onclick = () => panels.reset();
 
       let dragging = false, last = null;

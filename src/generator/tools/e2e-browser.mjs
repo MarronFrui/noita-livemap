@@ -215,44 +215,94 @@ const scenarios = {
     return page;
   },
 
-  async "cards: drag one by its header, dock it to the left / top edge, fold it, keep the layout across a reload, reset it"() {
+  async "cards: the tools stack as tabs of one window, a tab is torn out and dropped back, a window is resized and folded, a closed card forgets its window, WORLD's place survives a reload, reset puts it all back"() {
     const page = await openPage("?seed=8675309");
     await until(page, "the cards to be wired", () => !!document.querySelector("#ui .pfold"), { timeout: 120_000 });
-    const rect = (id) => page.evaluate((i) => { const el = document.getElementById(i), cs = getComputedStyle(el); if (cs.display === "none") return null; const b = el.getBoundingClientRect(); return { x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height), folded: el.classList.contains("folded") }; }, id);
-    const rects = async () => Object.fromEntries(await Promise.all(["ui", "telemetry", "fungalpanel", "alchpanel"].map(async (id) => [id, await rect(id)])));
-    const overlapping = (r) => { const v = Object.entries(r).filter(([, b]) => b), out = []; for (let i = 0; i < v.length; i++) for (let j = i + 1; j < v.length; j++) { const [a, A] = v[i], [b, B] = v[j]; if (A.x < B.x + B.w && B.x < A.x + A.w && A.y < B.y + B.h && B.y < A.y + A.h) out.push(`${a} / ${b}`); } return out; };
-    const head = async (id) => page.evaluate((i) => { const r = document.querySelector(`#${i} .head`).getBoundingClientRect(); return { x: r.left + 24, y: r.top + r.height / 2 }; }, id);
-    const drag = async (id, to) => { const h = await head(id); await page.mouse.move(h.x, h.y); await page.mouse.down(); await page.mouse.move(h.x + 12, h.y + 12, { steps: 3 }); await page.mouse.move(to.x, to.y, { steps: 10 }); await sleep(300); const duringPan = await page.evaluate(() => document.getElementById("cv").classList.contains("dragging")); await page.mouse.up(); await sleep(450); assert(!duringPan, "dragging a card panned the map"); };
+    // a card as the visitor sees it: null when closed, `hidden` when it is a tab behind another
+    const rect = (id) => page.evaluate((i) => { const el = document.getElementById(i), cs = getComputedStyle(el); if (cs.display === "none") return null; const b = el.getBoundingClientRect(); return { x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height), folded: el.classList.contains("folded"), hidden: cs.visibility === "hidden" }; }, id);
+    const overlap = (A, B) => A.x < B.x + B.w && B.x < A.x + A.w && A.y < B.y + B.h && B.y < A.y + A.h;
+    const chip = (label) => page.evaluate((l) => { const c = [...document.querySelectorAll(".ptab")].find((x) => x.textContent.trim().toLowerCase() === l && getComputedStyle(x.closest(".panel")).visibility !== "hidden"); if (!c) return null; const b = c.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; }, label);
+    const head = (id) => page.evaluate((i) => { const b = document.querySelector(`#${i} .head`).getBoundingClientRect(); return { x: b.left + 30, y: b.top + b.height / 2, right: b.right - 70 }; }, id);
+    const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem("noita-livemap:panels")).windows);
+    const gesture = async (from, to, { via = null } = {}) => { // press at `from`, past the slop, through `via`, to `to`; checks the map is not panned
+      await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move(from.x + 12, from.y + 12, { steps: 3 });
+      if (via) await page.mouse.move(via.x, via.y, { steps: 6 });
+      await page.mouse.move(to.x, to.y, { steps: 8 }); await sleep(250);
+      const panned = await page.evaluate(() => document.getElementById("cv").classList.contains("dragging"));
+      await page.mouse.up(); await sleep(350);
+      assert(!panned, "a card gesture panned the map");
+    };
     await page.click("#fungal"); await page.click("#alchemy");
     await until(page, "the two panels", () => document.querySelectorAll("#fungalpanel tr").length >= 10 && /lively|midas|precursor/i.test(document.getElementById("alchpanel")?.textContent ?? ""));
     await sleep(500);
-    let r = await rects();
-    assert(r.ui.x === 8 && r.ui.y === 8, `WORLD is not top-left by default: ${JSON.stringify(r.ui)}`);
-    assert(r.fungalpanel.x + r.fungalpanel.w <= 1280 - 8 + 1 && r.fungalpanel.x > 640, `Fungal shifts is not docked on the right by default: ${JSON.stringify(r.fungalpanel)}`);
-    assert(overlapping(r).length === 0, `cards overlap by default: ${overlapping(r)}`);
-    await drag("ui", { x: 640, y: 380 }); // free floating
-    r = await rects();
-    assert(r.ui.x > 300 && r.ui.y > 100, `WORLD did not move to where it was dropped: ${JSON.stringify(r.ui)}`);
-    await drag("fungalpanel", { x: 6, y: 300 }); // the left edge
-    await drag("alchpanel", { x: 700, y: 4 }); // the top edge
-    r = await rects();
-    assert(r.fungalpanel.x === 8 && r.alchpanel.y === 8, `the cards did not dock to the left / top edge: ${JSON.stringify([r.fungalpanel, r.alchpanel])}`);
-    assert(overlapping({ fungalpanel: r.fungalpanel, alchpanel: r.alchpanel, telemetry: r.telemetry }).length === 0, `docked cards overlap: ${overlapping(r)}`);
-    await shot(page, "03c-cards");
-    await page.click("#alchpanel .pfold"); await sleep(400); // fold it onto its header
-    const folded = await rect("alchpanel");
-    assert(folded.folded && folded.h < 60, `the card did not fold onto its header: ${JSON.stringify(folded)}`);
-    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("noita-livemap:panels")).panels);
-    assert(saved.fungalpanel.dock === "left" && saved.alchpanel.dock === "top" && saved.alchpanel.folded === true && saved.ui.dock === null, `the layout was not saved: ${JSON.stringify(saved).slice(0, 300)}`);
-    const before = await rects();
+
+    // 1. the two tools share ONE window: same rectangle, the last opened shown, a strip of two tabs; WORLD does not overlap it
+    let ui = await rect("ui"), fu = await rect("fungalpanel"), al = await rect("alchpanel");
+    assert(ui.x === 8 && ui.y === 8, `WORLD is not top-left by default: ${JSON.stringify(ui)}`);
+    assert(fu.x === al.x && fu.y === al.y && fu.w === al.w, `the tools do not share a window: ${JSON.stringify([fu, al])}`);
+    assert(fu.hidden && !al.hidden, `the last opened tool is not the shown tab: ${JSON.stringify([fu, al])}`);
+    assert(fu.x + fu.w <= 1280 - 8 + 1 && fu.x > 640, `the tools window is not at the top right by default: ${JSON.stringify(fu)}`);
+    assert(!overlap(ui, al), `WORLD and the tools overlap by default: ${JSON.stringify([ui, al])}`);
+    assert(await chip("fungal") && await chip("alchemy"), "the strip of tabs is missing");
+    await shot(page, "03c-tabs");
+    let c = await chip("fungal"); await page.mouse.click(c.x, c.y); await sleep(300); // a click on a tab shows it
+    fu = await rect("fungalpanel"); al = await rect("alchpanel");
+    assert(!fu.hidden && al.hidden, `a click on the Fungal tab did not show it: ${JSON.stringify([fu, al])}`);
+
+    // 2. tear the Alchemy tab out of the strip: a window of its own where it is dropped; drop it back on the strip: one window again
+    c = await chip("alchemy");
+    await gesture(c, { x: 520, y: 330 });
+    fu = await rect("fungalpanel"); al = await rect("alchpanel");
+    assert(!fu.hidden && !al.hidden && Math.abs(al.x - fu.x) > 200 && !overlap(fu, al), `the torn-out tab is not a window of its own: ${JSON.stringify([fu, al])}`);
+    assert((await stored()).length === 5, `the torn-out tab is not a window of the stored layout: ${JSON.stringify(await stored())}`);
+    await shot(page, "03d-torn-out");
+    let h = await head("alchpanel"), strip = await head("fungalpanel");
+    await gesture(h, { x: strip.x + 60, y: strip.y }, { via: { x: 800, y: 200 } }); // dropped on the strip of the tools window, right of its first tab
+    fu = await rect("fungalpanel"); al = await rect("alchpanel");
+    assert(fu.x === al.x && fu.y === al.y && !al.hidden && fu.hidden, `the dropped tab did not join the window as its shown tab: ${JSON.stringify([fu, al])}`);
+
+    // 3. resize: the west edge widens the window to the left, the south edge sets its height; the size is kept when the shown tab changes
+    await page.mouse.move(al.x + 1, al.y + 200); await page.mouse.down(); await page.mouse.move(al.x - 120, al.y + 200, { steps: 8 }); await page.mouse.up(); await sleep(300);
+    let r = await rect("alchpanel");
+    assert(r.w === al.w + 121 || Math.abs(r.w - (al.w + 121)) <= 2, `the west edge did not widen the window: ${al.w} -> ${r.w}`);
+    await page.mouse.move(r.x + 100, r.y + r.h + 1); await page.mouse.down(); await page.mouse.move(r.x + 100, r.y + 240, { steps: 8 }); await page.mouse.up(); await sleep(300);
+    r = await rect("alchpanel");
+    assert(Math.abs(r.h - 239) <= 4, `the south edge did not set the height: ${JSON.stringify(r)}`);
+    c = await chip("fungal"); await page.mouse.click(c.x, c.y); await sleep(300);
+    const fr = await rect("fungalpanel");
+    assert(fr.w === r.w && fr.h === r.h && fr.x === r.x, `the other tab did not keep the window's size: ${JSON.stringify([fr, r])}`);
+    await shot(page, "03e-resized");
+
+    // 4. fold: a click on the shown tab folds the window onto its strip, another unfolds it
+    c = await chip("fungal"); await page.mouse.click(c.x, c.y); await sleep(400);
+    const folded = await rect("fungalpanel");
+    assert(folded.folded && folded.h < 60, `the window did not fold onto its strip: ${JSON.stringify(folded)}`);
+    await page.mouse.click(c.x, c.y); await sleep(400);
+    assert(!(await rect("fungalpanel")).folded, "the window did not unfold");
+
+    // 5. closing a card forgets its window: close Alchemy, then Fungal; reopen Fungal -> the default window at the default place and size
+    await page.evaluate(() => document.querySelector("#alchemy").click()); await sleep(300); // the button: Alchemy is a hidden tab, so the first press shows it...
+    await page.evaluate(() => document.querySelector("#alchemy").click()); await sleep(300); // ...and the second closes it
+    assert((await rect("alchpanel")) === null, "the second press of Alchemy did not close it");
+    await page.click("#fungalpanel .x"); await sleep(300);
+    assert((await rect("fungalpanel")) === null && (await stored()).length === 3, `closing the last tab did not take the window away: ${JSON.stringify((await stored()).map((w) => w.tabs))}`);
+    await page.click("#fungal"); await sleep(800);
+    fu = await rect("fungalpanel");
+    assert(fu.x === 1280 - 8 - fu.w && fu.y === 8 && fu.w === 392 && !fu.folded, `a reopened card is not back at the default place and size: ${JSON.stringify(fu)}`);
+
+    // 6. WORLD is moved, the layout survives a reload (the tools are closed then), reset layout puts everything back
+    await gesture(await head("ui"), { x: 640, y: 420 });
+    ui = await rect("ui");
+    assert(ui.x > 300 && ui.y > 100, `WORLD did not move to where it was dropped: ${JSON.stringify(ui)}`);
     await page.reload({ waitUntil: "domcontentloaded" });
     await until(page, "the cards to be wired", () => !!document.querySelector("#ui .pfold"), { timeout: 120_000 });
-    await page.click("#fungal"); await page.click("#alchemy"); await sleep(800);
-    const after = await rects();
-    assert(JSON.stringify([after.ui, after.fungalpanel, after.alchpanel]) === JSON.stringify([before.ui, before.fungalpanel, before.alchpanel]), `the layout was not remembered across a reload: ${JSON.stringify(before)} vs ${JSON.stringify(after)}`);
+    await sleep(500);
+    const ui2 = await rect("ui");
+    assert(JSON.stringify(ui2) === JSON.stringify(ui), `WORLD's place was not remembered across a reload: ${JSON.stringify(ui)} vs ${JSON.stringify(ui2)}`);
+    assert((await rect("fungalpanel")) === null, "a tool card was open after a reload");
     await page.click("#resetlayout"); await sleep(500);
-    r = await rects();
-    assert(r.ui.x === 8 && r.ui.y === 8 && r.fungalpanel.x > 640 && !r.alchpanel.folded, `reset layout did not restore the first-visit layout: ${JSON.stringify(r)}`);
+    ui = await rect("ui");
+    assert(ui.x === 8 && ui.y === 8, `reset layout did not put WORLD back: ${JSON.stringify(ui)}`);
     return page;
   },
 
