@@ -74,11 +74,12 @@ describe.skipIf(!vendored)("Noitool's alchemy engine, as shipped", () => {
     for (const c of cards) for (const m of c.ingredients) { expect(m.name.length).toBeGreaterThan(0); expect(m.color).toMatch(/^#[0-9a-f]{8}$/); }
   });
 
-  test("the middle ingredient is the converted one, the other two need only a little (players' report; the recipe is in the game's C++)", () => {
+  test("the middle ingredient is the converted one, the other two need only a little (read in the game's C++: input_cell2 gets blob_radius2, the others one cell per reaction — see genmap-alchemy.mjs)", () => {
     expect([0, 1, 2].map(roleOf)).toEqual(["catalyst", "main", "catalyst"]);
     const cards = recipeCards(pickAlchemy(alchemy, wasmIds, 123), table);
     for (const c of cards) expect(c.ingredients.map((m) => m.role)).toEqual(["catalyst", "main", "catalyst"]);
     expect(ROLE_TEXT.main).toMatch(/turns into/);
+    expect(ROLE_TEXT.catalyst).toMatch(/a little/);
   });
 
   test("recipeCards: an id missing from the table falls back to its humanized id", () => {

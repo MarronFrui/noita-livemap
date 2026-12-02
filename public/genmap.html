@@ -985,7 +985,7 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
         alchPanel.innerHTML = head + (rec.stable ? "" : `<div class="warn" title="Noitool's engine answers differently from call to call for seeds this close to the top of the 32-bit range (an engine bug). Treat these recipes as unreliable.">⚠ unreliable seed: the engine is not deterministic here</div>`) + cards.map((c) =>
           `<div class="card"><h4>${esc(c.title)}</h4><div class="sub">${esc(c.sub)}</div>` +
           c.ingredients.map((g) => `<div class="m ${g.role}" title="${esc(g.id)} — ${ROLE_TEXT[g.role]}">${swatch(g)}${esc(cap(g.name))}<span class="role">${g.role === "main" ? "★ converted" : "a little"}</span></div>`).join("") + `</div>`).join("") +
-          `<div class="foot">Mix all three. The middle (★) ingredient is the one that turns into the result — only a small amount of the other two is needed (players' report: the recipe lives in the game's code, not its data files). Recipes calculated by <a href="https://github.com/TwoAbove/noita-tools" target="_blank" rel="noopener">Noitool</a>'s engine.</div>`;
+          `<div class="foot">Mix all three. The middle (★) ingredient is the one that turns into the result: each reaction converts a whole blob of it but only one cell of each of the other two, so a little of them is enough (read from the game's own reaction code, noita_dev.exe). Recipes calculated by <a href="https://github.com/TwoAbove/noita-tools" target="_blank" rel="noopener">Noitool</a>'s engine.</div>`;
         wire();
       }
       function setAlchOpen(on) {
