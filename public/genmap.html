@@ -223,28 +223,27 @@
       #legend { display: none; padding: 8px 12px; line-height: 1.7; top: 8px; left: 284px; }
       canvas { display: block; cursor: grab; }
       canvas.dragging { cursor: grabbing; }
-      /* SEARCH — the search bar, top centre (everything under #searchbox; the logic is src/generator/viewer/genmap-search.mjs) */
-      #searchbox { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 12; width: min(360px, calc(100vw - 580px)); min-width: 240px; color: #cde; font-family: monospace; font-size: 13px; }
+      /* SEARCH — the search bar: a floating card like the others (movable / dockable, genmap-panels.mjs), everything under #searchbox; the logic is src/generator/viewer/genmap-search.mjs */
+      #searchbox { width: min(360px, calc(100vw - 580px)); min-width: 240px; padding: 6px 10px; font-size: 12px; }
       #searchbox [hidden] { display: none !important; }
-      #searchbox .bar { display: flex; align-items: center; gap: 6px; padding: 4px 8px; background: rgba(10,14,20,.9); border: 1px solid #345; border-radius: 6px; }
-      #searchbox .bar:focus-within { border-color: #ffd479; }
-      #searchbox .mag { color: #ffd479; opacity: .8; }
-      #searchbox input { flex: 1 1 auto; min-width: 0; padding: 2px 0; background: transparent; border: 0; outline: 0; color: #cde; font: inherit; }
-      #searchbox input::placeholder { color: #678; }
-      #searchbox .cnt { color: #ffd479; font-variant-numeric: tabular-nums; white-space: nowrap; }
-      #searchbox button { padding: 0 3px; background: none; border: 0; color: #9bd; font: inherit; cursor: pointer; }
-      #searchbox button:hover { color: #ffe9a8; }
-      #searchbox .list { margin-top: 3px; padding: 3px; max-height: calc(100vh - 80px); overflow-y: auto; background: rgba(10,14,20,.96); border: 1px solid #345; border-radius: 6px; }
-      #searchbox .row { display: flex; align-items: center; gap: 8px; padding: 3px 6px; border-radius: 4px; cursor: pointer; }
+      #searchbox .bar { display: flex; align-items: center; gap: 8px; min-height: 26px; }
+      #searchbox .mag { color: var(--gold); opacity: .85; font-size: 14px; line-height: 1; }
+      #searchbox input { flex: 1 1 auto; min-width: 0; height: 24px; padding: 0; color: var(--ink); background: transparent; border: 0; outline: 0; font: inherit; font-size: 13px; }
+      #searchbox input::placeholder { color: var(--ink-dim); opacity: .8; }
+      #searchbox .cnt { color: var(--gold); font-variant-numeric: tabular-nums; white-space: nowrap; }
+      #searchbox button, #searchbox button:hover { padding: 0 4px; background: none; border: 0; color: var(--link); font: inherit; cursor: pointer; }
+      #searchbox button:hover { color: var(--gold-hi); }
+      #searchbox .list { margin: 6px -4px 0; padding: 6px 0 0; border-top: 1px solid rgba(255,255,255,.08); }
+      #searchbox .row { display: flex; align-items: center; gap: 8px; padding: 3px 6px; border-radius: var(--r-ctl); cursor: pointer; transition: background var(--ease); }
       #searchbox .row.act { background: rgba(255,212,121,.14); }
-      #searchbox .row.msg { cursor: default; opacity: .65; font-size: 12px; }
+      #searchbox .row.msg { cursor: default; opacity: .65; }
       #searchbox .ic { flex: 0 0 24px; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; overflow: hidden; }
       #searchbox .ic img { width: 24px; height: 24px; object-fit: contain; image-rendering: pixelated; }
       #searchbox .nm { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      #searchbox .nm b { color: #ffd479; }
-      #searchbox .lab { opacity: .55; font-size: 11px; white-space: nowrap; }
-      #searchbox .n { min-width: 2.2em; text-align: right; opacity: .75; font-variant-numeric: tabular-nums; }
-      #searchbox .note { display: inline-block; max-width: 100%; margin-top: 3px; padding: 2px 8px; background: rgba(10,14,20,.8); border-radius: 4px; color: #9bd; font-size: 11px; line-height: 1.4; box-sizing: border-box; }
+      #searchbox .nm b { color: var(--gold); font-weight: 700; }
+      #searchbox .lab { color: var(--ink-dim); font-size: 11px; white-space: nowrap; }
+      #searchbox .n { min-width: 2.2em; text-align: right; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+      #searchbox .note { margin-top: 4px; color: var(--link); font-size: 11px; line-height: 1.4; }
     </style>
   </head>
   <body>
@@ -1168,6 +1167,7 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
       const panels = createPanels({ window, document, storage: (() => { try { return localStorage; } catch { return null; } })() });
       for (const id of ["ui", "spawnpanel", "fungalpanel", "alchpanel", "perkpanel"]) panels.register(id, document.getElementById(id));
       panels.register("legend", legend, { handle: null });
+      { const sbEl = document.getElementById("searchbox"), w = Math.max(240, Math.min(360, innerWidth - 580)); panels.register("searchbox", sbEl, { handle: null, dock: null, x: Math.max(8, Math.round((innerWidth - w) / 2)), y: 8 }); } // the search card: floating at the top centre, movable like the rest
       panels.register("telemetry", document.getElementById("telemetry"), { folded: !BROWSER }); // the server build shows live tracking only: its box starts folded, as the live part always did
       document.getElementById("resetlayout").onclick = () => panels.reset();
 
@@ -1278,7 +1278,7 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
       function searchRefresh() { // the dropdown for the text in the input
         const q = sbInp.value;
         if (!foldQuery(q)) { searchOpen(false); return; }
-        if (!spawnOn) spawnsBtn.onclick(); // the overlay is off: the page's own Wand / Items state machine turns it on (and loads the report)
+        if (!spawnOn) { spawnOn = true; ensureSpawns(); draw(); } // the overlay is off: turn it on (the marks, not the Wand / Items panel) and load the report
         const idx = searchIndex();
         if (!idx) { // report not here yet: say so, and fill the list in when it arrives
           searchMessage(loadingText(spawnProg));

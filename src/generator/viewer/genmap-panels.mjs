@@ -356,10 +356,12 @@ export function createPanels({ window: win, document: doc, storage = null, key =
     else if (!cancelled && e.foldOnClick && e.handle) setFolded(e.id, !isFolded(e.id)); // a plain click on the header
   }
 
+  // the first-visit state of a card the module does not know (`register`'s dock / order / x / y; none = the end of the right-hand column)
+  const unknownCard = (dflt) => cardState(dflt.dock !== undefined || dflt.x !== undefined ? dflt : { dock: "right", order: 99 });
   function register(id, el, { handle = ".head", foldOnClick = true, folded, ...dflt } = {}) {
-    if (!layout.panels[id]) layout = { ...layout, panels: { ...layout.panels, [id]: cardState(dflt.dock !== undefined || dflt.x !== undefined ? dflt : { dock: "right", order: 99 }) } };
+    if (!layout.panels[id]) layout = { ...layout, panels: { ...layout.panels, [id]: unknownCard(dflt) } };
     if (folded !== undefined && !touched.has(id)) layout = foldPanel(layout, id, folded);
-    const e = { id, el, handle, foldOnClick, foldedDefault: folded, placed: null, settled: false, wasVisible: false, fold: null };
+    const e = { id, el, handle, foldOnClick, foldedDefault: folded, dflt, placed: null, settled: false, wasVisible: false, fold: null };
     entries.set(id, e);
     stack.push(id);
     decorate(e);
@@ -390,6 +392,7 @@ export function createPanels({ window: win, document: doc, storage = null, key =
     reset() {
       layout = defaultLayout();
       for (const e of entries.values()) {
+        if (!layout.panels[e.id]) layout = { ...layout, panels: { ...layout.panels, [e.id]: unknownCard(e.dflt) } }; // a card of the page's own (e.g. the search box): back where it was registered
         if (e.foldedDefault !== undefined) layout = foldPanel(layout, e.id, e.foldedDefault);
         e.el.classList.toggle("folded", isFolded(e.id));
         e.fold?.setAttribute("aria-expanded", String(!isFolded(e.id)));

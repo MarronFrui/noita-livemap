@@ -430,6 +430,19 @@ describe("createPanels: it remembers", () => {
     expect(w2.panels.layout().panels.telemetry).toMatchObject({ dock: "bottom", folded: true });
     expect(w2.panels.layout().panels.ui.folded).toBe(false);
   });
+  test("a card the module does not know (the search box) is registered with its own first-visit spot, floating; it is dragged like the others and reset puts it back where the page registered it", () => {
+    const w = world();
+    const box = w.mk("searchbox", { w: 360, h: 40 }, { head: false, dock: null, x: 460, y: 8 });
+    expect(at(box.el)).toEqual([460, 8]);
+    box.el.fire("pointerdown", { clientX: 470, clientY: 20, target: box.el });
+    box.el.fire("pointermove", { clientX: 700, clientY: 300, target: box.el });
+    box.el.fire("pointerup", { clientX: 700, clientY: 300, target: box.el });
+    expect(stored(w).panels.searchbox).toMatchObject({ dock: null, x: 690, y: 288 });
+    w.panels.reset();
+    w.flush();
+    expect(w.panels.layout().panels.searchbox).toMatchObject({ dock: null, x: 460, y: 8 }); // not lost, not sent to the right-hand column
+    expect(at(box.el)).toEqual([460, 8]);
+  });
   test("storedPanelIds: the cards a stored layout names (nothing for missing / corrupt storage)", () => {
     expect(storedPanelIds(null)).toEqual([]);
     expect(storedPanelIds("{")).toEqual([]);

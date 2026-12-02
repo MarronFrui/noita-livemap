@@ -443,7 +443,8 @@ describe("the page's wiring (public/genmap.html)", () => {
   });
   test("it reuses the page's own overlay state machine and loader (no second fetch of the report)", () => {
     const section = html.slice(html.indexOf("// SEARCH — the search bar."), html.indexOf("resize();\n      load();"));
-    expect(section).toContain("spawnsBtn.onclick()");
+    expect(section).toContain("spawnOn = true; ensureSpawns();"); // the overlay on (the marks, not the Wand / Items panel), the page's own loader
+    expect(section).not.toContain("spawnsBtn.onclick()");
     expect(section).not.toMatch(/apiFetch\(/);
     expect(section).not.toMatch(/[^i]fetch\(/);
     expect(section).toContain("assetUrl(");

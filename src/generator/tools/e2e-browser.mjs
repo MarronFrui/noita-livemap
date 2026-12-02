@@ -110,6 +110,34 @@ const scenarios = {
     return page;
   },
 
+  async "search: the autocomplete lists names with the game's icons, Enter goes to the first mark and tours the others, the marks come on without the legend panel, Esc lets go"() {
+    const page = await openPage("?seed=8675309");
+    await until(page, "the map", IDLE);
+    await page.fill("#searchinp", "bomb"); // typing turns the overlay on and asks for the report
+    await until(page, "the dropdown rows with their icons loaded", () => {
+      const rows = [...document.querySelectorAll("#searchlist .row:not(.msg)")], imgs = rows.flatMap((r) => [...r.querySelectorAll("img")]);
+      return rows.length >= 2 && imgs.length >= 1 && imgs.every((i) => i.complete && i.naturalWidth > 0);
+    }, { timeout: 180_000 });
+    const info = await page.evaluate(() => {
+      const rows = [...document.querySelectorAll("#searchlist .row:not(.msg)")], imgs = rows.flatMap((r) => [...r.querySelectorAll("img")]);
+      return { n: rows.length, imgs: imgs.length, blob: imgs.filter((i) => i.src.startsWith("blob:")).length, first: rows[0].querySelector(".nm")?.textContent, count: rows[0].querySelector(".n")?.textContent,
+        panel: getComputedStyle(document.getElementById("spawnpanel")).display, box: (({ left, top, width }) => ({ x: Math.round(left), y: Math.round(top), w: Math.round(width) }))(document.getElementById("searchbox").getBoundingClientRect()) };
+    });
+    assert(info.imgs === info.blob && /bomb/i.test(info.first) && Number(info.count) >= 1, `the autocomplete rows look wrong: ${JSON.stringify(info)}`);
+    assert(info.panel === "none", "searching opened the Wand / Items panel (it should only turn the marks on)");
+    assert(info.box.y === 8 && info.box.x > 300 && info.box.x + info.box.w < 1040, `the search card is not at the top centre between WORLD and the right-hand cards: ${JSON.stringify(info.box)}`);
+    await shot(page, "07a-search-list");
+    await page.press("#searchinp", "Enter");
+    await until(page, "the tour counter", () => /^1 \/ \d+$/.test(document.getElementById("searchcnt")?.textContent ?? ""), { timeout: 20_000 });
+    await sleep(1500);
+    await shot(page, "07b-search-picked");
+    await page.press("#searchinp", "Escape");
+    await sleep(300);
+    const after = await page.evaluate(() => ({ value: document.getElementById("searchinp").value, counterHidden: document.getElementById("searchcnt").hidden }));
+    assert(after.value === "" && after.counterHidden, `Esc did not clear the search: ${JSON.stringify(after)}`);
+    return page;
+  },
+
   async "my save: a picked save folder sets the unlocks of the report (file names only), is remembered, and can be forgotten"() {
     // a synthetic save00: five unlock flags in persistent/flags + files that must be ignored (a folder of the world, the player)
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "e2e-save-"));
