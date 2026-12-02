@@ -93,6 +93,7 @@ baseline only on a machine that runs its tests.
 | `src/generator/update-golden.mjs` | Re-blesses the wang-js regression baseline (`--force` required) |
 | `public/genmap.html` | The viewer page (canvas map, spawn overlay, TOOLS panels) |
 | `public/fungal/` | Noitool's `FungalShift.wasm` / `Alchemy.wasm` + the material table + its MIT notice, as static files (the server answers the same `/fungal/*` from the vendor clone) |
+| `public/fonts/` | Montserrat (variable woff2, latin subset) + its SIL OFL notice: the page's only font, self-hosted — no request leaves the site (the genmap server serves it from `STATIC_FILES`; pinned by `pages-build.test`; credited in the README) |
 | `index.html` | The Pages site root: redirects to `genmap.html` (query and hash kept) |
 | `src/research/` | The reverse-engineering campaign and all tests — see `src/research/AGENTS.md` |
 | `src/research/tests/generator-test/` | The generator's regression suite (+ the layer-boundary guard) |
