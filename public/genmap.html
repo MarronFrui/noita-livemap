@@ -160,6 +160,28 @@
       #telemetry #tl-body { margin-top: 4px; }
       canvas { display: block; cursor: grab; }
       canvas.dragging { cursor: grabbing; }
+      /* SEARCH — the search bar, top centre (everything under #searchbox; the logic is src/generator/viewer/genmap-search.mjs) */
+      #searchbox { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 12; width: min(360px, calc(100vw - 580px)); min-width: 240px; color: #cde; font-family: monospace; font-size: 13px; }
+      #searchbox [hidden] { display: none !important; }
+      #searchbox .bar { display: flex; align-items: center; gap: 6px; padding: 4px 8px; background: rgba(10,14,20,.9); border: 1px solid #345; border-radius: 6px; }
+      #searchbox .bar:focus-within { border-color: #ffd479; }
+      #searchbox .mag { color: #ffd479; opacity: .8; }
+      #searchbox input { flex: 1 1 auto; min-width: 0; padding: 2px 0; background: transparent; border: 0; outline: 0; color: #cde; font: inherit; }
+      #searchbox input::placeholder { color: #678; }
+      #searchbox .cnt { color: #ffd479; font-variant-numeric: tabular-nums; white-space: nowrap; }
+      #searchbox button { padding: 0 3px; background: none; border: 0; color: #9bd; font: inherit; cursor: pointer; }
+      #searchbox button:hover { color: #ffe9a8; }
+      #searchbox .list { margin-top: 3px; padding: 3px; max-height: calc(100vh - 80px); overflow-y: auto; background: rgba(10,14,20,.96); border: 1px solid #345; border-radius: 6px; }
+      #searchbox .row { display: flex; align-items: center; gap: 8px; padding: 3px 6px; border-radius: 4px; cursor: pointer; }
+      #searchbox .row.act { background: rgba(255,212,121,.14); }
+      #searchbox .row.msg { cursor: default; opacity: .65; font-size: 12px; }
+      #searchbox .ic { flex: 0 0 24px; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; overflow: hidden; }
+      #searchbox .ic img { width: 24px; height: 24px; object-fit: contain; image-rendering: pixelated; }
+      #searchbox .nm { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      #searchbox .nm b { color: #ffd479; }
+      #searchbox .lab { opacity: .55; font-size: 11px; white-space: nowrap; }
+      #searchbox .n { min-width: 2.2em; text-align: right; opacity: .75; font-variant-numeric: tabular-nums; }
+      #searchbox .note { display: inline-block; max-width: 100%; margin-top: 3px; padding: 2px 8px; background: rgba(10,14,20,.8); border-radius: 4px; color: #9bd; font-size: 11px; line-height: 1.4; box-sizing: border-box; }
     </style>
   </head>
   <body>
@@ -222,6 +244,18 @@
     <div id="fungalpanel" style="display:none"></div>
     <div id="alchpanel" style="display:none"></div>
     <div id="perkpanel" style="display:none"></div>
+    <div id="searchbox" role="search">
+      <div class="bar">
+        <span class="mag">⌕</span>
+        <input id="searchinp" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="searchlist" autocomplete="off" spellcheck="false" placeholder="Search spells, bosses, perks, potions…" title="Find a spell, boss, perk, potion / element, wand, orb … on this world's map. ↑ ↓ pick · Enter = go to it, again = the next one (Shift+Enter: the previous) · Esc = clear" />
+        <span class="cnt" id="searchcnt" hidden></span>
+        <button id="searchprev" title="previous match (Shift+Enter)" hidden>‹</button>
+        <button id="searchnext" title="next match (Enter)" hidden>›</button>
+        <button id="searchclr" title="clear the search (Esc)" hidden>✕</button>
+      </div>
+      <div class="list" id="searchlist" role="listbox" hidden></div>
+      <div class="note" id="searchnote" hidden></div>
+    </div>
     <div id="tip" style="position:fixed;z-index:20;pointer-events:none;color:#eef;background:rgba(8,10,16,.94);border:1px solid #456;padding:5px 8px;border-radius:5px;font-size:12px;line-height:1.45;word-break:break-word;overflow:hidden;display:none;width:max-content;max-width:min(420px,calc(100vw - 24px));max-height:calc(100vh - 24px)"></div>
     <canvas id="cv"></canvas>
     <script type="module">
@@ -237,6 +271,7 @@
 import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, describeSave, NO_FLAGS_TEXT, SAVE_PATH_WINDOWS } from "./genmap-save.mjs";
       import { canPickFolder, pickSaveFolder, resolveSaveDirectory, flagPathsFromDirectory, hasReadPermission, openHandleStore, createFileLink, describeFile } from "./save-folder.mjs";
       import { SPAWN_CATS, MAX_ZF, setPerkMeta, iconSize, perkIconPath, spawnIconPath, spawnIconFrame, panelCats, defaultEnabled, enabledAtZoom, visible, hit, counts, tooltip, describeSpawnLoad } from "./genmap-spawns.mjs";
+      import { buildIndex, search, foldQuery, highlight, breakdown, startTour, stepTour, tourHit, tourCounter, hitText, focusPlan, enableNote, drawHighlights, loadingText } from "./genmap-search.mjs";
 
       // canvas px = virtual-map px * 512; chunk (0,0) = biome px (0,-48) = world (-17920,-31744)
       // 71x144 chunks = clamped virtual map (48 sky rows + 70x48 band + 48 deep rows + 1 east col)
@@ -785,6 +820,7 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
           ctx.beginPath(); ctx.arc(dx, dy, 9, 0, Math.PI * 2); ctx.stroke();
           ctx.fillStyle = "#4de1ff"; ctx.fillText("⇥", dx, dy + 1);
         }
+        if (searchTour) drawSearch(); // SEARCH: rings round the marks of the chosen search result (the SEARCH section below)
         if (marker && marker.seed === seed) {
           const mx = (markerX() + W2C.x - cam.x) * scale + cv.width / 2;
           const my = (marker.wy + W2C.y - cam.y) * scale + cv.height / 2;
@@ -1117,6 +1153,166 @@ import { SAVE_STORAGE_KEY, flagsFromPaths, serializeSave, parseStoredSave, descr
         // wheel up (deltaY < 0) = zoom in, wheel down = zoom out (zF grows when zooming OUT)
         setZoomTarget(zFtarget + (e.ctrlKey ? d * 2.4 : d) * 0.0022);
       }, { passive: false });
+
+      // SEARCH — the search bar. The logic is /genmap-search.mjs (the index of everything the report places, the ranking, the tour, the focus plan and
+      // the rings; tested in src/research/tests/generator-test/genmap-search.test.mjs); this section is the DOM + the input handling. The index is built
+      // from viewSpawns() (props / shop markers / teleporters are left out there), so the PERKS panel's picks are in it. Picking a row lights every mark
+      // that has the thing, pans to the nearest one and brings the zoom to where its category draws; Enter / ‹ › tour the others ("2 / 7"). The bar
+      // only listens on its own input: the map has no keyboard handling to steal, and the keys do not bubble out of the input.
+      const sbInp = document.getElementById("searchinp"), sbList = document.getElementById("searchlist"), sbNote = document.getElementById("searchnote");
+      const sbCnt = document.getElementById("searchcnt"), sbPrev = document.getElementById("searchprev"), sbNext = document.getElementById("searchnext"), sbClr = document.getElementById("searchclr");
+      let searchIdx = null, searchFrom = null; // the index, and the (spawn list, spell meta) it was built from
+      let searchRows = [], searchAct = 0, searchTour = null, searchWait = null, searchPulseUntil = 0, searchExtra = "", searchTicking = false;
+      function searchIndex() {
+        if (!spawnData) return null; // the report is still being built
+        const list = viewSpawns();
+        if (!searchIdx || searchFrom.list !== list || searchFrom.meta !== spellMeta) { searchIdx = buildIndex(list, { spellMeta }); searchFrom = { list, meta: spellMeta }; }
+        return searchIdx;
+      }
+      const searchOpen = (open) => { sbList.hidden = !open; sbInp.setAttribute("aria-expanded", String(open)); };
+      function searchIcon(e) { // the icon the map draws (the first frame of a sprite sheet), else the category glyph
+        const box = document.createElement("span");
+        box.className = "ic";
+        const glyph = () => { box.textContent = e.glyph; box.style.color = e.color; };
+        if (!e.icon) { glyph(); return box; }
+        const im = new Image();
+        im.alt = "";
+        im.onerror = () => { im.remove(); glyph(); };
+        if (e.frame) { // hearts / refreshers / orbs: cut the sheet's first frame, scaled to fit
+          const [, , fw, fh] = e.frame, k = Math.min(1, 22 / Math.max(fw, fh));
+          Object.assign(im.style, { width: `${fw}px`, height: `${fh}px`, maxWidth: "none", maxHeight: "none", objectFit: "none", objectPosition: "0 0", transform: `scale(${k})`, transformOrigin: "0 0" });
+          Object.assign(box.style, { justifyContent: "flex-start", alignItems: "flex-start", width: `${fw * k}px`, height: `${fh * k}px`, flexBasis: `${fw * k}px` });
+        }
+        im.src = assetUrl(e.icon);
+        box.append(im);
+        return box;
+      }
+      function searchMessage(text) { sbList.textContent = ""; const r = document.createElement("div"); r.className = "row msg"; r.textContent = text; sbList.append(r); searchRows = []; searchOpen(true); }
+      function searchRowEl(r, i) {
+        const e = r.entry, row = document.createElement("div"), nm = document.createElement("span"), lab = document.createElement("span"), n = document.createElement("span");
+        row.className = `row${i === searchAct ? " act" : ""}`;
+        row.id = `searchrow${i}`;
+        row.setAttribute("role", "option");
+        row.title = `${e.name} — ${breakdown(e)}`;
+        nm.className = "nm";
+        for (const seg of highlight(e.name, r.ranges)) nm.append(seg.hit ? Object.assign(document.createElement("b"), { textContent: seg.text }) : document.createTextNode(seg.text));
+        lab.className = "lab";
+        lab.textContent = r.alias ? `${e.label} · id ${e.alias}` : e.label;
+        n.className = "n";
+        n.textContent = e.count;
+        row.append(searchIcon(e), nm, lab, n);
+        row.addEventListener("mousedown", (ev) => { ev.preventDefault(); searchPick(e); }); // mousedown: the input keeps its focus
+        row.addEventListener("mousemove", () => searchSetAct(i));
+        return row;
+      }
+      function searchSetAct(i) {
+        searchAct = i;
+        sbList.querySelectorAll(".row").forEach((r, j) => r.classList.toggle("act", j === i));
+        sbList.children[i]?.scrollIntoView({ block: "nearest" });
+        sbInp.setAttribute("aria-activedescendant", `searchrow${i}`);
+      }
+      function searchRefresh() { // the dropdown for the text in the input
+        const q = sbInp.value;
+        if (!foldQuery(q)) { searchOpen(false); return; }
+        if (!spawnOn) spawnsBtn.onclick(); // the overlay is off: the page's own Wand / Items state machine turns it on (and loads the report)
+        const idx = searchIndex();
+        if (!idx) { // report not here yet: say so, and fill the list in when it arrives
+          searchMessage(loadingText(spawnProg));
+          if (!searchWait) searchWait = setInterval(() => {
+            if (spawnData || !foldQuery(sbInp.value)) { clearInterval(searchWait); searchWait = null; searchRefresh(); } else searchMessage(loadingText(spawnProg));
+          }, 300);
+          return;
+        }
+        const res = search(idx, q);
+        if (!res.rows.length) { searchMessage(`nothing for "${sbInp.value.trim()}" in this world`); return; }
+        searchRows = res.rows;
+        searchAct = 0;
+        sbList.textContent = "";
+        res.rows.forEach((r, i) => sbList.append(searchRowEl(r, i)));
+        if (res.total > res.rows.length) { const m = document.createElement("div"); m.className = "row msg"; m.textContent = `+ ${res.total - res.rows.length} more — keep typing`; sbList.append(m); }
+        searchOpen(true);
+        sbInp.setAttribute("aria-activedescendant", "searchrow0");
+      }
+      function searchShow() { // the counter, the arrows and the line under the bar
+        const on = !!searchTour, fresh = on && foldQuery(sbInp.value) === searchTour.entry.f.s; // the counter speaks for the typed text only while it still names the chosen entry
+        sbCnt.hidden = sbPrev.hidden = sbNext.hidden = !fresh;
+        sbClr.hidden = !on && !sbInp.value;
+        sbNote.hidden = !fresh;
+        if (!fresh) return;
+        sbCnt.textContent = tourCounter(searchTour);
+        sbNote.textContent = `${hitText(tourHit(searchTour))}${searchExtra ? ` · ${searchExtra}` : ""}`;
+      }
+      function searchGo() { // bring the tour's current mark into view
+        const plan = focusPlan(tourHit(searchTour), { zF: zFtarget, enabled: spawnEnabled, hits: searchTour.entry.hits });
+        searchExtra = enableNote(plan.enable);
+        for (const k of plan.enable) spawnEnabled.add(k); // a category that was off would hide the mark
+        if (plan.enable.length && spawnPanelOpen) renderSpawnPanel();
+        setFollow(false);
+        zAnchor = null;
+        cam = { x: plan.x + W2C.x, y: plan.y + W2C.y };
+        setZoomTarget(plan.zF);
+        searchPulseUntil = performance.now() + 2200; // the current ring pulses for a moment, then rests
+        searchShow();
+        draw();
+        if (!searchTicking) {
+          searchTicking = true;
+          const frame = () => { draw(); if (searchTour && performance.now() < searchPulseUntil) requestAnimationFrame(frame); else searchTicking = false; };
+          requestAnimationFrame(frame);
+        }
+      }
+      function searchPick(entry) {
+        searchOpen(false);
+        sbInp.value = entry.name;
+        searchTour = searchTour?.entry.key === entry.key ? stepTour(searchTour, 1) : startTour(entry, { x: cam.x - W2C.x, y: cam.y - W2C.y }); // the same row again = the next mark
+        searchGo();
+      }
+      function searchStep(by) { if (searchTour) { searchTour = stepTour(searchTour, by); searchGo(); } }
+      function searchClear(redraw = true) { searchTour = null; searchExtra = ""; searchShow(); if (redraw) draw(); }
+      function searchReset(redraw = true) { sbInp.value = ""; searchOpen(false); searchClear(redraw); }
+      // the displayed spawn list changed under the rings (a perk pick, another world, the spell names arriving): follow the entry into the new index, or let go
+      function searchRetarget() {
+        const entry = searchIndex()?.byKey.get(searchTour.entry.key);
+        if (!entry) { searchReset(false); return false; }
+        searchTour = startTour(entry, tourHit(searchTour).spawn);
+        searchShow();
+        return true;
+      }
+      function drawSearch() { // called by draw(): the rings
+        if (spawnData && (searchFrom?.list !== viewSpawns() || searchFrom?.meta !== spellMeta) && !searchRetarget()) return;
+        if (!spawnData) { searchReset(false); return; }
+        const scale = 1 / 2 ** zF, now = performance.now();
+        drawHighlights(ctx, { hits: searchTour.order, current: tourHit(searchTour), cam, scale, width: cv.width, height: cv.height, w2c: { x: W2C.x, y: W2C.y }, size: iconSize(scale), pulse: now < searchPulseUntil ? 0.5 + 0.5 * Math.sin(now / 160) : 0, enabled: spawnEnabled });
+      }
+      sbInp.addEventListener("input", () => {
+        if (!foldQuery(sbInp.value)) { searchOpen(false); searchClear(); return; } // an emptied input lets the highlight go
+        searchRefresh();
+        searchShow();
+      });
+      sbInp.addEventListener("focus", () => { if (!searchTour && foldQuery(sbInp.value)) searchRefresh(); });
+      sbInp.addEventListener("blur", () => searchOpen(false));
+      sbList.addEventListener("mousedown", (e) => e.preventDefault()); // a click on the list's scrollbar must not blur the input (and close the list)
+      sbInp.addEventListener("keydown", (e) => {
+        e.stopPropagation(); // nothing else on the page listens to keys, and nothing should start to
+        const open = !sbList.hidden && searchRows.length > 0;
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          if (open) searchSetAct((searchAct + (e.key === "ArrowDown" ? 1 : -1) + searchRows.length) % searchRows.length);
+          else searchRefresh();
+        } else if (e.key === "Enter") {
+          e.preventDefault();
+          if (open) searchPick(searchRows[searchAct].entry);
+          else if (searchTour) searchStep(e.shiftKey ? -1 : 1); // Enter again: the next mark
+          else searchRefresh();
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          searchReset();
+          sbInp.blur();
+        }
+      });
+      for (const [b, fn] of [[sbPrev, () => searchStep(-1)], [sbNext, () => searchStep(1)], [sbClr, () => { searchReset(); sbInp.focus(); }]]) {
+        b.addEventListener("mousedown", (e) => e.preventDefault()); // the input keeps its focus: Enter goes on touring
+        b.addEventListener("click", fn);
+      }
 
       resize();
       load(); // auto-load the seed from the URL

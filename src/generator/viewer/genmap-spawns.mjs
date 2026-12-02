@@ -125,7 +125,7 @@ export const titleCase = (s) => String(s).toLowerCase().replace(/(^| )\w/g, (c) 
 // "WORM_RAIN" -> "Worm Rain"; "teleport_bunker_back" -> "Bunker Back"
 export const humanize = (id) => titleCase(String(id).replace(/^(spell:|perk:|boss_|orb_|teleport_)/, "").replace(/_/g, " "));
 
-const matName = (m) => titleCase(MATERIAL_NAMES[m] ?? humanize(m));
+export const matName = (m) => titleCase(MATERIAL_NAMES[m] ?? humanize(m)); // a material's display name (the search bar's "element" rows use it too)
 const HEART_NAMES = { heart: "Extra Max HP", heart_better: "Large Extra Max HP", heart_evil: "Cursed Extra Max HP", heart_fullhp: "Full Health Regeneration", heart_fullhp_temple: "Full Health Regeneration" };
 const CHEST_NAMES = { chest_random: "Treasure Chest", chest_random_super: "Great Treasure Chest", chest_steel: "Treasure Chest", chest_dark: "Dark Chest", chest_light: "Coral Chest", chest_mimic: "Matkija (Mimic)", chest_leggy: "Jalkamatkatavara (Leggy Mimic)" };
 const WAND_NAMES = { wand_good_1: "Wand of Swiftness", wand_good_2: "Wand of Destruction", wand_good_3: "Wand of Multitudes", wand_vihta: "Vihta" };
