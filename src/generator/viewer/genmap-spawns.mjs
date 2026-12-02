@@ -16,7 +16,6 @@ export const SPAWN_CATS = [
   { k: "stone", label: "Stones & runestones", color: "#9ff2c8", glyph: "◆", on: true },
   { k: "essence", label: "Essences", color: "#4df0d0", glyph: "✺", on: true },
   { k: "item", label: "Special items", color: "#ffb35c", glyph: "✧", on: true },
-  { k: "shop", label: "Shops", color: "#ffe08a", glyph: "$", on: true },
   { k: "forge", label: "Forge (broken wand → better wand)", color: "#ff8a3d", glyph: "⚒", on: true },
   { k: "book", label: "Books & tablets", color: "#d8c8a0", glyph: "▤", on: false },
   { k: "prop", label: "Props", color: "#b8a68f", glyph: "◱", on: false },
@@ -24,6 +23,8 @@ export const SPAWN_CATS = [
   { k: "refresher", label: "Spell refreshers", color: "#5fe08a", glyph: "↻", on: true },
   { k: "puzzle", label: "Puzzles & secrets", color: "#d6a8ff", glyph: "✱", on: true },
 ];
+// There is no "shop" category: the report still carries one marker per shop room (k "shop", shop_hitbox), but the legend row was useless
+// (the shop's goods are the spells / wands marked "for sale") and the markers are neither listed nor drawn (backlog g4tk).
 // in-game perk icon of a perk spawn id (PERK ids are upper-case in perk_list.lua; files are lower-case)
 // The nine perks whose ui_icon file is not their lower-cased id (perk_list.lua ui_icon; checked against the whole list in tests)
 export const PERK_ICON_FILES = {
@@ -253,7 +254,6 @@ export function itemName(e) {
   if (/teleport/.test(id)) return `Portal (${humanize(id)})`;
   if (id === "wandstone") return "Sauvan Ydin";
   if (id === "forge_item_check") return "The Forge";
-  if (id === "shop_hitbox") return "Shop";
   if (/^goldnugget/.test(id)) return "Gold Nugget";
   if (e?.k === "perk" || e?.k === "spell") return humanize(id);
   return humanize(id);
